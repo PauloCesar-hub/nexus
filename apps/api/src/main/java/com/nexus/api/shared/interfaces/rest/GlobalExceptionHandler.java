@@ -1,5 +1,6 @@
 package com.nexus.api.shared.interfaces.rest;
 
+import com.nexus.api.shared.application.pagination.InvalidCursorException;
 import com.nexus.api.shared.domain.DomainValidationException;
 import com.nexus.api.shared.security.UnauthenticatedException;
 import java.util.Map;
@@ -39,6 +40,12 @@ public class GlobalExceptionHandler {
      * (see {@link DomainValidationException}). Module advices may still map a
      * more specific subclass first (e.g. {@code invalid_password}).
      */
+    @ExceptionHandler(InvalidCursorException.class)
+    public ResponseEntity<Map<String, Object>> onInvalidCursor(InvalidCursorException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ProblemResponse.of(HttpStatus.BAD_REQUEST, "invalid_cursor", ex.getMessage()));
+    }
+
     @ExceptionHandler(DomainValidationException.class)
     public ResponseEntity<Map<String, Object>> onDomainValidation(DomainValidationException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

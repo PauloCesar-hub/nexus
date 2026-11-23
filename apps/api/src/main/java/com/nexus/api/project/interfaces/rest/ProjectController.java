@@ -46,12 +46,6 @@ public class ProjectController {
 
         Project project = projectAccessService.getForMember(id, caller.userId());
 
-        return ResponseEntity.ok(new ProjectResponse(
-                project.id(),
-                project.organizationId(),
-                project.name(),
-                project.key().value(),
-                project.description(),
-                project.createdAt()));
+        return ResponseEntity.ok(ProjectResponse.from(project));
     }
 }

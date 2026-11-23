@@ -2,6 +2,8 @@ package com.nexus.api.organization.domain.repository;
 
 import com.nexus.api.organization.domain.model.Organization;
 import com.nexus.api.organization.domain.valueobject.Slug;
+import com.nexus.api.shared.domain.pagination.Keyset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,4 +14,7 @@ public interface OrganizationRepository {
     boolean existsBySlug(Slug slug);
 
     Organization save(Organization organization);
+
+    /** Keyset page (ADR-012) of the organizations {@code userId} is a member of, newest first. */
+    List<Organization> findPageForMember(UUID userId, Keyset after, int fetchSize);
 }

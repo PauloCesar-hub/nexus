@@ -204,11 +204,13 @@ Found while reviewing the code; each is a real behaviour issue, not style.
 
 The schema already has most of these tables; no code uses them yet.
 
-- [ ] **2.1 Listing & pagination** (none exists): `GET /organizations` (mine),
-      `GET /organizations/{id}/projects`, `GET /projects/{id}/issues` with
-      pagination, sorting, filters (status, assignee, priority). Define a
-      pagination contract once (cursor vs. offset - ADR). Mind N+1 and
-      missing indexes (`EXPLAIN` the queries).
+- [x] **2.1 Listing & pagination** *(done 2026-11-23, ADR-012: keyset cursor
+      pagination for `GET /organizations`, `GET /organizations/{id}/projects`,
+      `GET /projects/{id}/issues` (status/priority/assignee filters, created/
+      updated sort). V3 composite indexes; proven: stable under inserts,
+      timestamp ties (mutation-tested), no N+1, EXPLAIN shows index seek with
+      no Sort. Also fixed: enum parsing used the default locale
+      (`toUpperCase()` breaks under a Turkish locale).)*
 - [ ] **2.2 Organization members:** add/invite member, change role, remove
       member, leave; enforce "last OWNER cannot leave/demote"; emit
       `ROLE_CHANGED`. Seed `permissions`/`role_permissions` (V3) and enforce

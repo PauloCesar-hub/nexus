@@ -106,5 +106,7 @@ public class Issue {
 
     public Instant createdAt() { return createdAt; }
 
+    public Instant updatedAt() { return updatedAt; }
+
     public long version() { return version; }
 }
