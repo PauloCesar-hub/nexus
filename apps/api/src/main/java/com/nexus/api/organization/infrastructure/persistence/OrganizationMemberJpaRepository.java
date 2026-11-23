@@ -13,6 +13,8 @@ public interface OrganizationMemberJpaRepository extends JpaRepository<Organizat
 
     Optional<OrganizationMember> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
+    long countByOrganizationIdAndRoleId(UUID organizationId, UUID roleId);
+
     /** One round trip: member -> role -> permission (ADR-013). Uses uq_org_members_org_user + PKs. */
     @Query(nativeQuery = true, value = """
             SELECT EXISTS (

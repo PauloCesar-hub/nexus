@@ -66,4 +66,16 @@ public class OrganizationMember {
     public UUID roleId() {
         return roleId;
     }
+
+    public Instant createdAt() {
+        return createdAt;
+    }
+
+    /**
+     * Load-modify-save is safe HERE (unlike Issue, ADR-002) because every
+     * membership change holds the organization row lock (ADR-013).
+     */
+    public void changeRole(UUID newRoleId) {
+        this.roleId = newRoleId;
+    }
 }

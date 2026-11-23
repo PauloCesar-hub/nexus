@@ -45,6 +45,11 @@ public class OrganizationRepositoryAdapter implements OrganizationRepository {
     }
 
     @Override
+    public Optional<Organization> lockById(UUID id) {
+        return jpaRepository.lockById(id);
+    }
+
+    @Override
     public boolean existsBySlug(Slug slug) {
         return jpaRepository.existsBySlug(slug);
     }

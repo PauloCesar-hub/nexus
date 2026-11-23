@@ -58,3 +58,18 @@ could.
 - Every new organization-scoped write must call `requirePermission` with the
   right permission; reads keep `getForMember`.
 - Changing the matrix is a migration + this ADR + `RbacIntegrationTest`.
+
+## Verification (member management PR)
+
+- `OrganizationMembersIntegrationTest`: owner adds/lists; MEMBER reads but
+  cannot manage (403); ADMIN manages MEMBER/ADMIN but never OWNER (403 for
+  grant, demote, remove, add-as-owner); sole owner cannot leave or be demoted
+  (409 `last_owner`); with two owners one may leave and then gets the
+  stranger 404; unknown email 404 `user_not_found`, duplicate 409
+  `already_member`, non-member target 404 `member_not_found`; strangers get
+  the byte-identical 404; member listing uses the same statement count for 3
+  and 13 members (users and roles batch-loaded).
+- `OwnerInvariantConcurrencyIntegrationTest`: two owners demote each other at
+  the same instant, 10 rounds: always exactly one OWNER left. **Mutation
+  test - removing the organization row lock - failed all 10 rounds with both
+  requests answered 200 and zero owners left.**

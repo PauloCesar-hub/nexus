@@ -211,12 +211,12 @@ The schema already has most of these tables; no code uses them yet.
       timestamp ties (mutation-tested), no N+1, EXPLAIN shows index seek with
       no Sort. Also fixed: enum parsing used the default locale
       (`toUpperCase()` breaks under a Turkish locale).)*
-- [~] **2.2 Organization members:** *(RBAC foundation done 2026-11-23, ADR-013: V4 matrix, `requirePermission`, 403 vs 404, project.create enforced. Member management endpoints: next PR.)* add/invite member, change role, remove
-      member, leave; enforce "last OWNER cannot leave/demote"; emit
-      `ROLE_CHANGED`. Seed `permissions`/`role_permissions` (V3) and enforce
-      them (today every check is membership-only - OWNER/ADMIN/MEMBER are
-      not distinguished anywhere). Decide RBAC enforcement mechanism
-      (service-level guard vs. annotation) in an ADR.
+- [x] **2.2 Organization members:** *(done 2026-11-23, ADR-013: V4 permission
+      matrix, `requirePermission` (404 stranger / 403 member), project.create
+      enforced; add/re-role/remove/leave + paginated member list; "at least
+      one OWNER" holds under concurrency via an organization row lock -
+      mutation test without the lock: zero owners in 10/10 rounds. Events
+      MemberRoleChanged / MemberRemovedFromOrganization.)*
 - [ ] **2.3 Project members enforcement:** `project_members` is populated
       but ignored. Decide: org-wide visibility vs. per-project membership;
       implement and test.
