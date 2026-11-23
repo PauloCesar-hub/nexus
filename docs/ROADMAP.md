@@ -93,7 +93,7 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       add an allowlist of public paths to `JwtAuthenticationFilter`
       (`/auth/register`, `/auth/login`, `/actuator/health/**`) that 401s
       everything else, or adopt Spring Security properly (also unlocks
-      OAuth2/OIDC later, Phase 3). Write ADR-004 for the choice. Also review
+      OAuth2/OIDC later, Phase 3). Write ADR-005 for the choice. Also review
       what `/actuator/*` exposes unauthenticated.
 - [ ] **1.2 Catch-all handler hides client errors.**
       `GlobalExceptionHandler` handles `Exception.class`, so malformed JSON
