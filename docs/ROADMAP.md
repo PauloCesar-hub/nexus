@@ -12,9 +12,8 @@ Legend: `[ ]` todo. Each item should end up satisfying the Definition of Done.
 
 ## Phase 0 - Make it build and run (do this first)
 
-Nothing below has been executed. Maven Central was blocked in the sandbox
-that generated the code; only `javac` syntax checks were done (no syntax
-errors; all other errors were missing dependencies).
+**Status 2026-11-23: 0.1-0.6 done** (build, tests, CI, security gate,
+branch protection). 0.7 is a dated follow-up, not a blocker for Phase 1.
 
 - [x] **0.1** *(done 2026-11-23: wrapper regenerated as 3.3.4 `only-script` -
       no `maven-wrapper.jar` needed; `./mvnw -v` -> Maven 3.9.9 / Java 21.)*
@@ -55,23 +54,25 @@ errors; all other errors were missing dependencies).
     `varchar`; `timestamptz` <-> `Instant`).
   - `IssueJpaRepository` JPQL bulk update (`clearAutomatically`).
   - `@Order` interplay of the two `@RestControllerAdvice` layers.
-- [~] **0.4** *(2026-11-23: Checkstyle plugin + minimal bug-focused ruleset,
-      0 violations, gating. OWASP dependency-check 13.0.0 added, gating at
-      CVSS>=7, needs repo secret `NVD_API_KEY` - **never run yet**; run it once
-      the secret exists. Unit/integration split verified
-      58 + 27 = 85. `docker build` verified and image boots with `docker`
-      profile as non-root.)*
+- [x] **0.4** *(done 2026-11-23: Checkstyle (minimal bug-focused ruleset)
+      and OWASP dependency-check 13.0.0 are both gating. First real scan found
+      CVEs >= 7: fixed by patch overrides (Tomcat, Netty, Log4j, pgjdbc,
+      Jackson); Spring Framework 6.2.19 / Security 6.5.11 have no OSS fix, so
+      narrow, justified, expiring suppressions per ADR-004. NVD key pre-check
+      and always-saved NVD cache in CI. Unit/integration split 58 + 27 = 85.
+      `docker build` verified, image boots non-root.)*
       Fix CI to match reality: Checkstyle and OWASP
       dependency-check run via `|| echo warning` but are not configured in
       the pom (add plugins + a ruleset, then make them gating). Confirm the
       unit/integration split works now that the base test class carries
       `@Tag("integration")` (unit job `!integration`, integration job
       `integration`). `docker build` step needs the wrapper in the image.
-- [~] **0.5** *(2026-11-23: repo `PauloCesar-hub/nexus` (private) created;
-      first CI run green on push to main/develop and on PR; branch protection on
-      `main`/`develop` (PR required, 5 checks required, admins not enforced).
-      **Still TODO:** enforce Conventional Commits (commitlint / PR-title check);
-      set `NVD_API_KEY` secret; bump actions to v5 (Node 20 deprecation).)*
+- [x] **0.5** *(done 2026-11-23: private repo `PauloCesar-hub/nexus`; CI green
+      on push and on PR; branch protection on `main`/`develop` (PR + 5 checks
+      required, admins not enforced); Conventional Commits enforced via the
+      `pr-title` workflow + squash-only merges (PR title = commit message);
+      actions bumped off Node 20 (checkout v7, setup-java v6, cache v6,
+      upload-artifact v7).)*
       First green CI run on a PR; enable branch protection on
       `main`/`develop` (Task 006/007 of Sprint 0 were only partly done:
       Conventional Commits is documented, not enforced - add commitlint or a
@@ -84,6 +85,14 @@ errors; all other errors were missing dependencies).
       `application-docker.yml` references an `otel-collector` host that is not
       in `docker-compose.yml`. Add the collector (Phase 9) or silence for now.
 
+- [ ] **0.7 Migrate to Spring Boot 4.x - DEADLINE 2027-02-28.** The
+      Spring Framework 6.2 / Security 6.5 CVE suppressions in
+      `apps/api/config/dependency-check/suppressions.xml` expire that day and
+      CI goes red by design (ADR-004). Own PR + ADR: Framework 7, Jakarta EE 11,
+      Hibernate 7, Jackson 3 (package rename `com.fasterxml` -> `tools.jackson`).
+      On completion drop the patch overrides in `pom.xml` that Boot then
+      manages, and the suppressions that no longer match.
+
 ## Phase 1 - Fix known defects in what exists
 
 Found while reviewing the code; each is a real behaviour issue, not style.
@@ -93,7 +102,7 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       add an allowlist of public paths to `JwtAuthenticationFilter`
       (`/auth/register`, `/auth/login`, `/actuator/health/**`) that 401s
       everything else, or adopt Spring Security properly (also unlocks
-      OAuth2/OIDC later, Phase 3). Write ADR-004 for the choice. Also review
+      OAuth2/OIDC later, Phase 3). Write ADR-005 for the choice. Also review
       what `/actuator/*` exposes unauthenticated.
 - [ ] **1.2 Catch-all handler hides client errors.**
       `GlobalExceptionHandler` handles `Exception.class`, so malformed JSON

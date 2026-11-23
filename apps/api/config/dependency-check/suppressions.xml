@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  dependency-check suppressions - policy in docs/adr/ADR-004-vulnerability-suppression-policy.md
+
+  Rules:
+  - Suppress per CVE AND per package (never a whole library, never by CVSS).
+  - Every entry says WHY it does not apply to Nexus, verified against our code.
+  - Every entry has `until`: when it passes, the CVE gates CI again and must be
+    re-triaged. Do not extend an expiry without re-checking the reasoning.
+  - A patched version on Maven Central always beats a suppression.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+
+  <!-- ===== False positives (CPE mismatch) ===== -->
+
+  <suppress until="2027-02-28Z">
+    <notes>FALSE POSITIVE. CVE is about the Kotlin COMPILER build cache metadata
+    deserialization; we only ship the kotlin-stdlib runtime (transitive via
+    okhttp, used by the OTLP exporter). No Kotlin build tooling at runtime.</notes>
+    <packageUrl regex="true">^pkg:maven/org\.jetbrains\.kotlin/kotlin-stdlib.*@.*$</packageUrl>
+    <cve>CVE-2026-53914</cve>
+  </suppress>
+
+  <!-- ===== Spring Framework 6.2.19 =====
+       6.2.19 is the last OSS 6.2.x on Maven Central; fixes ship only via
+       commercial support. Real fix = Boot 4.x migration (ROADMAP 0.7).
+       Verified 2026-11-23: none of these features is used in src/main
+       (grep for @ModelAttribute, WebDataBinder, SpEL parsers/contexts,
+       XsltView, SseEmitter, WebFlux, RSocket returned nothing). -->
+
+  <suppress until="2027-02-28Z">
+    <notes>Not applicable: WebFlux / RSocket only. Nexus is Spring MVC (servlet)
+    with no spring-webflux or rsocket on the classpath.</notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework/spring-.*@6\.2\.19$</packageUrl>
+    <cve>CVE-2026-47885</cve>
+    <cve>CVE-2026-47888</cve>
+    <cve>CVE-2026-47889</cve>
+    <cve>CVE-2026-47891</cve>
+    <cve>CVE-2026-47892</cve>
+    <cve>CVE-2026-47893</cve>
+  </suppress>
+
+  <suppress until="2027-02-28Z">
+    <notes>Not applicable: XsltView and SSE (Server-Sent Events, incl. view
+    fragments / functional endpoints) are not used; the API returns JSON only.</notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework/spring-.*@6\.2\.19$</packageUrl>
+    <cve>CVE-2026-47884</cve>
+    <cve>CVE-2026-47890</cve>
+    <cve>CVE-2026-59313</cve>
+  </suppress>
+
+  <suppress until="2027-02-28Z">
+    <notes>Not applicable: Nexus never evaluates SpEL from user input (no
+    ExpressionParser / EvaluationContext in src/main).</notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework/spring-.*@6\.2\.19$</packageUrl>
+    <cve>CVE-2026-59283</cve>
+    <cve>CVE-2026-47886</cve>
+  </suppress>
+
+  <suppress until="2027-02-28Z">
+    <notes>Not applicable: requires data binding of user-supplied property
+    paths (@ModelAttribute / form / WebDataBinder). Nexus binds only JSON
+    bodies via Jackson and UUID @PathVariables. RE-CHECK if form or query
+    object binding is ever added.</notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework/spring-.*@6\.2\.19$</packageUrl>
+    <cve>CVE-2026-59282</cve>
+  </suppress>
+
+  <!-- ===== Spring Security 6.5.11 (only spring-security-crypto on classpath) ===== -->
+
+  <suppress until="2027-02-28Z">
+    <notes>Not applicable: only spring-security-crypto (BCrypt) is a dependency.
+    Embedded LDAP (UnboundIdContainer), DPoP and WebAuthn live in other
+    Spring Security modules that are not on the classpath. CPE matching flags
+    every Spring Security artifact. RE-CHECK when adopting Spring Security
+    proper (ROADMAP 1.1).</notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework\.security/spring-security-crypto@6\.5\.11$</packageUrl>
+    <cve>CVE-2026-59270</cve>
+    <cve>CVE-2026-41707</cve>
+    <cve>CVE-2026-47841</cve>
+  </suppress>
+
+</suppressions>
