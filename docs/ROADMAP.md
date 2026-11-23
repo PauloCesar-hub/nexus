@@ -97,14 +97,20 @@ branch protection). 0.7 is a dated follow-up, not a blocker for Phase 1.
 
 Found while reviewing the code; each is a real behaviour issue, not style.
 
-- [ ] **1.1 Deny-by-default authentication.** Today any endpoint that
+- [x] **1.1 Deny-by-default authentication.** *(done 2026-11-23, ADR-005:
+      allowlist in the filter + strict canonical-path check; route-inventory
+      test covers every MVC route; real-Tomcat bypass test; actuator reduced
+      to health. Spring Security deferred to Phase 3.)* Today any endpoint that
       forgets `CurrentPrincipalHolder.require()` is silently public. Either
       add an allowlist of public paths to `JwtAuthenticationFilter`
       (`/auth/register`, `/auth/login`, `/actuator/health/**`) that 401s
       everything else, or adopt Spring Security properly (also unlocks
       OAuth2/OIDC later, Phase 3). Write ADR-005 for the choice. Also review
       what `/actuator/*` exposes unauthenticated.
-- [ ] **1.2 Catch-all handler hides client errors.**
+- [ ] **1.2 Catch-all handler hides client errors.** *(Confirmed 2026-11-23 by
+      `DenyByDefaultIntegrationTest`: authenticated GET on an unknown path or
+      unexposed actuator endpoint -> 500 (`NoResourceFoundException`). Tighten
+      that test's assertions to 404 when fixing.)*
       `GlobalExceptionHandler` handles `Exception.class`, so malformed JSON
       (`HttpMessageNotReadableException`), wrong method, missing path,
       unsupported media type, bad UUID in the path
