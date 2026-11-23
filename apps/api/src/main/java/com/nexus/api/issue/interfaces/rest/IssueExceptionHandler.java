@@ -36,10 +36,4 @@ public class IssueExceptionHandler {
         body.put("currentVersion", ex.currentVersion());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, Object>> onIllegalArgument(IllegalArgumentException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ProblemResponse.of(HttpStatus.BAD_REQUEST, "invalid_request", ex.getMessage()));
-    }
 }

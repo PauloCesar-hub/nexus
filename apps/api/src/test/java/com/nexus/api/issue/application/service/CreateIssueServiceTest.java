@@ -12,6 +12,7 @@ import com.nexus.api.project.application.service.ProjectAccessDeniedException;
 import com.nexus.api.project.application.service.ProjectAccessService;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.valueobject.ProjectKey;
+import com.nexus.api.shared.domain.DomainValidationException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -68,8 +69,8 @@ class CreateIssueServiceTest {
         var service = new CreateIssueService(issueRepository, projectAccessService, eventPublisher);
 
         assertThatThrownBy(() -> service.handle(new CreateIssueCommand(projectId, "Title", null, "SUPER_URGENT", creatorId)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("priority must be one of");
+                .isInstanceOf(DomainValidationException.class)
+                .hasMessageContaining("Priority must be one of");
     }
 
     private static Project realProject() {

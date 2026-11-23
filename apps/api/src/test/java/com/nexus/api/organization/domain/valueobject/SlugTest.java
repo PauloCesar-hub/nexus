@@ -3,6 +3,7 @@ package com.nexus.api.organization.domain.valueobject;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.nexus.api.shared.domain.DomainValidationException;
 import org.junit.jupiter.api.Test;
 
 class SlugTest {
@@ -14,29 +15,29 @@ class SlugTest {
 
     @Test
     void rejectsBlank() {
-        assertThatThrownBy(() -> Slug.of("  ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Slug.of("  ")).isInstanceOf(DomainValidationException.class);
     }
 
     @Test
     void rejectsTooShort() {
-        assertThatThrownBy(() -> Slug.of("ab")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Slug.of("ab")).isInstanceOf(DomainValidationException.class);
     }
 
     @Test
     void rejectsConsecutiveHyphens() {
-        assertThatThrownBy(() -> Slug.of("acme--corp")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Slug.of("acme--corp")).isInstanceOf(DomainValidationException.class);
     }
 
     @Test
     void rejectsLeadingOrTrailingHyphen() {
-        assertThatThrownBy(() -> Slug.of("-acme")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Slug.of("acme-")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Slug.of("-acme")).isInstanceOf(DomainValidationException.class);
+        assertThatThrownBy(() -> Slug.of("acme-")).isInstanceOf(DomainValidationException.class);
     }
 
     @Test
     void rejectsUnderscoresAndSpaces() {
-        assertThatThrownBy(() -> Slug.of("acme_corp")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Slug.of("acme corp")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Slug.of("acme_corp")).isInstanceOf(DomainValidationException.class);
+        assertThatThrownBy(() -> Slug.of("acme corp")).isInstanceOf(DomainValidationException.class);
     }
 
     @Test

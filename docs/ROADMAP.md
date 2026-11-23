@@ -139,13 +139,12 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       object: NFC at register and login, 72-byte limit, no emoji (owner
       decision), no invisible/control chars, no leading/trailing space; login
       rejects > 72 bytes with timing kept uniform.)*
-- [ ] **1.6 `IllegalArgumentException` -> 400 is too broad.** *(Concrete proof
-      found in 1.2: cause-matching made the module handler echo a framework
-      message. Framework exceptions are now intercepted first, but anything
-      thrown as IAE inside a library during a service call still leaks.)* Module advices
-      map any `IllegalArgumentException` (including ones from deep inside
-      libraries) to a 400 with its message. Introduce a
-      `DomainValidationException` for value-object/aggregate invariants.
+- [x] **1.6 `IllegalArgumentException` -> 400 is too broad.** *(done 2026-11-23:
+      proven first - a library IAE (mocked) inside IssueController came back as
+      400 with the internal message. `DomainValidationException` (not an IAE
+      subclass) for client-input rules; internal preconditions stay IAE -> 500;
+      IAE handlers removed from the 4 module advices, one domain handler in
+      GlobalExceptionHandler. Raw input no longer echoed in messages.)*
 - [ ] **1.7 Domain events publish inside the transaction.** They are plain
       `ApplicationEventPublisher.publishEvent` calls: a listener failure rolls
       back the business write, and a crash after commit loses the event. This

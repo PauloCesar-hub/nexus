@@ -15,8 +15,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * {@code @Order(HIGHEST_PRECEDENCE + 10)}: consulted after
  * {@code shared.interfaces.rest.FrameworkExceptionHandler} (framework
- * exceptions, whose causes would otherwise match our
- * {@code IllegalArgumentException} handler) and before the 500 catch-all in
+ * exceptions) and before {@code GlobalExceptionHandler} (domain validation
+ * 400s and the 500 catch-all). Never add a handler for a broad JDK type such
+ * as {@code IllegalArgumentException} here: it also matches library errors
+ * and exception causes (ROADMAP 1.2/1.6) - and before the 500 catch-all in
  * {@code GlobalExceptionHandler}. Without explicit orders, which matching
  * {@code @RestControllerAdvice} wins is undefined.
  */
@@ -41,11 +43,5 @@ public class AuthExceptionHandler {
         // Message is user-facing by contract (see the exception) - never contains the password.
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ProblemResponse.of(HttpStatus.BAD_REQUEST, "invalid_password", ex.getMessage()));
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, Object>> onIllegalArgument(IllegalArgumentException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ProblemResponse.of(HttpStatus.BAD_REQUEST, "invalid_request", ex.getMessage()));
     }
 }

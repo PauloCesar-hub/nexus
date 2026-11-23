@@ -5,6 +5,7 @@ import com.nexus.api.issue.domain.event.IssueStatusChanged;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.issue.domain.repository.IssueRepository;
+import com.nexus.api.shared.domain.DomainValidationException;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -68,8 +69,8 @@ public class ChangeIssueStatusService {
         try {
             return IssueStatus.valueOf(raw.trim().toUpperCase());
         } catch (IllegalArgumentException invalid) {
-            throw new IllegalArgumentException(
-                    "status must be one of BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, DONE, CANCELLED: " + raw);
+            throw new DomainValidationException(
+                    "Status must be one of BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, DONE, CANCELLED.");
         }
     }
 
