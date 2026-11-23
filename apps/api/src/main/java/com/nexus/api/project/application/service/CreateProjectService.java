@@ -1,10 +1,12 @@
 package com.nexus.api.project.application.service;
 
 import com.nexus.api.organization.application.service.OrganizationAccessService;
+import com.nexus.api.organization.application.service.OrganizationPermission;
 import com.nexus.api.project.application.command.CreateProjectCommand;
 import com.nexus.api.project.domain.event.ProjectCreated;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectMember;
+import com.nexus.api.project.domain.model.ProjectVisibility;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
 import com.nexus.api.project.domain.repository.ProjectRepository;
 import com.nexus.api.project.domain.valueobject.ProjectKey;
@@ -46,10 +48,11 @@ public class CreateProjectService {
 
     @Transactional
     public CreatedProject handle(CreateProjectCommand command) {
-        // Throws OrganizationAccessDeniedException (404) if the org doesn't
-        // exist or the caller isn't a member - a non-member can't even
-        // discover whether a key is taken inside an org they can't see.
-        organizationAccessService.getForMember(command.organizationId(), command.creatorUserId());
+        // 404 if the org doesn't exist or the caller isn't a member (a non-member
+        // can't even discover whether a key is taken); 403 if they are a member
+        // whose role cannot create projects (ADR-013).
+        organizationAccessService.requirePermission(
+                command.organizationId(), command.creatorUserId(), OrganizationPermission.PROJECT_CREATE);
 
         ProjectKey key = ProjectKey.of(command.key());
 
@@ -57,7 +60,10 @@ public class CreateProjectService {
             throw new ProjectKeyAlreadyInUseException(key.value());
         }
 
-        Project project = Project.create(command.organizationId(), command.name(), key, command.description());
+        ProjectVisibility visibility = command.visibility() == null || command.visibility().isBlank()
+                ? ProjectVisibility.PRIVATE
+                : ProjectVisibility.parse(command.visibility());
+        Project project = Project.create(command.organizationId(), command.name(), key, command.description(), visibility);
         Project saved = projectRepository.save(project);
 
         projectMemberRepository.save(ProjectMember.join(saved.id(), command.creatorUserId()));
@@ -65,9 +71,10 @@ public class CreateProjectService {
         eventPublisher.publishEvent(new ProjectCreated(
                 saved.organizationId(), saved.id(), saved.name(), saved.key().value(), Instant.now()));
 
-        return new CreatedProject(saved.id(), saved.organizationId(), saved.name(), saved.key().value());
+        return new CreatedProject(saved.id(), saved.organizationId(), saved.name(), saved.key().value(),
+                saved.visibility().name());
     }
 
-    public record CreatedProject(UUID id, UUID organizationId, String name, String key) {
+    public record CreatedProject(UUID id, UUID organizationId, String name, String key, String visibility) {
     }
 }

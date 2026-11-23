@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.api.identity.interfaces.rest.LoginRequest;
 import com.nexus.api.identity.interfaces.rest.RegisterRequest;
 import com.nexus.api.organization.interfaces.rest.CreateOrganizationRequest;
@@ -16,11 +15,12 @@ import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * End to end for Issue against real Postgres. The two tests that matter
@@ -147,7 +147,7 @@ class IssueControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        return objectMapper.readTree(response).get("id").asText();
+        return objectMapper.readTree(response).get("id").asString();
     }
 
     private String createProject(String token, String orgSlug, String key) throws Exception {
@@ -162,7 +162,7 @@ class IssueControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        return objectMapper.readTree(response).get("id").asText();
+        return objectMapper.readTree(response).get("id").asString();
     }
 
     private String createOrganization(String token, String name, String slug) throws Exception {
@@ -175,7 +175,7 @@ class IssueControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        return objectMapper.readTree(response).get("id").asText();
+        return objectMapper.readTree(response).get("id").asString();
     }
 
     private String registerAndLogin(String email, String displayName) throws Exception {
@@ -189,6 +189,6 @@ class IssueControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        return objectMapper.readTree(loginResponse).get("accessToken").asText();
+        return objectMapper.readTree(loginResponse).get("accessToken").asString();
     }
 }

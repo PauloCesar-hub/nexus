@@ -53,4 +53,36 @@ public class OrganizationAccessService {
 
         return organization;
     }
+
+    /**
+     * Membership first, then permission (ADR-013): a non-member gets the same
+     * 404 as for a nonexistent organization; a member whose role lacks the
+     * permission gets a 403 - they can already see the organization.
+     *
+     * @throws OrganizationAccessDeniedException     not a member / no such organization (404)
+     * @throws OrganizationPermissionDeniedException member without the permission (403)
+     */
+    @Transactional(readOnly = true)
+    public Organization requirePermission(UUID organizationId, UUID requestingUserId,
+                                          OrganizationPermission permission) {
+        Organization organization = getForMember(organizationId, requestingUserId);
+        if (!organizationMemberRepository.hasPermission(organizationId, requestingUserId, permission.code())) {
+            throw new OrganizationPermissionDeniedException(permission);
+        }
+        return organization;
+    }
+
+    /**
+     * Non-throwing permission check for callers that branch on it (e.g. "may
+     * this member see private projects?"). False for non-members.
+     */
+    @Transactional(readOnly = true)
+    public boolean hasPermission(UUID organizationId, UUID userId, OrganizationPermission permission) {
+        return organizationMemberRepository.hasPermission(organizationId, userId, permission.code());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isMember(UUID organizationId, UUID userId) {
+        return organizationMemberRepository.existsByOrganizationIdAndUserId(organizationId, userId);
+    }
 }

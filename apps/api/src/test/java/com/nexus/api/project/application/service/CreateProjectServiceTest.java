@@ -1,6 +1,5 @@
 package com.nexus.api.project.application.service;
 
-import com.nexus.api.project.domain.event.ProjectCreated;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,9 +8,11 @@ import static org.mockito.Mockito.when;
 
 import com.nexus.api.organization.application.service.OrganizationAccessDeniedException;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
+import com.nexus.api.organization.application.service.OrganizationPermission;
 import com.nexus.api.organization.domain.model.Organization;
 import com.nexus.api.organization.domain.valueobject.Slug;
 import com.nexus.api.project.application.command.CreateProjectCommand;
+import com.nexus.api.project.domain.event.ProjectCreated;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectMember;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
@@ -43,7 +44,7 @@ class CreateProjectServiceTest {
     void createsProjectWhenCallerIsAnOrgMember() {
         UUID orgId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
-        when(organizationAccessService.getForMember(orgId, creatorId))
+        when(organizationAccessService.requirePermission(orgId, creatorId, OrganizationPermission.PROJECT_CREATE))
                 .thenReturn(Organization.create("Acme", Slug.of("acme")));
         when(projectRepository.existsByOrganizationIdAndKey(orgId, ProjectKey.of("NEXUS"))).thenReturn(false);
         when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -64,7 +65,7 @@ class CreateProjectServiceTest {
     void rejectsWhenCallerIsNotAnOrgMember() {
         UUID orgId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
-        when(organizationAccessService.getForMember(orgId, outsiderId))
+        when(organizationAccessService.requirePermission(orgId, outsiderId, OrganizationPermission.PROJECT_CREATE))
                 .thenThrow(new OrganizationAccessDeniedException());
 
         var service = new CreateProjectService(
@@ -79,7 +80,7 @@ class CreateProjectServiceTest {
     void rejectsDuplicateKeyWithinTheSameOrganization() {
         UUID orgId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
-        when(organizationAccessService.getForMember(orgId, creatorId))
+        when(organizationAccessService.requirePermission(orgId, creatorId, OrganizationPermission.PROJECT_CREATE))
                 .thenReturn(Organization.create("Acme", Slug.of("acme")));
         when(projectRepository.existsByOrganizationIdAndKey(orgId, ProjectKey.of("NEXUS"))).thenReturn(true);
 

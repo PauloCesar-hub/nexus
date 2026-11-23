@@ -2,7 +2,7 @@ package com.nexus.api.shared.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -112,7 +112,7 @@ class DuplicateRaceIntegrationTest extends AbstractPostgresIntegrationTest {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("email", email, "password", "s3cret1234"))))
                 .build(), HttpResponse.BodyHandlers.ofString());
-        return "Bearer " + objectMapper.readTree(login.body()).get("accessToken").asText();
+        return "Bearer " + objectMapper.readTree(login.body()).get("accessToken").asString();
     }
 
     private String json(Object value) throws Exception {

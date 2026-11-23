@@ -5,7 +5,6 @@ import com.nexus.api.issue.domain.event.IssueStatusChanged;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.issue.domain.repository.IssueRepository;
-import com.nexus.api.shared.domain.DomainValidationException;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,7 +43,7 @@ public class ChangeIssueStatusService {
         // Tenant check first; throws IssueAccessDeniedException (404).
         issueAccessService.getForMember(command.issueId(), command.requestingUserId());
 
-        IssueStatus newStatus = parseStatus(command.newStatus());
+        IssueStatus newStatus = IssueStatus.parse(command.newStatus());
 
         boolean updated =
                 issueRepository.updateStatusIfVersionMatches(command.issueId(), newStatus, command.expectedVersion());
@@ -65,14 +64,6 @@ public class ChangeIssueStatusService {
         return new ChangedIssueStatus(command.issueId(), newStatus.name(), command.expectedVersion() + 1);
     }
 
-    private static IssueStatus parseStatus(String raw) {
-        try {
-            return IssueStatus.valueOf(raw.trim().toUpperCase());
-        } catch (IllegalArgumentException invalid) {
-            throw new DomainValidationException(
-                    "Status must be one of BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, DONE, CANCELLED.");
-        }
-    }
 
     public record ChangedIssueStatus(UUID issueId, String status, long version) {
     }

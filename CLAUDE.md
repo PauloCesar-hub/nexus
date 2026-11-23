@@ -12,15 +12,14 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-011).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-015).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
 ## State of the project
 
-Implemented (Phase 0 done 2026-11-23: Boot 3.5.16, `./mvnw verify` 85/85
-against real Postgres, CI green on GitHub with gating Checkstyle + OWASP
-scan. CVE suppressions expire 2027-02-28 -> Boot 4.x migration, ROADMAP 0.7):
+Phases 0 and 1 done (2026-11-23). Spring Boot 4.2 / Framework 7 / Hibernate 7 /
+Jackson 3 / Tomcat 11 (ADR-011). Implemented:
 Identity (register, login, JWT access token, `GET /me`), Organization,
 Project, Issue (with version-checked status change, ADR-002). Tenant chain:
 Issue -> Project -> Organization via `*AccessService.getForMember`.
@@ -56,7 +55,14 @@ if you change a rule here, change the test.
 - Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
   enforced by `architecture.EventListenerArchitectureTest` (ADR-008). A
   listener that writes must call services with `REQUIRES_NEW`.
-- Schema is owned by Flyway (`db/migration`, next: `V3__`). Hibernate is
+- Invariants spanning several rows (e.g. "at least one OWNER") are checked
+  under a row lock of the aggregate root (`lockById`, SELECT ... FOR UPDATE),
+  and permissions are re-checked under that lock (ADR-013).
+- Listings: keyset pagination only (ADR-012) via `Pagination` + `KeysetJpql` +
+  `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
+  EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
+- String case conversion of input: always `Locale.ROOT`.
+- Schema is owned by Flyway (`db/migration`, next: `V7__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
@@ -81,6 +87,13 @@ if you change a rule here, change the test.
 
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
+- Can see it but the role may not do it = **403 `forbidden`** (ADR-013).
+- Projects can be PRIVATE (ADR-014): every project/issue access goes through
+  `ProjectAccessService.getForMember` - never load a project or issue for a
+  caller without it. Events consumed by OTHER contexts live in
+  `<context>.application.event` (integration events), never `domain.event`.
+  Organization-scoped writes call `OrganizationAccessService.requirePermission`
+  (membership check first, then permission); reads use `getForMember`.
 - JWTs carry only sub/iss/aud/jti/iat/exp - never personal data; HS256
   pinned (ADR-009). Need email/name? Load the user.
 - Login failures are one exception/one message (no user enumeration), and
@@ -106,6 +119,13 @@ if you change a rule here, change the test.
   inputs (e.g. stale version) - error paths can run before the tenant check.
 
 ## Testing conventions
+
+- Always `./mvnw clean ...` when verifying: the IDE's Java extension writes
+  `.class` files into `target/` and Maven's incremental build then skips
+  compilation (false "it compiles" - ADR-011).
+- Jackson 3 everywhere: `tools.jackson.databind.*` (`asString()`, not
+  `asText()`). `@AutoConfigureMockMvc` is in
+  `org.springframework.boot.webmvc.test.autoconfigure`.
 
 - Unit tests: Mockito, no Spring. Integration tests extend
   `support.AbstractPostgresIntegrationTest` (Testcontainers Postgres,

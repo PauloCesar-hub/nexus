@@ -1,9 +1,11 @@
 package com.nexus.api.organization.interfaces.rest;
 
 import com.nexus.api.organization.application.command.CreateOrganizationCommand;
+import com.nexus.api.organization.application.query.ListMyOrganizationsQuery;
 import com.nexus.api.organization.application.service.CreateOrganizationService;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
 import com.nexus.api.organization.domain.model.Organization;
+import com.nexus.api.shared.interfaces.rest.PageResponse;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import jakarta.validation.Valid;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -28,12 +31,15 @@ public class OrganizationController {
 
     private final CreateOrganizationService createOrganizationService;
     private final OrganizationAccessService organizationAccessService;
+    private final ListMyOrganizationsQuery listMyOrganizationsQuery;
 
     public OrganizationController(
             CreateOrganizationService createOrganizationService,
-            OrganizationAccessService organizationAccessService) {
+            OrganizationAccessService organizationAccessService,
+            ListMyOrganizationsQuery listMyOrganizationsQuery) {
         this.createOrganizationService = createOrganizationService;
         this.organizationAccessService = organizationAccessService;
+        this.listMyOrganizationsQuery = listMyOrganizationsQuery;
     }
 
     @PostMapping
@@ -53,7 +59,15 @@ public class OrganizationController {
 
         Organization organization = organizationAccessService.getForMember(id, caller.userId());
 
-        return ResponseEntity.ok(new OrganizationResponse(
-                organization.id(), organization.name(), organization.slug().value(), organization.createdAt()));
+        return ResponseEntity.ok(OrganizationResponse.from(organization));
+    }
+
+    /** The caller's organizations, newest first, keyset-paginated (ADR-012). */
+    @GetMapping
+    public PageResponse<OrganizationResponse> listMine(
+            @RequestParam(required = false) Integer limit, @RequestParam(required = false) String cursor) {
+        AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
+        return PageResponse.from(listMyOrganizationsQuery.list(caller.userId(), limit, cursor),
+                OrganizationResponse::from);
     }
 }

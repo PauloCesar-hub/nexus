@@ -55,17 +55,7 @@ public class IssueController {
 
         Issue issue = issueAccessService.getForMember(id, caller.userId());
 
-        return ResponseEntity.ok(new IssueResponse(
-                issue.id(),
-                issue.projectId(),
-                issue.title(),
-                issue.description(),
-                issue.status().name(),
-                issue.priority().name(),
-                issue.assigneeId(),
-                issue.creatorId(),
-                issue.createdAt(),
-                issue.version()));
+        return ResponseEntity.ok(IssueResponse.from(issue));
     }
 
     @PatchMapping("/{id}/status")

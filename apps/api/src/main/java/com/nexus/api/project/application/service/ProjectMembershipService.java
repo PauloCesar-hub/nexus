@@ -1,0 +1,87 @@
+package com.nexus.api.project.application.service;
+
+import com.nexus.api.identity.application.query.UserDirectory;
+import com.nexus.api.organization.application.service.OrganizationAccessService;
+import com.nexus.api.project.domain.event.ProjectMembershipChanged;
+import com.nexus.api.project.domain.event.ProjectVisibilityChanged;
+import com.nexus.api.project.domain.model.Project;
+import com.nexus.api.project.domain.model.ProjectMember;
+import com.nexus.api.project.domain.model.ProjectVisibility;
+import com.nexus.api.project.domain.repository.ProjectMemberRepository;
+import com.nexus.api.project.domain.repository.ProjectRepository;
+import java.time.Instant;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Project visibility and project membership (ROADMAP 2.3, ADR-014). Managing
+ * requires {@code project.manage} (OWNER/ADMIN); any project member may leave.
+ * Order everywhere: can see the project (404) -> may manage it (403) -> act.
+ */
+@Service
+public class ProjectMembershipService {
+
+    private final ProjectAccessService projectAccessService;
+    private final OrganizationAccessService organizationAccessService;
+    private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository memberRepository;
+    private final UserDirectory userDirectory;
+    private final ApplicationEventPublisher eventPublisher;
+
+    public ProjectMembershipService(ProjectAccessService projectAccessService,
+                                    OrganizationAccessService organizationAccessService,
+                                    ProjectRepository projectRepository, ProjectMemberRepository memberRepository,
+                                    UserDirectory userDirectory, ApplicationEventPublisher eventPublisher) {
+        this.projectAccessService = projectAccessService;
+        this.organizationAccessService = organizationAccessService;
+        this.projectRepository = projectRepository;
+        this.memberRepository = memberRepository;
+        this.userDirectory = userDirectory;
+        this.eventPublisher = eventPublisher;
+    }
+
+    @Transactional
+    public Project changeVisibility(UUID projectId, UUID callerId, String rawVisibility) {
+        ProjectVisibility visibility = ProjectVisibility.parse(rawVisibility);
+        Project project = projectAccessService.requireManage(projectId, callerId);
+        ProjectVisibility old = project.visibility();
+        if (old == visibility) {
+            return project;
+        }
+        project.changeVisibility(visibility);
+        Project saved = projectRepository.save(project);
+        eventPublisher.publishEvent(new ProjectVisibilityChanged(
+                project.organizationId(), projectId, old.name(), visibility.name(), callerId, Instant.now()));
+        return saved;
+    }
+
+    @Transactional
+    public ProjectMember add(UUID projectId, UUID callerId, String email) {
+        Project project = projectAccessService.requireManage(projectId, callerId);
+        UUID userId = userDirectory.findActiveUserIdByEmail(email)
+                .filter(id -> organizationAccessService.isMember(project.organizationId(), id))
+                .orElseThrow(ProjectUserNotFoundException::new);
+        if (memberRepository.existsByProjectIdAndUserId(projectId, userId)) {
+            throw new AlreadyProjectMemberException();
+        }
+        ProjectMember member = memberRepository.save(ProjectMember.join(projectId, userId));
+        eventPublisher.publishEvent(new ProjectMembershipChanged(projectId, userId, true, callerId, Instant.now()));
+        return member;
+    }
+
+    /** Removing yourself = leaving the project: needs only that you can see it. */
+    @Transactional
+    public void remove(UUID projectId, UUID callerId, UUID targetUserId) {
+        if (callerId.equals(targetUserId)) {
+            projectAccessService.getForMember(projectId, callerId);
+        } else {
+            projectAccessService.requireManage(projectId, callerId);
+        }
+        ProjectMember member = memberRepository.findByProjectIdAndUserId(projectId, targetUserId)
+                .orElseThrow(ProjectMemberNotFoundException::new);
+        memberRepository.delete(member);
+        eventPublisher.publishEvent(new ProjectMembershipChanged(projectId, targetUserId, false, callerId, Instant.now()));
+    }
+}

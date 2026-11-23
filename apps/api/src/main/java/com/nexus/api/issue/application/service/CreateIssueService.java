@@ -6,7 +6,6 @@ import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssuePriority;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.project.application.service.ProjectAccessService;
-import com.nexus.api.shared.domain.DomainValidationException;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -54,11 +53,7 @@ public class CreateIssueService {
         if (raw == null || raw.isBlank()) {
             return null; // Issue.create defaults to MEDIUM
         }
-        try {
-            return IssuePriority.valueOf(raw.trim().toUpperCase());
-        } catch (IllegalArgumentException invalid) {
-            throw new DomainValidationException("Priority must be one of LOW, MEDIUM, HIGH, CRITICAL.");
-        }
+        return IssuePriority.parse(raw);
     }
 
     public record CreatedIssue(UUID id, UUID projectId, String title, String status, String priority, long version) {

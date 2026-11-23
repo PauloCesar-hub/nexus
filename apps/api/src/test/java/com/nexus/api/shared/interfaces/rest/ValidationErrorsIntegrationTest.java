@@ -3,9 +3,6 @@ package com.nexus.api.shared.interfaces.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import java.util.HashSet;
 import java.util.Map;
@@ -14,11 +11,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * ROADMAP 1.14. Validation errors must not depend on the server's OS locale
@@ -46,7 +46,7 @@ class ValidationErrorsIntegrationTest extends AbstractPostgresIntegrationTest {
         String login = mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("email", email, "password", "s3cret1234"))))
                 .andReturn().getResponse().getContentAsString();
-        bearer = "Bearer " + objectMapper.readTree(login).get("accessToken").asText();
+        bearer = "Bearer " + objectMapper.readTree(login).get("accessToken").asString();
     }
 
     @Test
@@ -55,7 +55,7 @@ class ValidationErrorsIntegrationTest extends AbstractPostgresIntegrationTest {
         JsonNode german = createOrganization("{}", "de-DE");
         JsonNode none = createOrganization("{}", null);
 
-        assertThat(portuguese.get("error").asText()).isEqualTo("validation_failed");
+        assertThat(portuguese.get("error").asString()).isEqualTo("validation_failed");
         assertThat(portuguese.get("fieldErrors")).isEqualTo(objectMapper.readTree("""
                 [
                   {"field": "name", "code": "NotBlank", "message": "must not be blank"},
@@ -71,7 +71,7 @@ class ValidationErrorsIntegrationTest extends AbstractPostgresIntegrationTest {
         for (int i = 0; i < 10; i++) {
             JsonNode body = register("   ");   // blank AND not an email
             JsonNode email = body.get("fieldErrors");
-            assertThat(email.findValuesAsText("code")).containsExactly("Email", "NotBlank");
+            assertThat(email.findValuesAsString("code")).containsExactly("Email", "NotBlank");
             seen.add(email.toString());
         }
         assertThat(seen).as("identical every time").hasSize(1);

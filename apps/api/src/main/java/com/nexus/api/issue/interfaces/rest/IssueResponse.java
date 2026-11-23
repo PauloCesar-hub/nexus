@@ -1,5 +1,6 @@
 package com.nexus.api.issue.interfaces.rest;
 
+import com.nexus.api.issue.domain.model.Issue;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,5 +18,21 @@ public record IssueResponse(
         UUID assigneeId,
         UUID creatorId,
         Instant createdAt,
+        Instant updatedAt,
         long version) {
+
+    public static IssueResponse from(Issue issue) {
+        return new IssueResponse(
+                issue.id(),
+                issue.projectId(),
+                issue.title(),
+                issue.description(),
+                issue.status().name(),
+                issue.priority().name(),
+                issue.assigneeId(),
+                issue.creatorId(),
+                issue.createdAt(),
+                issue.updatedAt(),
+                issue.version());
+    }
 }

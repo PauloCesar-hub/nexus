@@ -60,7 +60,8 @@ final class EventListenerRules {
                 }
                 EventListener annotation = method.getAnnotationOfType(EventListener.class);
                 for (Class<?> declared : annotation.classes()) {
-                    if (declared.getPackageName().contains(".domain.event")) {
+                    String pkg = declared.getPackageName();
+                    if (pkg.contains(".domain.event") || pkg.contains(".application.event")) {
                         events.add(SimpleConditionEvent.violated(method,
                                 method.getFullName() + " listens to domain event " + declared.getSimpleName()
                                         + " via @EventListener(classes=...); use @TransactionalEventListener"));
@@ -83,7 +84,8 @@ final class EventListenerRules {
         };
     }
 
+    /** Domain events and cross-context integration events (ADR-014) alike. */
     private static boolean isDomainEvent(JavaClass type) {
-        return type.getPackageName().contains(".domain.event");
+        return type.getPackageName().contains(".domain.event") || type.getPackageName().contains(".application.event");
     }
 }
