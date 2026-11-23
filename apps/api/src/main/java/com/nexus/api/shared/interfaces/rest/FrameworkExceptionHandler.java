@@ -1,6 +1,8 @@
 package com.nexus.api.shared.interfaces.rest;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,6 +15,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.lang.Nullable;
+import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -58,8 +61,21 @@ public class FrameworkExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        Map<String, String> fieldErrors = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(fe -> fieldErrors.put(fe.getField(), fe.getDefaultMessage()));
+        // ROADMAP 1.14: a list (a field can break several constraints - a map kept
+        // only one, picked at random), each with a stable machine code (the
+        // constraint name, e.g. "NotBlank") and an English message, sorted so
+        // the same request always yields the same body.
+        List<Map<String, String>> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
+                .sorted(Comparator.comparing(FieldError::getField).thenComparing(FieldError::getCode,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(fe -> {
+                    Map<String, String> error = new LinkedHashMap<>();
+                    error.put("field", fe.getField());
+                    error.put("code", fe.getCode());
+                    error.put("message", fe.getDefaultMessage());
+                    return error;
+                })
+                .toList();
 
         Map<String, Object> body =
                 ProblemResponse.of(HttpStatus.BAD_REQUEST, "validation_failed", "Request validation failed.");

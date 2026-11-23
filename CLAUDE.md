@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-010).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-011).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -51,6 +51,8 @@ if you change a rule here, change the test.
   exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
   pre-check alone is racy; a catch in the service never sees the violation
   (INSERT happens at commit).
+- Issue mutations: only version-conditioned UPDATEs (ADR-002), never
+  `issue.setX(); save(issue)` - enforced by `architecture.OptimisticLockingArchitectureTest`.
 - Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
   enforced by `architecture.EventListenerArchitectureTest` (ADR-008). A
   listener that writes must call services with `REQUIRES_NEW`.
@@ -67,6 +69,9 @@ if you change a rule here, change the test.
   3. `GlobalExceptionHandler` (`LOWEST_PRECEDENCE`): `DomainValidationException`
      -> 400 `invalid_request`, everything else -> generic 500.
   Never put a framework/library `ex.getMessage()` in a response body.
+  Error contract (ADR-010): stable `error` code + English `message`;
+  validation adds `fieldErrors: [{field, code, message}]` sorted. Clients key
+  on codes, never on prose.
 - Validation of client input throws `shared.domain.DomainValidationException`
   with a user-facing message (no echo of the raw input). Internal
   preconditions (null ids...) throw `IllegalArgumentException` -> 500. Never
@@ -95,6 +100,10 @@ if you change a rule here, change the test.
   port.
 - Every new tenant-owned resource needs an explicit tenant-escape test: a
   user with a valid token who belongs to a DIFFERENT real organization.
+  Follow `shared.TenantIsolationIntegrationTest`: the response must be
+  byte-identical (minus timestamp) to the nonexistent-id one, a rejected write
+  must leave the DB untouched, and writes must also be tried with WRONG
+  inputs (e.g. stale version) - error paths can run before the tenant check.
 
 ## Testing conventions
 

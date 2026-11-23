@@ -95,6 +95,8 @@ branch protection). 0.7 is a dated follow-up, not a blocker for Phase 1.
 
 ## Phase 1 - Fix known defects in what exists
 
+**Status 2026-11-23: all items done (1.1-1.14).**
+
 Found while reviewing the code; each is a real behaviour issue, not style.
 
 - [x] **1.1 Deny-by-default authentication.** *(done 2026-11-23, ADR-005:
@@ -166,19 +168,22 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       incl. `docker`. Also fixed: token without `sub` was an NPE -> 500.
       Open: deactivation not immediate on id-only endpoints until Phase 2
       revocation.)*
-- [ ] **1.10 Real concurrency test for ADR-002.** The current Issue
-      conflict test is sequential (stale version rejected). Add a test with
-      two threads and a `CountDownLatch`/`CyclicBarrier` proving exactly one
-      winner.
-- [ ] **1.11 Tenant tests missing.** `GET /me` has no org context; Project
-      and Issue "create" tenant tests exist, but add a test that a member of
-      org A cannot create an Issue in a project of org B *even when
-      referencing a valid project id they learned elsewhere*, and
-      regression tests for the 404-uniformity (same body bytes except
-      timestamp).
-- [ ] **1.12 Optimistic-locking coverage.** Only status change uses ADR-002's
-      pattern. Any new mutation (title, description, assignee, priority) must
-      too (see Phase 2).
+- [x] **1.10 Real concurrency test for ADR-002.** *(done 2026-11-23: 10
+      simultaneous writers over real Tomcat + Postgres, 20 rounds: always 1x 200
+      + 9x 409 with the winner's version. Mutation test (version check removed)
+      -> all 10 "win", test fails. Details appended to ADR-002.)*
+- [x] **1.11 Tenant tests missing.** *(done 2026-11-23:
+      `TenantIsolationIntegrationTest` - attacker is a member of another REAL
+      org; read/create/change of org, project, issue: response byte-identical
+      to nonexistent id (status, headers, body minus timestamp) and DB
+      untouched. Mutation-tested (3 mutants); one survived and exposed a gap:
+      with a WRONG version, a tenant check placed after the UPDATE would leak
+      a 409 + the victim's version. Test added. Production code was already
+      correct - no change. `GET /me` has no org context by design.)*
+- [x] **1.12 Optimistic-locking coverage.** *(done 2026-11-23 as a guard - the
+      edits are Phase 2: ArchUnit forbids state-writing public methods on
+      `Issue` (load-modify-save) and any `@Modifying` issue query that doesn't
+      check AND bump `version`. Self-tested + production mutation tested.)*
 
 - [x] **1.13 Unused Redis takes the whole health DOWN.** *(done 2026-11-23,
       ADR-006: starter removed until first use; Netty/lettuce gone; guard test
@@ -191,13 +196,10 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       `management.health.redis.enabled=false` / keep it out of readiness.
       Also: integration tests should be hermetic (Redis Testcontainer) once
       Redis is used.
-- [ ] **1.14 API error text depends on the server's OS locale.** Bean
-      validation messages come out in Portuguese on a pt_BR machine and in
-      English on CI/Linux ("não deve estar em branco" vs "must not be blank").
-      Pin the locale for messages (e.g. `spring.web.locale` +
-      `spring.web.locale-resolver: fixed`, or explicit `message` on each
-      constraint) and decide if clients get stable codes instead of prose.
-## Phase 2 - Complete the core domain (Identity / Org / Project / Issue)
+- [x] **1.14 API error text depends on the server's OS locale.** *(done
+      2026-11-23, ADR-010: fixed English locale; `fieldErrors` is now a sorted
+      list of {field, code, message} - the map also dropped all but one
+      violation per field, in random order.)*
 
 The schema already has most of these tables; no code uses them yet.
 

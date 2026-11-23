@@ -1,0 +1,210 @@
+package com.nexus.api.shared;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nexus.api.support.AbstractPostgresIntegrationTest;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/**
+ * ROADMAP 1.11. The attacker is a REAL member of a DIFFERENT real
+ * organization (CLAUDE.md: tenant-escape tests use exactly that), holding
+ * valid ids of the victim's resources "learned elsewhere".
+ *
+ * <p>Two properties for every resource and verb:
+ * <ol>
+ *   <li><b>Indistinguishable:</b> the response for "exists in another tenant"
+ *       is byte-identical to the one for "does not exist" - status, headers,
+ *       body - except the timestamp. Otherwise the 404 leaks existence.</li>
+ *   <li><b>No side effect:</b> a rejected write left the database untouched.
+ *       A 404 that still wrote would be the worst kind of bug.</li>
+ * </ol>
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+@AutoConfigureMockMvc
+class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private Tenant alice;
+    private Tenant bob;
+
+    @BeforeEach
+    void twoRealTenants() throws Exception {
+        alice = tenant("alice");
+        bob = tenant("bob");
+    }
+
+    @Test
+    void controlBobCanUseHisOwnResources() throws Exception {
+        // Guards against false positives: the 404s below must come from tenant
+        // checks, not from a broken token or setup.
+        assertThat(perform(get("/organizations/" + bob.orgId), bob).getStatus()).isEqualTo(200);
+        assertThat(perform(get("/projects/" + bob.projectId), bob).getStatus()).isEqualTo(200);
+        assertThat(perform(get("/issues/" + bob.issueId), bob).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void readingAnotherTenantsOrganizationLooksExactlyLikeANonexistentOne() throws Exception {
+        assertIndistinguishable(
+                get("/organizations/" + alice.orgId),
+                get("/organizations/" + UUID.randomUUID()));
+    }
+
+    @Test
+    void readingAnotherTenantsProjectLooksExactlyLikeANonexistentOne() throws Exception {
+        assertIndistinguishable(
+                get("/projects/" + alice.projectId),
+                get("/projects/" + UUID.randomUUID()));
+    }
+
+    @Test
+    void readingAnotherTenantsIssueLooksExactlyLikeANonexistentOne() throws Exception {
+        assertIndistinguishable(
+                get("/issues/" + alice.issueId),
+                get("/issues/" + UUID.randomUUID()));
+    }
+
+    @Test
+    void creatingAProjectInAnotherTenantsOrganizationIsRejectedAndWritesNothing() throws Exception {
+        int before = count("SELECT count(*) FROM projects WHERE organization_id = ?", alice.orgId);
+
+        assertIndistinguishable(
+                json(post("/projects"), Map.of("organizationId", alice.orgId, "name", "Sneaky", "key", "SNEAK")),
+                json(post("/projects"), Map.of("organizationId", UUID.randomUUID(), "name", "Sneaky", "key", "SNEAK")));
+
+        assertThat(count("SELECT count(*) FROM projects WHERE organization_id = ?", alice.orgId)).isEqualTo(before);
+    }
+
+    @Test
+    void creatingAnIssueInAnotherTenantsProjectIsRejectedAndWritesNothing() throws Exception {
+        int before = count("SELECT count(*) FROM issues WHERE project_id = ?", alice.projectId);
+
+        assertIndistinguishable(
+                json(post("/issues"), Map.of("projectId", alice.projectId, "title", "Sneaky")),
+                json(post("/issues"), Map.of("projectId", UUID.randomUUID(), "title", "Sneaky")));
+
+        assertThat(count("SELECT count(*) FROM issues WHERE project_id = ?", alice.projectId)).isEqualTo(before);
+    }
+
+    @Test
+    void changingAnotherTenantsIssueIsRejectedAndLeavesItUntouched() throws Exception {
+        Map<String, Object> before = jdbc.queryForMap(
+                "SELECT status, version, updated_at FROM issues WHERE id = ?", alice.issueId);
+
+        // Bob even sends the CORRECT current version: the tenant check must come first.
+        long version = ((Number) before.get("version")).longValue();
+        assertIndistinguishable(
+                json(patch("/issues/" + alice.issueId + "/status"), Map.of("status", "DONE", "expectedVersion", version)),
+                json(patch("/issues/" + UUID.randomUUID() + "/status"), Map.of("status", "DONE", "expectedVersion", version)));
+
+        assertThat(jdbc.queryForMap("SELECT status, version, updated_at FROM issues WHERE id = ?", alice.issueId))
+                .isEqualTo(before);
+    }
+
+    /**
+     * Found by mutation testing: with the tenant check moved after the UPDATE,
+     * a correct version was still safe (the 404 rolls the transaction back), but
+     * a WRONG version took the conflict path first and answered 409 with the
+     * victim's currentVersion - leaking existence and state. Must be the same 404.
+     */
+    @Test
+    void changingAnotherTenantsIssueWithAWrongVersionStillLooksLikeNotFound() throws Exception {
+        assertIndistinguishable(
+                json(patch("/issues/" + alice.issueId + "/status"), Map.of("status", "DONE", "expectedVersion", 999)),
+                json(patch("/issues/" + UUID.randomUUID() + "/status"), Map.of("status", "DONE", "expectedVersion", 999)));
+    }
+
+    // --- helpers
+
+    /** Same status, same header names and values, same body - ignoring only the timestamp. */
+    private void assertIndistinguishable(MockHttpServletRequestBuilder otherTenants,
+                                         MockHttpServletRequestBuilder nonexistent) throws Exception {
+        MockHttpServletResponse a = perform(otherTenants, bob);
+        MockHttpServletResponse b = perform(nonexistent, bob);
+
+        assertThat(a.getStatus()).as("status").isEqualTo(404).isEqualTo(b.getStatus());
+        assertThat(new TreeSet<>(a.getHeaderNames())).as("header names").isEqualTo(new TreeSet<>(b.getHeaderNames()));
+        for (String header : a.getHeaderNames()) {
+            assertThat(a.getHeaders(header)).as("header %s", header).isEqualTo(b.getHeaders(header));
+        }
+        assertThat(withoutTimestamp(a.getContentAsString())).as("body")
+                .isEqualTo(withoutTimestamp(b.getContentAsString()));
+    }
+
+    private String withoutTimestamp(String body) throws Exception {
+        JsonNode node = objectMapper.readTree(body);
+        ((ObjectNode) node).remove("timestamp");
+        return objectMapper.writeValueAsString(node);
+    }
+
+    private MockHttpServletResponse perform(MockHttpServletRequestBuilder request, Tenant as) throws Exception {
+        return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, as.bearer)).andReturn().getResponse();
+    }
+
+    private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, Object body) throws Exception {
+        return request.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));
+    }
+
+    private int count(String sql, UUID id) {
+        return jdbc.queryForObject(sql, Integer.class, id);
+    }
+
+    private Tenant tenant(String name) throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String email = name + "-" + suffix + "@example.com";
+        mockMvc.perform(json(post("/auth/register"),
+                Map.of("email", email, "password", "s3cret1234", "displayName", name)));
+        String login = mockMvc.perform(json(post("/auth/login"), Map.of("email", email, "password", "s3cret1234")))
+                .andReturn().getResponse().getContentAsString();
+        String bearer = "Bearer " + objectMapper.readTree(login).get("accessToken").asText();
+        Tenant t = new Tenant(bearer);
+        t.orgId = id(json(post("/organizations"), Map.of("name", name, "slug", name + "-" + suffix)), bearer);
+        t.projectId = id(json(post("/projects"), Map.of("organizationId", t.orgId, "name", name, "key", "PRJ")), bearer);
+        t.issueId = id(json(post("/issues"), Map.of("projectId", t.projectId, "title", name + " issue")), bearer);
+        return t;
+    }
+
+    private UUID id(MockHttpServletRequestBuilder request, String bearer) throws Exception {
+        MockHttpServletResponse response =
+                mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer)).andReturn().getResponse();
+        assertThat(response.getStatus()).as("setup: %s", response.getContentAsString()).isEqualTo(201);
+        return UUID.fromString(objectMapper.readTree(response.getContentAsString()).get("id").asText());
+    }
+
+    private static final class Tenant {
+        private final String bearer;
+        private UUID orgId;
+        private UUID projectId;
+        private UUID issueId;
+
+        private Tenant(String bearer) {
+            this.bearer = bearer;
+        }
+    }
+}
