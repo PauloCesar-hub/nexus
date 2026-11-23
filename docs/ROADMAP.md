@@ -107,16 +107,13 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       everything else, or adopt Spring Security properly (also unlocks
       OAuth2/OIDC later, Phase 3). Write ADR-005 for the choice. Also review
       what `/actuator/*` exposes unauthenticated.
-- [ ] **1.2 Catch-all handler hides client errors.** *(Confirmed 2026-11-23 by
-      `DenyByDefaultIntegrationTest`: authenticated GET on an unknown path or
-      unexposed actuator endpoint -> 500 (`NoResourceFoundException`). Tighten
-      that test's assertions to 404 when fixing.)*
-      `GlobalExceptionHandler` handles `Exception.class`, so malformed JSON
-      (`HttpMessageNotReadableException`), wrong method, missing path,
-      unsupported media type, bad UUID in the path
-      (`MethodArgumentTypeMismatchException`) all become 500. Extend
-      `ResponseEntityExceptionHandler` or add explicit 400/404/405/415
-      handlers, with tests.
+- [x] **1.2 Catch-all handler hides client errors.** *(done 2026-11-23:
+      `FrameworkExceptionHandler` extends `ResponseEntityExceptionHandler`,
+      ordered BEFORE module advices. Found while fixing: a bad UUID in the path
+      returned 400 with the raw framework message (Java type names) because
+      Spring matched the module's `IllegalArgumentException` handler on the
+      exception's CAUSE. Duplicated validation handlers removed from the 4
+      modules. 8 client-error cases tested incl. no-leak assertions.)*
 - [ ] **1.3 Duplicate races become 500.** Register / create-org / create-
       project check `existsBy...` then insert; concurrent requests hit the
       unique constraint and throw `DataIntegrityViolationException`. Catch it
@@ -129,7 +126,10 @@ Found while reviewing the code; each is a real behaviour issue, not style.
 - [ ] **1.5 Password length is checked in characters, BCrypt limits bytes
       (72).** Multi-byte passwords can exceed 72 bytes. Validate bytes, or
       pre-hash (e.g. SHA-256 then BCrypt) and document it.
-- [ ] **1.6 `IllegalArgumentException` -> 400 is too broad.** Module advices
+- [ ] **1.6 `IllegalArgumentException` -> 400 is too broad.** *(Concrete proof
+      found in 1.2: cause-matching made the module handler echo a framework
+      message. Framework exceptions are now intercepted first, but anything
+      thrown as IAE inside a library during a service call still leaks.)* Module advices
       map any `IllegalArgumentException` (including ones from deep inside
       libraries) to a 400 with its message. Introduce a
       `DomainValidationException` for value-object/aggregate invariants.
@@ -172,6 +172,12 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       `management.health.redis.enabled=false` / keep it out of readiness.
       Also: integration tests should be hermetic (Redis Testcontainer) once
       Redis is used.
+- [ ] **1.14 API error text depends on the server's OS locale.** Bean
+      validation messages come out in Portuguese on a pt_BR machine and in
+      English on CI/Linux ("não deve estar em branco" vs "must not be blank").
+      Pin the locale for messages (e.g. `spring.web.locale` +
+      `spring.web.locale-resolver: fixed`, or explicit `message` on each
+      constraint) and decide if clients get stable codes instead of prose.
 ## Phase 2 - Complete the core domain (Identity / Org / Project / Issue)
 
 The schema already has most of these tables; no code uses them yet.
