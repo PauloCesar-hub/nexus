@@ -4,6 +4,7 @@ import com.nexus.api.identity.application.command.LoginCommand;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
+import com.nexus.api.identity.domain.valueobject.PlainPassword;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,15 +54,22 @@ public class LoginService {
     @Transactional(readOnly = true)
     public AuthenticatedSession handle(LoginCommand command) {
         Optional<User> candidate = parse(command.email()).flatMap(userRepository::findByEmail);
+        // NFC, same as at registration: accents typed on another device match.
+        PlainPassword password = PlainPassword.forLogin(command.rawPassword());
 
-        String hashToCheck = candidate.map(User::passwordHash).orElse(dummyHash);
-        boolean passwordMatches = passwordHasher.matches(command.rawPassword(), hashToCheck);
+        // Longer than BCrypt reads: it would compare only the first 72 bytes, so
+        // "password + anything" would log in. Never legitimate (registration
+        // caps at 72 bytes) - compare against the dummy to keep timing uniform.
+        String hashToCheck = password.exceedsHashingLimit()
+                ? dummyHash
+                : candidate.map(User::passwordHash).orElse(dummyHash);
+        boolean passwordMatches = passwordHasher.matches(password.value(), hashToCheck);
 
         // Inactive accounts are rejected AFTER the comparison and with the same
         // error: "exists but disabled" must look exactly like "does not exist".
         User user = candidate
                 .filter(User::isActive)
-                .filter(u -> passwordMatches)
+                .filter(u -> passwordMatches && !password.exceedsHashingLimit())
                 .orElseThrow(InvalidCredentialsException::new);
 
         TokenIssuer.IssuedToken issued = tokenIssuer.issueAccessToken(user);

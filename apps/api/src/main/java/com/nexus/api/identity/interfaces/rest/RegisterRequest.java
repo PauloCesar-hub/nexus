@@ -6,9 +6,8 @@ import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
         @NotBlank @Email String email,
-        @NotBlank @Size(min = 8, max = 72, message = "password must be between 8 and 72 characters") String password,
+        // Coarse payload bound only. The real rules (min length, 72-byte BCrypt
+        // limit, allowed characters) live in the domain: PlainPassword, ADR-007.
+        @NotBlank @Size(max = 256) String password,
         @NotBlank @Size(max = 150) String displayName) {
-    // Note: BCrypt silently truncates input beyond 72 bytes - capping at 72
-    // chars here means the validation error surfaces to the caller instead
-    // of BCrypt quietly hashing only a prefix of a longer password.
 }

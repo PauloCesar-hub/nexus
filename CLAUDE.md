@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-007).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-008).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -65,7 +65,10 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
 
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
-- Login failures are one exception/one message (no user enumeration).
+- Login failures are one exception/one message (no user enumeration), and
+  every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4).
+- Passwords go through `PlainPassword` (ADR-007): NFC always; policy only at
+  registration; never log or `toString()` a raw password.
 - Register/create endpoints may return 409 on duplicates (accepted tradeoff,
   documented in the exceptions' Javadoc).
 - Deny-by-default (ADR-005): `JwtAuthenticationFilter` 401s every request
