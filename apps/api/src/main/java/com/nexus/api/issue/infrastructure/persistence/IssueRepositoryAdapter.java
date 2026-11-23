@@ -3,7 +3,14 @@ package com.nexus.api.issue.infrastructure.persistence;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.issue.domain.repository.IssueRepository;
+import com.nexus.api.issue.domain.valueobject.IssueListFilter;
+import com.nexus.api.shared.domain.pagination.Keyset;
+import com.nexus.api.shared.domain.pagination.TimeSort;
+import com.nexus.api.shared.infrastructure.persistence.KeysetJpql;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
@@ -12,9 +19,41 @@ import org.springframework.stereotype.Repository;
 public class IssueRepositoryAdapter implements IssueRepository {
 
     private final IssueJpaRepository jpaRepository;
+    private final EntityManager entityManager;
 
-    public IssueRepositoryAdapter(IssueJpaRepository jpaRepository) {
+    public IssueRepositoryAdapter(IssueJpaRepository jpaRepository, EntityManager entityManager) {
         this.jpaRepository = jpaRepository;
+        this.entityManager = entityManager;
+    }
+
+    @Override
+    public List<Issue> findPage(IssueListFilter filter, TimeSort sort, Keyset after, int fetchSize) {
+        String field = sort.byUpdatedAt() ? "updatedAt" : "createdAt";
+        StringBuilder jpql = new StringBuilder("select i from Issue i where i.projectId = :projectId");
+        if (!filter.statuses().isEmpty()) {
+            jpql.append(" and i.status in :statuses");
+        }
+        if (!filter.priorities().isEmpty()) {
+            jpql.append(" and i.priority in :priorities");
+        }
+        if (filter.assigneeId() != null) {
+            jpql.append(" and i.assigneeId = :assigneeId");
+        }
+        jpql.append(KeysetJpql.after("i", field, sort.descending(), after))
+                .append(KeysetJpql.orderBy("i", field, sort.descending()));
+
+        TypedQuery<Issue> query = entityManager.createQuery(jpql.toString(), Issue.class)
+                .setParameter("projectId", filter.projectId());
+        if (!filter.statuses().isEmpty()) {
+            query.setParameter("statuses", filter.statuses());
+        }
+        if (!filter.priorities().isEmpty()) {
+            query.setParameter("priorities", filter.priorities());
+        }
+        if (filter.assigneeId() != null) {
+            query.setParameter("assigneeId", filter.assigneeId());
+        }
+        return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }
 
     @Override
