@@ -95,6 +95,10 @@ if you change a rule here, change the test.
   port.
 - Every new tenant-owned resource needs an explicit tenant-escape test: a
   user with a valid token who belongs to a DIFFERENT real organization.
+  Follow `shared.TenantIsolationIntegrationTest`: the response must be
+  byte-identical (minus timestamp) to the nonexistent-id one, a rejected write
+  must leave the DB untouched, and writes must also be tried with WRONG
+  inputs (e.g. stale version) - error paths can run before the tenant check.
 
 ## Testing conventions
 

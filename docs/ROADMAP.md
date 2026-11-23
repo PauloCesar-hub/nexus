@@ -170,12 +170,14 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       simultaneous writers over real Tomcat + Postgres, 20 rounds: always 1x 200
       + 9x 409 with the winner's version. Mutation test (version check removed)
       -> all 10 "win", test fails. Details appended to ADR-002.)*
-- [ ] **1.11 Tenant tests missing.** `GET /me` has no org context; Project
-      and Issue "create" tenant tests exist, but add a test that a member of
-      org A cannot create an Issue in a project of org B *even when
-      referencing a valid project id they learned elsewhere*, and
-      regression tests for the 404-uniformity (same body bytes except
-      timestamp).
+- [x] **1.11 Tenant tests missing.** *(done 2026-11-23:
+      `TenantIsolationIntegrationTest` - attacker is a member of another REAL
+      org; read/create/change of org, project, issue: response byte-identical
+      to nonexistent id (status, headers, body minus timestamp) and DB
+      untouched. Mutation-tested (3 mutants); one survived and exposed a gap:
+      with a WRONG version, a tenant check placed after the UPDATE would leak
+      a 409 + the victim's version. Test added. Production code was already
+      correct - no change. `GET /me` has no org context by design.)*
 - [ ] **1.12 Optimistic-locking coverage.** Only status change uses ADR-002's
       pattern. Any new mutation (title, description, assignee, priority) must
       too (see Phase 2).
