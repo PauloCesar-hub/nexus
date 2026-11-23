@@ -103,7 +103,16 @@ jobs:
             echo "::warning::OWASP dependency-check SKIPPED: NVD_API_KEY secret not set"
             exit 0
           fi
-          ./mvnw -B -q dependency-check:check
+          # Fail fast with a readable message: NVD answers 404 for an unknown
+          # or not-yet-activated key, which dependency-check reports only as
+          # "retrieve data unsuccessfully five times".
+          status=$(curl -s -o /dev/null -w '%{http_code}' -H "apiKey: $NVD_API_KEY" \
+            'https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1')
+          if [ "$status" != "200" ]; then
+            echo "::error::NVD rejected NVD_API_KEY (HTTP $status). Check the key was activated via the NVD e-mail link and was pasted without spaces/newlines."
+            exit 1
+          fi
+          ./mvnw -B dependency-check:check
       - name: Upload dependency-check report
         if: always() && hashFiles('apps/api/target/dependency-check-report.*') != ''
         uses: actions/upload-artifact@v7
