@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-008).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-009).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -48,6 +48,9 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
   exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
   pre-check alone is racy; a catch in the service never sees the violation
   (INSERT happens at commit).
+- Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
+  enforced by `architecture.EventListenerArchitectureTest` (ADR-008). A
+  listener that writes must call services with `REQUIRES_NEW`.
 - Schema is owned by Flyway (`db/migration`, next: `V3__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.

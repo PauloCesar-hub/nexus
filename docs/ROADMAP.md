@@ -145,11 +145,12 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       subclass) for client-input rules; internal preconditions stay IAE -> 500;
       IAE handlers removed from the 4 module advices, one domain handler in
       GlobalExceptionHandler. Raw input no longer echoed in messages.)*
-- [ ] **1.7 Domain events publish inside the transaction.** They are plain
-      `ApplicationEventPublisher.publishEvent` calls: a listener failure rolls
-      back the business write, and a crash after commit loses the event. This
-      is the motivation for Phase 5 (Outbox). Until then use
-      `@TransactionalEventListener(AFTER_COMMIT)` for any listener.
+- [x] **1.7 Domain events publish inside the transaction.** *(done 2026-11-23,
+      ADR-008: no listener exists yet, so the fix is a guard. ArchUnit rules
+      (test scope) forbid plain @EventListener on domain events and require
+      AFTER_COMMIT; self-test proves they fire. Measured: plain listener
+      failure -> 500 + registration rolled back; AFTER_COMMIT failure -> 201,
+      logged, side effect lost (Phase 5 outbox).)*
 - [ ] **1.8 Layering smell.** `shared.security.JwtAuthenticationFilter`
       imports `identity.application.service.TokenValidator`. Move the
       `TokenValidator` port into `shared` (or make shared define the
