@@ -1,0 +1,52 @@
+package com.nexus.api.support;
+
+import org.junit.jupiter.api.Tag;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+/**
+ * Base class for any integration test that needs a real PostgreSQL
+ * instance. Extracted after the third test class needed the identical
+ * Testcontainers setup - the "singleton container" pattern documented by
+ * Testcontainers itself: one container per JVM test run, shared by every
+ * subclass, instead of one per test class.
+ *
+ * <p>Deliberately not H2: several things in {@code V1__init.sql}
+ * ({@code gen_random_uuid()}, {@code JSONB}, {@code CHECK} constraints) are
+ * Postgres-specific, and a passing H2 test here would be lying about
+ * whether the schema actually works.
+ *
+ * <p>Started once in a {@code static} initializer and never stopped
+ * explicitly (Testcontainers' Ryuk sidecar removes it when the JVM exits).
+ * Do NOT use {@code @Testcontainers}/{@code @Container} here: that extension
+ * stops the container after each test class, while Spring's test-context
+ * cache keeps the old context (and its datasource URL/port) alive for the
+ * next class - every class after the first then fails with "connection
+ * refused" (observed on the first real run, Phase 0.3).
+ *
+ * <p>{@code @Tag("integration")} is inherited by every subclass; CI's unit job
+ * runs {@code -Dgroups=!integration} and its integration job runs
+ * {@code -Dgroups=integration}, so an untagged Testcontainers test would
+ * silently land in the wrong job.
+ */
+@Tag("integration")
+public abstract class AbstractPostgresIntegrationTest {
+
+    static final PostgreSQLContainer<?> postgres =
+            new PostgreSQLContainer<>("postgres:16-alpine")
+                    .withDatabaseName("nexus")
+                    .withUsername("nexus")
+                    .withPassword("nexus_test");
+
+    static {
+        postgres.start();
+    }
+
+    @DynamicPropertySource
+    static void datasourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
+}

@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/nexus
+  data:
+    redis:
+      host: redis
+
+# OTLP export intentionally not configured: docker-compose has no
+# otel-collector service yet (ROADMAP Phase 9). When it is added, restore:
+# management.otlp.tracing.endpoint: http://otel-collector:4318/v1/traces

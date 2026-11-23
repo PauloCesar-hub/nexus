@@ -1,0 +1,90 @@
+# CLAUDE.md - Nexus
+
+Multi-tenant Distributed Engineering & Operations Platform. Read
+`docs/ROADMAP.md` for what to do next, `docs/adr/` for why things are the
+way they are, `README.md` for the vision.
+
+## How to work with me (the owner)
+
+- I am the engineer; you are the Staff Engineer / mentor. When I bring a
+  hypothesis ("I think it works like X"), critique it, find edge cases,
+  propose tests - don't just write the code. When I ask you to build, build,
+  but say what you decided and why in a few lines.
+- Backend first. No frontend polish until the roadmap says so.
+- Modular monolith (ADR-001). Do NOT split into microservices.
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-004).
+- Be honest about what was verified. "Compiled and tests passed" and "looks
+  right" are different claims; say which one it is.
+
+## State of the project
+
+Implemented (Phase 0 done 2026-11-23: compiles, `./mvnw verify` 85/85
+green against real Postgres, app boots locally and in Docker; OWASP scan and
+first GitHub CI run still pending - see ROADMAP 0.4/0.5):
+Identity (register, login, JWT access token, `GET /me`), Organization,
+Project, Issue (with version-checked status change, ADR-002). Tenant chain:
+Issue -> Project -> Organization via `*AccessService.getForMember`.
+`POST /auth/refresh` and `/auth/logout` are deliberate `501` stubs.
+
+## Architecture rules
+
+- Package per bounded context under `com.nexus.api`:
+  `domain/{model,valueobject,event,repository}`, `application/{command,query,service}`,
+  `infrastructure/{persistence,security,messaging}`, `interfaces/{rest,websocket}`.
+- ONE public type per file (Java requires it; don't merge files).
+- Domain repositories are interfaces; Spring Data lives in
+  `infrastructure/persistence` behind an `*Adapter`. `application` never
+  imports Spring Data.
+- Cross-context calls go through the other context's APPLICATION services
+  only (e.g. Project calls `OrganizationAccessService`), never its
+  repositories or entities. Reference other contexts' aggregates by UUID,
+  never by JPA relation.
+- Entities carry the minimal JPA annotations directly (no duplicate JPA
+  entity class). Value objects (`Email`, `Slug`, `ProjectKey`) use
+  `@Converter(autoApply = true)`.
+- Schema is owned by Flyway (`db/migration`, next: `V3__`). Hibernate is
+  `ddl-auto: validate`. Never edit an applied migration; add a new one.
+  Every table: constraints, FKs, indexes, `version` where concurrently edited.
+- Errors: each controller has a module `@RestControllerAdvice` with
+  `@Order(HIGHEST_PRECEDENCE)` scoped via `assignableTypes`; bodies built
+  with `shared.interfaces.rest.ProblemResponse`.
+
+## Security conventions (do not weaken)
+
+- Access denial for a resource the caller can't see = **404**, same
+  exception and body as "doesn't exist" (no tenant existence leak).
+- Login failures are one exception/one message (no user enumeration).
+- Register/create endpoints may return 409 on duplicates (accepted tradeoff,
+  documented in the exceptions' Javadoc).
+- Every new protected controller method must call
+  `CurrentPrincipalHolder.require()` FIRST. (Known weakness: there is no
+  deny-by-default yet - see ROADMAP 1.1.)
+- Every new tenant-owned resource needs an explicit tenant-escape test: a
+  user with a valid token who belongs to a DIFFERENT real organization.
+
+## Testing conventions
+
+- Unit tests: Mockito, no Spring. Integration tests extend
+  `support.AbstractPostgresIntegrationTest` (Testcontainers Postgres,
+  `@Tag("integration")` inherited). No H2.
+- CI: unit job `-Dgroups=!integration`, integration job `-Dgroups=integration`.
+
+## Definition of Done (docs/architecture/definition-of-done.md)
+
+Code, unit + integration tests, API docs, logging, metrics, tracing,
+security, error handling, migration, docs/ADR, CI green, performance
+consideration. Consciously check or consciously reject each box.
+
+## Commands
+
+```bash
+docker compose up -d                       # postgres + redis
+bash scripts/bootstrap.sh                  # one-time: generate maven-wrapper.jar
+cd apps/api && ./mvnw verify               # all tests (needs Docker)
+cd apps/api && ./mvnw spring-boot:run
+```
+
+## Commit style
+
+Conventional Commits (`feat(issue): ...`), branches `feature/*`, `fix/*`
+off `develop`. See CONTRIBUTING.md.

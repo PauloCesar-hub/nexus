@@ -1,0 +1,45 @@
+package com.nexus.api.shared.interfaces.rest;
+
+import com.nexus.api.shared.security.UnauthenticatedException;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/**
+ * Handles exceptions that can surface from ANY controller, in any bounded
+ * context - as opposed to module-specific advice like
+ * {@code identity.interfaces.rest.AuthExceptionHandler}, which is scoped to
+ * {@code AuthController} only.
+ *
+ * <p>{@code @Order(LOWEST_PRECEDENCE)}: this is the catch-all, checked after
+ * every module-specific advice has had a chance to handle the exception
+ * more precisely.
+ */
+@RestControllerAdvice
+@Order(Ordered.LOWEST_PRECEDENCE)
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(UnauthenticatedException.class)
+    public ResponseEntity<Map<String, Object>> onUnauthenticated(UnauthenticatedException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ProblemResponse.of(HttpStatus.UNAUTHORIZED, "unauthenticated", "Authentication required."));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, Object>> onUnexpected(Exception ex) {
+        // Never leak the exception message/stack trace to the caller - log
+        // it server-side (with trace_id already in the log pattern, see
+        // application.yml) and return a generic body.
+        log.error("Unhandled exception", ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ProblemResponse.of(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "Something went wrong."));
+    }
+}

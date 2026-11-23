@@ -1,0 +1,74 @@
+package com.nexus.api.identity.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
+
+import com.nexus.api.identity.application.command.LoginCommand;
+import com.nexus.api.identity.domain.model.User;
+import com.nexus.api.identity.domain.repository.UserRepository;
+import com.nexus.api.identity.domain.valueobject.Email;
+import java.time.Instant;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class LoginServiceTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private PasswordHasher passwordHasher;
+
+    @Mock
+    private TokenIssuer tokenIssuer;
+
+    @Test
+    void issuesTokenOnValidCredentials() {
+        User user = User.register(Email.of("paulo@example.com"), "hashed-value", "Paulo");
+        when(userRepository.findByEmail(Email.of("paulo@example.com"))).thenReturn(Optional.of(user));
+        when(passwordHasher.matches("s3cret123", "hashed-value")).thenReturn(true);
+        when(tokenIssuer.issueAccessToken(user))
+                .thenReturn(new TokenIssuer.IssuedToken("jwt-token", Instant.now().plusSeconds(3600)));
+
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+        var session = service.handle(new LoginCommand("paulo@example.com", "s3cret123"));
+
+        assertThat(session.accessToken()).isEqualTo("jwt-token");
+        assertThat(session.email()).isEqualTo("paulo@example.com");
+    }
+
+    @Test
+    void rejectsUnknownEmailWithGenericError() {
+        when(userRepository.findByEmail(Email.of("ghost@example.com"))).thenReturn(Optional.empty());
+
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand("ghost@example.com", "whatever")))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void rejectsWrongPasswordWithSameGenericError() {
+        User user = User.register(Email.of("paulo@example.com"), "hashed-value", "Paulo");
+        when(userRepository.findByEmail(Email.of("paulo@example.com"))).thenReturn(Optional.of(user));
+        when(passwordHasher.matches("wrong-password", "hashed-value")).thenReturn(false);
+
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand("paulo@example.com", "wrong-password")))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void rejectsMalformedEmailWithSameGenericErrorInsteadOfLeakingValidationDetail() {
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand("not-an-email", "whatever")))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+}

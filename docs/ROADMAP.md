@@ -1,0 +1,371 @@
+# Nexus Roadmap - everything still to do
+
+Order follows the project brief (Core -> Identity -> Organization -> Project
+-> Issue -> Platform -> Notification -> Audit -> Realtime -> Operations ->
+Deployment -> Incident -> Observability -> Intelligence -> AI), with a
+verification and hardening phase in front because nothing written so far has
+ever been compiled or run.
+
+Legend: `[ ]` todo. Each item should end up satisfying the Definition of Done.
+
+---
+
+## Phase 0 - Make it build and run (do this first)
+
+Nothing below has been executed. Maven Central was blocked in the sandbox
+that generated the code; only `javac` syntax checks were done (no syntax
+errors; all other errors were missing dependencies).
+
+- [x] **0.1** *(done 2026-11-23: wrapper regenerated as 3.3.4 `only-script` -
+      no `maven-wrapper.jar` needed; `./mvnw -v` -> Maven 3.9.9 / Java 21.)*
+      `bash scripts/bootstrap.sh`, then `cd apps/api && ./mvnw -v`.
+      The `mvnw` script was fetched from apache/maven-wrapper and
+      `.mvn/wrapper/maven-wrapper.properties` was written by hand - verify
+      they agree (distribution vs. wrapper URL); regenerate with
+      `mvn wrapper:wrapper -Dmaven=3.9.9` if not. Commit
+      `.mvn/wrapper/maven-wrapper.properties` (it was wrongly gitignored;
+      fixed in `.gitignore`).
+- [x] **0.2** *(done 2026-11-23: compiled first try; OTel/Flyway deps resolve;
+      Lombok was unused and is removed. Spring Boot bumped 3.3.5 -> 3.5.16, see
+      ADR-003. **Still TODO: migrate to 4.x** with its own ADR.)*
+      `./mvnw -q compile`. Expect some fixes. Verify the pinned
+      Spring Boot `3.3.5` is still a supported line (pom comment); check that
+      `opentelemetry-exporter-otlp`, `micrometer-tracing-bridge-otel`,
+      `flyway-database-postgresql` resolve under that BOM. Drop unused Lombok.
+- [x] **0.3** *(done 2026-11-23: 85/85 green. NONE of the suspicions below
+      materialised. Actual failures were: (a) Testcontainers 1.20.1 can't talk to
+      Docker Engine 29 (API too old) -> bumped to 1.21.4; (b) base test class used
+      `@Testcontainers/@Container`, which stops the container per class while
+      Spring caches the context -> real static singleton now; (c) 4 unit tests
+      verified `publishEvent(any())`, which binds to the `ApplicationEvent`
+      overload (one `never()` check passed vacuously); (d) JWT tamper test was
+      flaky (last base64url char has padding bits). The `Persistable` / extra
+      SELECT-on-merge concern is still worth measuring - tests pass, but no one
+      checked the SQL.)*
+      `docker compose up -d` then `./mvnw verify` (needs Docker).
+      Likely first failures, in order of suspicion:
+  - **Assigned-UUID + primitive `@Version` + `save()`**: Spring Data decides
+    "not new" (id is set), calls `merge`, which does an extra SELECT and can
+    misbehave. Standard fix: make entities implement `Persistable<UUID>`
+    (`isNew()` backed by a transient flag set in `create`/`register`/`join`
+    and cleared on `@PostLoad`/`@PostPersist`), or use a `Long` version.
+    Affects `User`, `Organization`, `OrganizationMember`, `Project`,
+    `ProjectMember`, `Issue`.
+  - `ddl-auto: validate` mismatches (column `key` on `projects`; enum as
+    `varchar`; `timestamptz` <-> `Instant`).
+  - `IssueJpaRepository` JPQL bulk update (`clearAutomatically`).
+  - `@Order` interplay of the two `@RestControllerAdvice` layers.
+- [~] **0.4** *(2026-11-23: Checkstyle plugin + minimal bug-focused ruleset,
+      0 violations, gating. OWASP dependency-check 13.0.0 added, gating at
+      CVSS>=7, needs repo secret `NVD_API_KEY` - **never run yet**; run it once
+      the secret exists. Unit/integration split verified
+      58 + 27 = 85. `docker build` verified and image boots with `docker`
+      profile as non-root.)*
+      Fix CI to match reality: Checkstyle and OWASP
+      dependency-check run via `|| echo warning` but are not configured in
+      the pom (add plugins + a ruleset, then make them gating). Confirm the
+      unit/integration split works now that the base test class carries
+      `@Tag("integration")` (unit job `!integration`, integration job
+      `integration`). `docker build` step needs the wrapper in the image.
+- [ ] **0.5** First green CI run on a PR; enable branch protection on
+      `main`/`develop` (Task 006/007 of Sprint 0 were only partly done:
+      Conventional Commits is documented, not enforced - add commitlint or a
+      PR-title check).
+- [x] **0.6** *(done 2026-11-23: OTLP endpoint removed from both profiles -
+      Boot only creates the exporter when it is set; 0 export errors on boot.
+      Re-add with the collector in Phase 9.)*
+      Local run noise: tracing sampling is 1.0 and OTLP points at
+      `localhost:4318` with no collector (export errors on boot);
+      `application-docker.yml` references an `otel-collector` host that is not
+      in `docker-compose.yml`. Add the collector (Phase 9) or silence for now.
+
+## Phase 1 - Fix known defects in what exists
+
+Found while reviewing the code; each is a real behaviour issue, not style.
+
+- [ ] **1.1 Deny-by-default authentication.** Today any endpoint that
+      forgets `CurrentPrincipalHolder.require()` is silently public. Either
+      add an allowlist of public paths to `JwtAuthenticationFilter`
+      (`/auth/register`, `/auth/login`, `/actuator/health/**`) that 401s
+      everything else, or adopt Spring Security properly (also unlocks
+      OAuth2/OIDC later, Phase 3). Write ADR-004 for the choice. Also review
+      what `/actuator/*` exposes unauthenticated.
+- [ ] **1.2 Catch-all handler hides client errors.**
+      `GlobalExceptionHandler` handles `Exception.class`, so malformed JSON
+      (`HttpMessageNotReadableException`), wrong method, missing path,
+      unsupported media type, bad UUID in the path
+      (`MethodArgumentTypeMismatchException`) all become 500. Extend
+      `ResponseEntityExceptionHandler` or add explicit 400/404/405/415
+      handlers, with tests.
+- [ ] **1.3 Duplicate races become 500.** Register / create-org / create-
+      project check `existsBy...` then insert; concurrent requests hit the
+      unique constraint and throw `DataIntegrityViolationException`. Catch it
+      and map to the same 409 as the pre-check. Add a concurrency test.
+- [ ] **1.4 Login timing side channel.** Unknown email skips BCrypt and
+      returns noticeably faster than a wrong password, defeating the
+      "no enumeration" goal. Compare against a dummy hash when the user is
+      missing (and when inactive). Add a test or at least a documented
+      measurement.
+- [ ] **1.5 Password length is checked in characters, BCrypt limits bytes
+      (72).** Multi-byte passwords can exceed 72 bytes. Validate bytes, or
+      pre-hash (e.g. SHA-256 then BCrypt) and document it.
+- [ ] **1.6 `IllegalArgumentException` -> 400 is too broad.** Module advices
+      map any `IllegalArgumentException` (including ones from deep inside
+      libraries) to a 400 with its message. Introduce a
+      `DomainValidationException` for value-object/aggregate invariants.
+- [ ] **1.7 Domain events publish inside the transaction.** They are plain
+      `ApplicationEventPublisher.publishEvent` calls: a listener failure rolls
+      back the business write, and a crash after commit loses the event. This
+      is the motivation for Phase 5 (Outbox). Until then use
+      `@TransactionalEventListener(AFTER_COMMIT)` for any listener.
+- [ ] **1.8 Layering smell.** `shared.security.JwtAuthenticationFilter`
+      imports `identity.application.service.TokenValidator`. Move the
+      `TokenValidator` port into `shared` (or make shared define the
+      interface and identity implement it).
+- [ ] **1.9 JWT hygiene.** *(Found in Phase 0: the algorithm is picked
+      implicitly from the secret length by `Keys.hmacShaKeyFor` - the dev secret
+      (52 bytes) yields **HS384**, the docs say HS256. Pin the algorithm in the
+      issuer and require it in the validator.)* Add `iss`, `aud`, `jti`; keep PII (email,
+      displayName) out of the token or justify it; enforce `exp` skew policy;
+      load the HS256 secret from env only (default in `application.yml` is
+      dev-only - fail startup in non-dev profiles if it's the default).
+- [ ] **1.10 Real concurrency test for ADR-002.** The current Issue
+      conflict test is sequential (stale version rejected). Add a test with
+      two threads and a `CountDownLatch`/`CyclicBarrier` proving exactly one
+      winner.
+- [ ] **1.11 Tenant tests missing.** `GET /me` has no org context; Project
+      and Issue "create" tenant tests exist, but add a test that a member of
+      org A cannot create an Issue in a project of org B *even when
+      referencing a valid project id they learned elsewhere*, and
+      regression tests for the 404-uniformity (same body bytes except
+      timestamp).
+- [ ] **1.12 Optimistic-locking coverage.** Only status change uses ADR-002's
+      pattern. Any new mutation (title, description, assignee, priority) must
+      too (see Phase 2).
+
+## Phase 2 - Complete the core domain (Identity / Org / Project / Issue)
+
+The schema already has most of these tables; no code uses them yet.
+
+- [ ] **2.1 Listing & pagination** (none exists): `GET /organizations` (mine),
+      `GET /organizations/{id}/projects`, `GET /projects/{id}/issues` with
+      pagination, sorting, filters (status, assignee, priority). Define a
+      pagination contract once (cursor vs. offset - ADR). Mind N+1 and
+      missing indexes (`EXPLAIN` the queries).
+- [ ] **2.2 Organization members:** add/invite member, change role, remove
+      member, leave; enforce "last OWNER cannot leave/demote"; emit
+      `ROLE_CHANGED`. Seed `permissions`/`role_permissions` (V3) and enforce
+      them (today every check is membership-only - OWNER/ADMIN/MEMBER are
+      not distinguished anywhere). Decide RBAC enforcement mechanism
+      (service-level guard vs. annotation) in an ADR.
+- [ ] **2.3 Project members enforcement:** `project_members` is populated
+      but ignored. Decide: org-wide visibility vs. per-project membership;
+      implement and test.
+- [ ] **2.4 Issue editing:** update title/description/priority (version-
+      checked), assign/unassign (`issue_assignees` vs. `issues.assignee_id`
+      - the schema has both; pick one and migrate), status transition rules
+      (state machine: which moves are legal?), `ISSUE_UPDATED`/`ISSUE_ASSIGNED`.
+- [ ] **2.5 Comments and labels:** `issue_comments`, `issue_labels`,
+      `issue_label_assignments` have tables, no code.
+- [ ] **2.6 Soft delete / archive** policy for issues and projects (ADR).
+- [ ] **2.7 Issue keys:** human keys like `NEXUS-123` per project (sequence
+      per project; beware races).
+- [ ] **2.8 Identity extras:** email verification, password change/reset,
+      account deactivation (login already honours `is_active`).
+
+## Phase 3 - Identity done properly (brief section 9)
+
+- [ ] **3.1 Refresh tokens:** `/auth/refresh` + `/auth/logout` (currently
+      501). Opaque refresh tokens stored hashed (Postgres and/or Redis),
+      **rotation**, **revocation**, **reuse detection** (reuse of a rotated
+      token revokes the whole family). Tests for each, including
+      concurrent refresh with the same token.
+- [ ] **3.2 OAuth2 / OIDC / PKCE:** Authorization Code + PKCE flow; decide
+      between acting as a Resource Server only (external IdP such as
+      Keycloak) vs. building the authorization server. ADR.
+- [ ] **3.3 Tenant context in the token / request:** the pipeline in the
+      brief is Authentication -> Identity -> Tenant -> Authorization ->
+      Resource. Decide how a request names its tenant (path vs. header vs.
+      token claim), resolve it once, and put `tenant_id` in
+      `CurrentPrincipalHolder`/MDC for logging and audit.
+- [ ] **3.4 Rate limit login/register** (see Phase 7) and lockout policy.
+
+## Phase 4 - Audit log (brief section 12)
+
+- [ ] **4.1** `audit` bounded context over the existing `audit_events`
+      table. Event envelope: `eventId, tenantId, actorId, type, timestamp,
+      resourceId, metadata`. Types listed in the brief (USER_CREATED,
+      ISSUE_CREATED/UPDATED/ASSIGNED, PROJECT_CREATED, ROLE_CHANGED,
+      DEPLOYMENT_*, INCIDENT_CREATED).
+- [ ] **4.2** Write path from domain events (after Phase 5 it consumes from
+      the broker; before that, AFTER_COMMIT listener). Append-only: revoke
+      UPDATE/DELETE on the table, consider hash-chaining.
+- [ ] **4.3** Read API `GET /audit-events` (tenant-scoped, paginated,
+      filterable) + tenant-escape tests. Add index for
+      `(tenant_id, occurred_at)`.
+- [ ] **4.4** Note: `UserRegistered` has no tenant (user exists before any
+      org) - decide what `tenant_id` means for it (nullable? system tenant?).
+
+## Phase 5 - Event-driven core (brief sections 13-15)
+
+- [ ] **5.1 Outbox pattern (mandatory):** `outbox_events` table written in
+      the same transaction as the business change; publisher (poller using
+      `FOR UPDATE SKIP LOCKED`, or CDC later); mark/delete after publish;
+      ordering and retry policy. Replaces the in-process
+      `ApplicationEventPublisher` calls. ADR.
+- [ ] **5.2 RabbitMQ:** add to `docker-compose.yml`; topic exchange, routing
+      keys per event type, durable queues, manual acks, publisher confirms,
+      retry with backoff, **DLQ**, poison-message handling. Compare with Kafka
+      in a dedicated ADR/learning note as the brief promises.
+- [ ] **5.3 Idempotency:** `eventId`, `processed_events` table, consumers
+      safe under duplicate delivery; **deliberately test duplicates** (publish
+      the same event twice, assert one notification/audit row). Also
+      `Idempotency-Key` for mutating HTTP endpoints.
+- [ ] **5.4 Notification bounded context** (consumer): in-app notifications
+      for IssueCreated / assignment / status change; email later.
+- [ ] **5.5 Workers:** decide whether consumers run in the API process or a
+      separate Spring profile/deployable (first candidate for "selective
+      extraction", per ADR-001).
+
+## Phase 6 - Realtime (section 16) and Cache (section 17)
+
+- [ ] **6.1 WebSocket gateway** for issue/project events, authenticated
+      (token on handshake), tenant-scoped subscriptions.
+- [ ] **6.2 Multi-instance fan-out** via Redis Pub/Sub; run two API
+      instances locally and prove a client on instance 2 gets an event from
+      instance 1. (Note `CurrentPrincipalHolder` is a `ThreadLocal`; WebSocket
+      handlers need their own principal propagation.)
+- [ ] **6.3 Cache-aside** (not bare `@Cacheable`): TTL, invalidation on
+      write, **stampede protection**, negative caching, hit/miss metrics;
+      measure before/after.
+- [ ] **6.4** Cached authorization lookups (org membership) - and the
+      staleness vs. revocation tradeoff, documented.
+
+## Phase 7 - Rate limiting (section 18)
+
+- [ ] **7.1** Three in-memory implementations: fixed window, sliding window,
+      token bucket; unit-tested and benchmarked against each other.
+- [ ] **7.2** Redis-backed distributed limiter (Lua script for atomicity),
+      applied per user / per tenant / per IP; `429` with `Retry-After`.
+- [ ] **7.3** Apply to `/auth/*` first. Document the comparison in
+      `docs/learning/`.
+
+## Phase 8 - Operations domain (sections 19-20)
+
+- [ ] **8.1 Environments** model (the brief lists "ambientes").
+- [ ] **8.2 Deployment engine:** command -> outbox -> RabbitMQ -> worker ->
+      build -> test -> artifact -> deploy -> health check -> **rollback on
+      failure**. Define the deployment state machine; start with a fake/
+      simulated executor, real integrations later.
+- [ ] **8.3 Incident management:** auto-create from a metric rule
+      (e.g. `error_rate > 5%`), `INCIDENT-n` keys, state machine
+      OPEN -> ACKNOWLEDGED -> INVESTIGATING -> MITIGATED -> RESOLVED, full
+      timeline history.
+- [ ] **8.4 Teams** (listed in the brief's feature set): model and APIs.
+- [ ] **8.5 Automations** (listed in the brief): rules engine, out of scope
+      until 8.2/8.3 exist - write an ADR before starting.
+
+## Phase 9 - Observability (sections 21-22)
+
+- [ ] **9.1** Every request carries `trace_id`, `span_id`, `tenant_id`,
+      `user_id` (MDC + trace attributes; log pattern already has trace/span).
+- [ ] **9.2** Add to compose: OpenTelemetry Collector, Prometheus, Grafana,
+      Loki, Tempo. Trace across HTTP -> Postgres -> RabbitMQ -> worker ->
+      Redis.
+- [ ] **9.3** Dashboards: API (rps, p50/p95/p99, errors), DB (connections,
+      query latency, locks, slow queries), Redis (hit rate, memory, ops),
+      RabbitMQ (queue depth, consumer/publish rate, retries, DLQ).
+- [ ] **9.4** Alert rules feeding Incident auto-creation (8.3).
+- [ ] **9.5** Custom business metrics (issues created, conflicts 409, login
+      failures, cache hits).
+
+## Phase 10 - AI (sections 23-24) - only after the above
+
+- [ ] **10.1** Provider abstraction; start with Ollama (local), cloud later.
+- [ ] **10.2** Tool calling only: `get_project, get_issue, search_issues,
+      get_incidents, get_deployments, get_metrics, get_audit_events`. The LLM
+      never touches the database; every tool call goes through the same
+      `*AccessService` tenant checks as the REST API, with the *end user's*
+      identity.
+- [ ] **10.3** RAG over tenant-scoped data (per-tenant index/partition).
+- [ ] **10.4** AI security test suite, documented in `docs/security/`:
+      prompt injection, data exfiltration, tool abuse, privilege escalation,
+      cross-tenant access.
+
+## Phase 11 - Frontend (section 31) - deliberately late and ugly first
+
+- [ ] **11.1** `apps/web` Next.js + TypeScript: login, projects, issues only.
+      Must send `expectedVersion` and handle `409` (reload + retry UX).
+- [ ] **11.2** Generate the API client from OpenAPI (see 12.1).
+- [ ] **11.3** Realtime updates once Phase 6 exists. Polish last.
+
+## Phase 12 - Platform, delivery, hardening
+
+- [ ] **12.1 API documentation:** springdoc-openapi, committed spec in
+      `docs/api/`, examples for the 404-uniformity and 409 conflict contracts.
+- [ ] **12.2 Docker image** build in CI -> registry -> deploy (the CI has the
+      `docker build` step only on `main`; nothing is pushed).
+- [ ] **12.3 Kubernetes** (`infrastructure/kubernetes`): Deployment, Service,
+      Ingress, HPA, rolling update, readiness/liveness (Actuator probes are
+      already enabled), resource limits. Config/secret handling (the dev JWT
+      secret must never ship).
+- [ ] **12.4 Terraform** (`infrastructure/terraform`): network, database,
+      cache, messaging, kubernetes, monitoring; document plan/apply/destroy.
+      Cloud target (AWS per the brief) and cost guardrails first.
+- [ ] **12.5 Dependency and image scanning** gating CI (OWASP
+      dependency-check or Trivy), secret scanning, Dependabot/Renovate.
+- [ ] **12.6 Migrations in production:** zero-downtime migration rules
+      (expand/contract), Flyway `validate` on boot, rollback story.
+
+## Phase 13 - Performance and chaos (sections 27-28)
+
+- [ ] **13.1 k6 load tests** (`tests/load`): 100 / 1,000 / 5,000 / 10,000
+      concurrent users. Report p50/p95/p99, RPS, error rate, CPU, memory -
+      and *explain why*. Never claim a number without the measurement.
+- [ ] **13.2** Tune from findings (HikariCP pool size, indexes, N+1,
+      caching, virtual threads vs. platform threads).
+- [ ] **13.3 Chaos** (`tests/chaos`): kill API instance / worker / Redis /
+      RabbitMQ, add latency, drop packets, fill disk, CPU stress. Report per
+      experiment: Failure, Impact, Detection, Recovery, Root Cause, Fix.
+- [ ] **13.4** Resilience features the chaos findings will demand: circuit
+      breakers, retries with jitter, timeouts, bulkheads.
+
+## Phase 14 - Documentation (continuous, not at the end)
+
+- [ ] **14.1** `docs/learning/` entries as each topic is implemented:
+      `01-postgresql`, `02-redis`, `03-rabbitmq`, `04-outbox`,
+      `05-idempotency`, `06-kubernetes`, `07-observability`,
+      `08-distributed-systems` (first candidate right now: optimistic
+      locking / the `@Version` + bulk update cache gotcha).
+- [ ] **14.2** C4 level 2 (container) diagram once a worker/broker exists;
+      keep `docs/architecture/system-context.md` honest about built vs.
+      planned.
+- [ ] **14.3** `docs/security/`: threat model (STRIDE) for the tenancy model;
+      the AI security report (10.4).
+- [ ] **14.4** `docs/operations/` runbooks; `docs/incidents/` post-mortems
+      from chaos runs; `docs/performance/` load-test reports.
+- [ ] **14.5** README final form per brief section 35
+      (Architecture -> Decisions -> Implementation -> Testing -> Security ->
+      Observability -> Performance -> Chaos -> Production).
+
+---
+
+## Suggested next 5 sessions
+
+1. Phase 0 entirely (build, fix compile errors, green CI).
+2. Phase 1.1-1.4 (auth deny-by-default, error handling, race 409s, timing).
+3. Phase 2.1-2.2 (listing + org members + permissions).
+4. Phase 4 (audit) -> Phase 5.1 (outbox) with the duplicate-delivery test.
+5. Phase 3.1 (refresh token rotation + reuse detection).
+
+## Open design questions to settle (each deserves an ADR)
+
+- Pagination style (cursor vs. offset).
+- Authorization model beyond membership: roles only, or permissions + RBAC
+  with resource-level rules? Where is it enforced?
+- Tenant identification on each request.
+- Own authorization server vs. external IdP.
+- Audit `tenant_id` for pre-tenant events (user registration).
+- Soft delete vs. hard delete, and retention.
+- Whether Notification/Audit consumers stay in-process or become the first
+  extracted worker.

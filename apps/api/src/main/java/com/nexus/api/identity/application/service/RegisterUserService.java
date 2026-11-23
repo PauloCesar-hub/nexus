@@ -1,0 +1,55 @@
+package com.nexus.api.identity.application.service;
+
+import com.nexus.api.identity.application.command.RegisterUserCommand;
+import com.nexus.api.identity.domain.event.UserRegistered;
+import com.nexus.api.identity.domain.model.User;
+import com.nexus.api.identity.domain.repository.UserRepository;
+import com.nexus.api.identity.domain.valueobject.Email;
+import java.time.Instant;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Registers a new user. See {@code identity.domain.event.UserRegistered}
+ * for why the event is published in-process here rather than collected on
+ * the aggregate.
+ */
+@Service
+public class RegisterUserService {
+
+    private final UserRepository userRepository;
+    private final PasswordHasher passwordHasher;
+    private final ApplicationEventPublisher eventPublisher;
+
+    public RegisterUserService(
+            UserRepository userRepository,
+            PasswordHasher passwordHasher,
+            ApplicationEventPublisher eventPublisher) {
+        this.userRepository = userRepository;
+        this.passwordHasher = passwordHasher;
+        this.eventPublisher = eventPublisher;
+    }
+
+    @Transactional
+    public RegisteredUser handle(RegisterUserCommand command) {
+        Email email = Email.of(command.email());
+
+        if (userRepository.existsByEmail(email)) {
+            throw new EmailAlreadyInUseException(email.value());
+        }
+
+        String hashed = passwordHasher.hash(command.rawPassword());
+        User user = User.register(email, hashed, command.displayName());
+        User saved = userRepository.save(user);
+
+        eventPublisher.publishEvent(
+                new UserRegistered(saved.id(), saved.email().value(), Instant.now()));
+
+        return new RegisteredUser(saved.id(), saved.email().value(), saved.displayName());
+    }
+
+    public record RegisteredUser(UUID id, String email, String displayName) {
+    }
+}

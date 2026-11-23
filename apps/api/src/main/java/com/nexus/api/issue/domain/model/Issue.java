@@ -1,0 +1,109 @@
+package com.nexus.api.issue.domain.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Issue aggregate root. Belongs to exactly one Project, referenced by UUID
+ * only (same cross-context decoupling as everywhere else, ADR-001).
+ *
+ * <p>The {@code @Version} field is the first one in this codebase exercised
+ * by real concurrency - see {@code ChangeIssueStatusService}.
+ */
+@Entity
+@Table(name = "issues")
+public class Issue {
+
+    @Id
+    private UUID id;
+
+    @Column(name = "project_id", nullable = false)
+    private UUID projectId;
+
+    @Column(name = "title", nullable = false)
+    private String title;
+
+    @Column(name = "description")
+    private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private IssueStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "priority", nullable = false)
+    private IssuePriority priority;
+
+    @Column(name = "assignee_id")
+    private UUID assigneeId;
+
+    @Column(name = "creator_id", nullable = false)
+    private UUID creatorId;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
+    protected Issue() {
+        // required by JPA
+    }
+
+    private Issue(UUID id, UUID projectId, String title, String description, IssuePriority priority, UUID creatorId, Instant now) {
+        this.id = id;
+        this.projectId = projectId;
+        this.title = title;
+        this.description = description;
+        this.status = IssueStatus.BACKLOG;
+        this.priority = priority;
+        this.creatorId = creatorId;
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    public static Issue create(UUID projectId, String title, String description, IssuePriority priority, UUID creatorId) {
+        if (projectId == null) {
+            throw new IllegalArgumentException("projectId must not be null");
+        }
+        if (creatorId == null) {
+            throw new IllegalArgumentException("creatorId must not be null");
+        }
+        if (title == null || title.isBlank()) {
+            throw new IllegalArgumentException("title must not be blank");
+        }
+        IssuePriority effectivePriority = priority == null ? IssuePriority.MEDIUM : priority;
+        return new Issue(UUID.randomUUID(), projectId, title, description, effectivePriority, creatorId, Instant.now());
+    }
+
+    public UUID id() { return id; }
+
+    public UUID projectId() { return projectId; }
+
+    public String title() { return title; }
+
+    public String description() { return description; }
+
+    public IssueStatus status() { return status; }
+
+    public IssuePriority priority() { return priority; }
+
+    public UUID assigneeId() { return assigneeId; }
+
+    public UUID creatorId() { return creatorId; }
+
+    public Instant createdAt() { return createdAt; }
+
+    public long version() { return version; }
+}

@@ -1,0 +1,65 @@
+package com.nexus.api.identity.application.service;
+
+import com.nexus.api.identity.domain.event.UserRegistered;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.nexus.api.identity.application.command.RegisterUserCommand;
+import com.nexus.api.identity.domain.model.User;
+import com.nexus.api.identity.domain.repository.UserRepository;
+import com.nexus.api.identity.domain.valueobject.Email;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+@ExtendWith(MockitoExtension.class)
+class RegisterUserServiceTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private PasswordHasher passwordHasher;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    @Test
+    void registersNewUserWhenEmailNotTaken() {
+        when(userRepository.existsByEmail(Email.of("paulo@example.com"))).thenReturn(false);
+        when(passwordHasher.hash("s3cret123")).thenReturn("hashed-value");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var service = new RegisterUserService(userRepository, passwordHasher, eventPublisher);
+
+        var result = service.handle(new RegisterUserCommand("paulo@example.com", "s3cret123", "Paulo"));
+
+        assertThat(result.email()).isEqualTo("paulo@example.com");
+        assertThat(result.displayName()).isEqualTo("Paulo");
+        verify(eventPublisher).publishEvent(any(UserRegistered.class));
+    }
+
+    @Test
+    void rejectsRegistrationWhenEmailAlreadyInUse() {
+        when(userRepository.existsByEmail(Email.of("paulo@example.com"))).thenReturn(true);
+
+        var service = new RegisterUserService(userRepository, passwordHasher, eventPublisher);
+
+        assertThatThrownBy(() ->
+                        service.handle(new RegisterUserCommand("paulo@example.com", "s3cret123", "Paulo")))
+                .isInstanceOf(EmailAlreadyInUseException.class);
+    }
+
+    @Test
+    void rejectsMalformedEmailBeforeTouchingRepository() {
+        var service = new RegisterUserService(userRepository, passwordHasher, eventPublisher);
+
+        assertThatThrownBy(() -> service.handle(new RegisterUserCommand("not-an-email", "s3cret123", "Paulo")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}
