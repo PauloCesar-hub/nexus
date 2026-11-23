@@ -91,6 +91,12 @@ info:
     milestone: sprint-0-engineering-foundation
 
 logging:
+  level:
+    # Hibernate logs every SQL error at WARN+ERROR BEFORE anyone can handle it,
+    # so each expected 409 (unique-constraint race, ROADMAP 1.3) produced two
+    # error lines. Unexpected SQL errors are still logged in full (with the
+    # driver message in the cause chain) by GlobalExceptionHandler as a 500.
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
   pattern:
     # trace_id / span_id in every log line (project brief, section 21)
     level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-}]"
