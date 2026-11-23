@@ -1,6 +1,7 @@
 package com.nexus.api.project.domain.model;
 
 import com.nexus.api.project.domain.valueobject.ProjectKey;
+import com.nexus.api.shared.domain.DomainValidationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -67,7 +68,7 @@ public class Project {
             throw new IllegalArgumentException("organizationId must not be null");
         }
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
+            throw new DomainValidationException("Name must not be blank.");
         }
         return new Project(UUID.randomUUID(), organizationId, name, key, description, Instant.now());
     }

@@ -1,6 +1,7 @@
 package com.nexus.api.organization.domain.model;
 
 import com.nexus.api.organization.domain.valueobject.Slug;
+import com.nexus.api.shared.domain.DomainValidationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -51,7 +52,7 @@ public class Organization {
 
     public static Organization create(String name, Slug slug) {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
+            throw new DomainValidationException("Name must not be blank.");
         }
         return new Organization(UUID.randomUUID(), name, slug, Instant.now());
     }

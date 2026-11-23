@@ -1,6 +1,7 @@
 package com.nexus.api.identity.domain.model;
 
 import com.nexus.api.identity.domain.valueobject.Email;
+import com.nexus.api.shared.domain.DomainValidationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -78,7 +79,7 @@ public class User {
             throw new IllegalArgumentException("passwordHash must not be blank");
         }
         if (displayName == null || displayName.isBlank()) {
-            throw new IllegalArgumentException("displayName must not be blank");
+            throw new DomainValidationException("Display name must not be blank.");
         }
         return new User(UUID.randomUUID(), email, passwordHash, displayName, Instant.now());
     }

@@ -1,6 +1,5 @@
 package com.nexus.api.identity.application.service;
 
-import com.nexus.api.identity.domain.event.UserRegistered;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,9 +7,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexus.api.identity.application.command.RegisterUserCommand;
+import com.nexus.api.identity.domain.event.UserRegistered;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
+import com.nexus.api.shared.domain.DomainValidationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -60,6 +61,6 @@ class RegisterUserServiceTest {
         var service = new RegisterUserService(userRepository, passwordHasher, eventPublisher);
 
         assertThatThrownBy(() -> service.handle(new RegisterUserCommand("not-an-email", "s3cret123", "Paulo")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(DomainValidationException.class);
     }
 }

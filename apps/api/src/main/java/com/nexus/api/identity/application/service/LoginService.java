@@ -5,6 +5,7 @@ import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
 import com.nexus.api.identity.domain.valueobject.PlainPassword;
+import com.nexus.api.shared.domain.DomainValidationException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -85,7 +86,7 @@ public class LoginService {
     private static Optional<Email> parse(String rawEmail) {
         try {
             return Optional.of(Email.of(rawEmail));
-        } catch (IllegalArgumentException malformed) {
+        } catch (DomainValidationException malformed) {
             // Can't match anything - same outcome (and cost) as "not found".
             return Optional.empty();
         }

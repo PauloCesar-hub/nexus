@@ -58,8 +58,13 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
   2. Module advice per controller (`HIGHEST_PRECEDENCE + 10`, scoped via
      `assignableTypes`): domain exceptions only. Must run AFTER layer 1:
      Spring also matches handlers on an exception's CAUSE.
-  3. `GlobalExceptionHandler` (`LOWEST_PRECEDENCE`): generic 500.
+  3. `GlobalExceptionHandler` (`LOWEST_PRECEDENCE`): `DomainValidationException`
+     -> 400 `invalid_request`, everything else -> generic 500.
   Never put a framework/library `ex.getMessage()` in a response body.
+- Validation of client input throws `shared.domain.DomainValidationException`
+  with a user-facing message (no echo of the raw input). Internal
+  preconditions (null ids...) throw `IllegalArgumentException` -> 500. Never
+  add an `@ExceptionHandler` for a broad JDK type (ROADMAP 1.6).
 
 ## Security conventions (do not weaken)
 
