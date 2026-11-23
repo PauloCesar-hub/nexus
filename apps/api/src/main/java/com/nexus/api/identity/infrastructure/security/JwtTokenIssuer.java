@@ -6,6 +6,7 @@ import io.jsonwebtoken.Jwts;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.springframework.stereotype.Component;
 
@@ -23,10 +24,14 @@ public class JwtTokenIssuer implements TokenIssuer {
 
     private final SecretKey signingKey;
     private final Duration expiration;
+    private final String issuer;
+    private final String audience;
 
     public JwtTokenIssuer(JwtProperties properties) {
         this.signingKey = JwtSigningKeyFactory.signingKey(properties);
         this.expiration = Duration.ofMinutes(properties.expirationMinutes());
+        this.issuer = properties.issuer();
+        this.audience = properties.audience();
     }
 
     @Override
@@ -34,13 +39,17 @@ public class JwtTokenIssuer implements TokenIssuer {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(expiration);
 
+        // ADR-009: no personal data in the token (a JWT is only base64 - anyone
+        // holding it can read it, and it would go stale on an email change);
+        // algorithm pinned to HS256 instead of inferred from the key length.
         String token = Jwts.builder()
                 .subject(user.id().toString())
-                .claim("email", user.email().value())
-                .claim("displayName", user.displayName())
+                .issuer(issuer)
+                .audience().add(audience).and()
+                .id(UUID.randomUUID().toString())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
-                .signWith(signingKey)
+                .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
 
         return new IssuedToken(token, expiresAt);

@@ -12,6 +12,10 @@ import java.util.UUID;
  * (Authentication → Identity → Tenant → Authorization → Resource), tenant
  * resolution is the next stage, and belongs to the Organization bounded
  * context once it exists - not bolted onto this record prematurely.
+ *
+ * <p>Only the user id: email and display name are NOT taken from the token
+ * (ADR-009 - no personal data in JWTs). Whoever needs them loads the user,
+ * which also means they are never stale.
  */
-public record AuthenticatedPrincipal(UUID userId, String email, String displayName) {
+public record AuthenticatedPrincipal(UUID userId) {
 }

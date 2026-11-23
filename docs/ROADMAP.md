@@ -159,13 +159,13 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       Only violation found was this one: `TokenValidator` + `InvalidTokenException`
       moved to `shared.security` (shared defines the port, identity implements
       it). Non-vacuity check + manual mutation test confirm the rules bite.)*
-- [ ] **1.9 JWT hygiene.** *(Found in Phase 0: the algorithm is picked
-      implicitly from the secret length by `Keys.hmacShaKeyFor` - the dev secret
-      (52 bytes) yields **HS384**, the docs say HS256. Pin the algorithm in the
-      issuer and require it in the validator.)* Add `iss`, `aud`, `jti`; keep PII (email,
-      displayName) out of the token or justify it; enforce `exp` skew policy;
-      load the HS256 secret from env only (default in `application.yml` is
-      dev-only - fail startup in non-dev profiles if it's the default).
+- [x] **1.9 JWT hygiene.** *(done 2026-11-23, ADR-009: HS256 pinned both
+      ways; iss/aud/jti/exp/iat required (exp was optional = never expires);
+      30 s skew; no PII in tokens (`/me` loads from DB; deactivated -> 401);
+      `JwtSecretGuard` refuses the dev secret outside no-profile/dev/test,
+      incl. `docker`. Also fixed: token without `sub` was an NPE -> 500.
+      Open: deactivation not immediate on id-only endpoints until Phase 2
+      revocation.)*
 - [ ] **1.10 Real concurrency test for ADR-002.** The current Issue
       conflict test is sequential (stale version rejected). Add a test with
       two threads and a `CountDownLatch`/`CyclicBarrier` proving exactly one

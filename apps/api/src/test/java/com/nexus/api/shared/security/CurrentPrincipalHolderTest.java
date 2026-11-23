@@ -30,7 +30,7 @@ class CurrentPrincipalHolderTest {
 
     @Test
     void setThenGetReturnsTheSamePrincipal() {
-        AuthenticatedPrincipal principal = new AuthenticatedPrincipal(UUID.randomUUID(), "a@b.com", "A");
+        AuthenticatedPrincipal principal = new AuthenticatedPrincipal(UUID.randomUUID());
 
         CurrentPrincipalHolder.set(principal);
 
@@ -40,7 +40,7 @@ class CurrentPrincipalHolderTest {
 
     @Test
     void clearRemovesThePrincipal() {
-        CurrentPrincipalHolder.set(new AuthenticatedPrincipal(UUID.randomUUID(), "a@b.com", "A"));
+        CurrentPrincipalHolder.set(new AuthenticatedPrincipal(UUID.randomUUID()));
 
         CurrentPrincipalHolder.clear();
 

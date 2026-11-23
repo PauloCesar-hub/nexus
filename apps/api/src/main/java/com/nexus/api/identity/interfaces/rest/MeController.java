@@ -1,5 +1,7 @@
 package com.nexus.api.identity.interfaces.rest;
 
+import com.nexus.api.identity.application.query.CurrentUser;
+import com.nexus.api.identity.application.query.CurrentUserQuery;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import org.springframework.http.ResponseEntity;
@@ -16,9 +18,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class MeController {
 
+    private final CurrentUserQuery currentUserQuery;
+
+    public MeController(CurrentUserQuery currentUserQuery) {
+        this.currentUserQuery = currentUserQuery;
+    }
+
     @GetMapping("/me")
     public ResponseEntity<MeResponse> me() {
         AuthenticatedPrincipal principal = CurrentPrincipalHolder.require();
-        return ResponseEntity.ok(new MeResponse(principal.userId(), principal.email(), principal.displayName()));
+        CurrentUser user = currentUserQuery.get(principal.userId());
+        return ResponseEntity.ok(new MeResponse(user.id(), user.email(), user.displayName()));
     }
 }

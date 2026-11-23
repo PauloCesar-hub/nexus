@@ -70,4 +70,45 @@ class MeControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(jsonPath("$.displayName", is("Me Flow")))
                 .andExpect(jsonPath("$.userId", notNullValue()));
     }
+
+    // --- ADR-009
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void issuedTokenCarriesNoPersonalDataButMeStillReturnsIt() throws Exception {
+        String token = registerAndLogin("pii-check@example.com", "Pii Person");
+
+        String payload = new String(java.util.Base64.getUrlDecoder().decode(token.split("\\.")[1]),
+                java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(payload)
+                .doesNotContain("pii-check@example.com").doesNotContain("Pii Person");
+
+        mockMvc.perform(get("/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email", is("pii-check@example.com")))
+                .andExpect(jsonPath("$.displayName", is("Pii Person")));
+    }
+
+    @Test
+    void validTokenOfADeactivatedUserIsUnauthenticatedOnMe() throws Exception {
+        String token = registerAndLogin("deactivated@example.com", "Gone Soon");
+        jdbc.update("UPDATE users SET is_active = false WHERE email = ?", "deactivated@example.com");
+
+        mockMvc.perform(get("/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private String registerAndLogin(String email, String displayName) throws Exception {
+        mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RegisterRequest(email, "s3cret123", displayName))))
+                .andExpect(status().isCreated());
+        String login = mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(email, "s3cret123"))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(login).get("accessToken").asText();
+    }
 }
+
