@@ -1,5 +1,11 @@
 package com.nexus.api.identity.application.service;
 
+import org.springframework.test.util.ReflectionTestUtils;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
@@ -71,4 +77,80 @@ class LoginServiceTest {
         assertThatThrownBy(() -> service.handle(new LoginCommand("not-an-email", "whatever")))
                 .isInstanceOf(InvalidCredentialsException.class);
     }
+
+    // --- ROADMAP 1.4: every path does exactly ONE password-hash comparison, so
+    // response time cannot tell "no such user" from "wrong password".
+
+    @Test
+    void unknownEmailStillPaysForOneHashComparison() {
+        when(userRepository.findByEmail(Email.of("ghost@example.com"))).thenReturn(Optional.empty());
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand("ghost@example.com", "whatever")))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(passwordHasher, times(1)).matches(eq("whatever"), any());
+    }
+
+    @Test
+    void malformedEmailStillPaysForOneHashComparison() {
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand("not-an-email", "whatever")))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(passwordHasher, times(1)).matches(eq("whatever"), any());
+    }
+
+    @Test
+    void inactiveUserIsRejectedEvenWithTheRightPasswordAndStillPaysForOneComparison() {
+        User user = User.register(Email.of("gone@example.com"), "hashed-value", "Gone");
+        ReflectionTestUtils.setField(user, "active", false);
+        when(userRepository.findByEmail(Email.of("gone@example.com"))).thenReturn(Optional.of(user));
+        when(passwordHasher.matches("right-password", "hashed-value")).thenReturn(true);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand("gone@example.com", "right-password")))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(passwordHasher, times(1)).matches(eq("right-password"), any());
+        verify(tokenIssuer, never()).issueAccessToken(any());
+    }
+
+    @Test
+    void dummyHashIsProducedByTheRealHasherSoItTracksTheConfiguredCost() {
+        new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        // Built once at construction through the port, never hard-coded: if the
+        // BCrypt cost is raised, the dummy comparison gets equally slower.
+        verify(passwordHasher, times(1)).hash(any());
+    }
+
+    // --- ROADMAP 1.5: BCrypt only reads 72 bytes, so "password + anything" used to log in.
+
+    @Test
+    void passwordLongerThanBcryptReadsIsRejectedEvenIfTheHasherSaysItMatches() {
+        String registered = "a".repeat(72);
+        User user = User.register(Email.of("long@example.com"), "hash-of-72", "Long");
+        when(userRepository.findByEmail(Email.of("long@example.com"))).thenReturn(Optional.of(user));
+        when(passwordHasher.matches(any(), any())).thenReturn(true); // simulate BCrypt truncation
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand("long@example.com", registered + "anything")))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(passwordHasher, times(1)).matches(any(), any());   // timing stays uniform (1.4)
+        verify(passwordHasher, never()).matches(any(), eq("hash-of-72")); // never against the real hash
+        verify(tokenIssuer, never()).issueAccessToken(any());
+    }
+
+    @Test
+    void loginComparesTheNfcFormSoAccentsFromAnotherKeyboardMatch() {
+        User user = User.register(Email.of("cafe@example.com"), "hashed", "Cafe");
+        when(userRepository.findByEmail(Email.of("cafe@example.com"))).thenReturn(Optional.of(user));
+        when(passwordHasher.matches("caf\u00e9-senha", "hashed")).thenReturn(true);
+        when(tokenIssuer.issueAccessToken(user)).thenReturn(new TokenIssuer.IssuedToken("t", Instant.now()));
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        var session = service.handle(new LoginCommand("cafe@example.com", "cafe\u0301-senha"));
+
+        assertThat(session.accessToken()).isEqualTo("t");
+    }
 }
+

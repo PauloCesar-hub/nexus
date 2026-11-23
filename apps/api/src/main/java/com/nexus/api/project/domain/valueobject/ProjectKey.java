@@ -1,5 +1,6 @@
 package com.nexus.api.project.domain.valueobject;
 
+import com.nexus.api.shared.domain.DomainValidationException;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -21,13 +22,12 @@ public final class ProjectKey {
 
     public static ProjectKey of(String raw) {
         if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException("Project key must not be blank");
+            throw new DomainValidationException("Project key must not be blank.");
         }
         String normalized = raw.trim().toUpperCase();
         if (!PATTERN.matcher(normalized).matches()) {
-            throw new IllegalArgumentException(
-                    "Project key must be 2-10 uppercase letters/digits, starting with a letter (e.g. 'NEXUS'): "
-                            + raw);
+            throw new DomainValidationException(
+                    "Project key must be 2-10 uppercase letters/digits, starting with a letter (e.g. 'NEXUS').");
         }
         return new ProjectKey(normalized);
     }

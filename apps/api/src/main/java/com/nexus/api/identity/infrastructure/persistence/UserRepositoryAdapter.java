@@ -6,6 +6,7 @@ import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
 import com.nexus.api.shared.infrastructure.persistence.UniqueConstraints;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
@@ -16,6 +17,11 @@ public class UserRepositoryAdapter implements UserRepository {
 
     public UserRepositoryAdapter(UserJpaRepository jpaRepository) {
         this.jpaRepository = jpaRepository;
+    }
+
+    @Override
+    public Optional<User> findById(UUID id) {
+        return jpaRepository.findById(id);
     }
 
     @Override

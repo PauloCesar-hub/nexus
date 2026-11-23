@@ -123,37 +123,49 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       repository) + real-Tomcat race test (10 threads, 30 rounds green).
       Hibernate's SqlExceptionHelper silenced: it logged 2 error lines per
       expected 409.)*
-- [ ] **1.4 Login timing side channel.** Unknown email skips BCrypt and
-      returns noticeably faster than a wrong password, defeating the
-      "no enumeration" goal. Compare against a dummy hash when the user is
-      missing (and when inactive). Add a test or at least a documented
-      measurement.
-- [ ] **1.5 Password length is checked in characters, BCrypt limits bytes
-      (72).** Multi-byte passwords can exceed 72 bytes. Validate bytes, or
-      pre-hash (e.g. SHA-256 then BCrypt) and document it.
-- [ ] **1.6 `IllegalArgumentException` -> 400 is too broad.** *(Concrete proof
-      found in 1.2: cause-matching made the module handler echo a framework
-      message. Framework exceptions are now intercepted first, but anything
-      thrown as IAE inside a library during a service call still leaks.)* Module advices
-      map any `IllegalArgumentException` (including ones from deep inside
-      libraries) to a 400 with its message. Introduce a
-      `DomainValidationException` for value-object/aggregate invariants.
-- [ ] **1.7 Domain events publish inside the transaction.** They are plain
-      `ApplicationEventPublisher.publishEvent` calls: a listener failure rolls
-      back the business write, and a crash after commit loses the event. This
-      is the motivation for Phase 5 (Outbox). Until then use
-      `@TransactionalEventListener(AFTER_COMMIT)` for any listener.
-- [ ] **1.8 Layering smell.** `shared.security.JwtAuthenticationFilter`
-      imports `identity.application.service.TokenValidator`. Move the
-      `TokenValidator` port into `shared` (or make shared define the
-      interface and identity implement it).
-- [ ] **1.9 JWT hygiene.** *(Found in Phase 0: the algorithm is picked
-      implicitly from the secret length by `Keys.hmacShaKeyFor` - the dev secret
-      (52 bytes) yields **HS384**, the docs say HS256. Pin the algorithm in the
-      issuer and require it in the validator.)* Add `iss`, `aud`, `jti`; keep PII (email,
-      displayName) out of the token or justify it; enforce `exp` skew policy;
-      load the HS256 secret from env only (default in `application.yml` is
-      dev-only - fail startup in non-dev profiles if it's the default).
+- [x] **1.4 Login timing side channel.** *(done 2026-11-23: measured unknown
+      email 4.3 ms vs wrong password 80 ms (18x). Now every rejection path -
+      malformed, unknown, INACTIVE, wrong password - does exactly one BCrypt
+      comparison; the dummy hash is generated at startup through the
+      `PasswordHasher` port so it follows the configured cost. After: ratio
+      0.98-1.01 over 4 runs. `LoginServiceTest` pins "one comparison per path";
+      `LoginTimingIntegrationTest` measures medians. Note: register still
+      reveals existing emails via 409 (accepted tradeoff) - this is defence in
+      depth until registration gets rate limiting / email-based confirmation.)*
+- [x] **1.5 Password length is checked in characters, BCrypt limits bytes
+      (72).** *(done 2026-11-23, ADR-007. Worse than described: login with a
+      72-byte password + ANY suffix returned 200 (BCrypt truncation); NFC vs
+      NFD accents locked users out across devices. `PlainPassword` value
+      object: NFC at register and login, 72-byte limit, no emoji (owner
+      decision), no invisible/control chars, no leading/trailing space; login
+      rejects > 72 bytes with timing kept uniform.)*
+- [x] **1.6 `IllegalArgumentException` -> 400 is too broad.** *(done 2026-11-23:
+      proven first - a library IAE (mocked) inside IssueController came back as
+      400 with the internal message. `DomainValidationException` (not an IAE
+      subclass) for client-input rules; internal preconditions stay IAE -> 500;
+      IAE handlers removed from the 4 module advices, one domain handler in
+      GlobalExceptionHandler. Raw input no longer echoed in messages.)*
+- [x] **1.7 Domain events publish inside the transaction.** *(done 2026-11-23,
+      ADR-008: no listener exists yet, so the fix is a guard. ArchUnit rules
+      (test scope) forbid plain @EventListener on domain events and require
+      AFTER_COMMIT; self-test proves they fire. Measured: plain listener
+      failure -> 500 + registration rolled back; AFTER_COMMIT failure -> 201,
+      logged, side effect lost (Phase 5 outbox).)*
+- [x] **1.8 Layering smell.** *(done 2026-11-23: all CLAUDE.md architecture
+      rules are now tests (`architecture.LayeringArchitectureTest`, ArchUnit):
+      shared -> no context; domain -> no outer layer; application -> no Spring
+      Data / infrastructure; Spring Data only in infrastructure.persistence;
+      domain repositories are interfaces; contexts talk only via application.
+      Only violation found was this one: `TokenValidator` + `InvalidTokenException`
+      moved to `shared.security` (shared defines the port, identity implements
+      it). Non-vacuity check + manual mutation test confirm the rules bite.)*
+- [x] **1.9 JWT hygiene.** *(done 2026-11-23, ADR-009: HS256 pinned both
+      ways; iss/aud/jti/exp/iat required (exp was optional = never expires);
+      30 s skew; no PII in tokens (`/me` loads from DB; deactivated -> 401);
+      `JwtSecretGuard` refuses the dev secret outside no-profile/dev/test,
+      incl. `docker`. Also fixed: token without `sub` was an NPE -> 500.
+      Open: deactivation not immediate on id-only endpoints until Phase 2
+      revocation.)*
 - [ ] **1.10 Real concurrency test for ADR-002.** The current Issue
       conflict test is sequential (stale version rejected). Add a test with
       two threads and a `CountDownLatch`/`CyclicBarrier` proving exactly one

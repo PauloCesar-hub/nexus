@@ -8,8 +8,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nexus.api.identity.application.service.InvalidTokenException;
-import com.nexus.api.identity.application.service.TokenValidator;
 import jakarta.servlet.FilterChain;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -77,7 +75,7 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void withValidBearerTokenPopulatesPrincipalDuringTheChainThenClearsIt() throws Exception {
-        AuthenticatedPrincipal principal = new AuthenticatedPrincipal(UUID.randomUUID(), "a@b.com", "A");
+        AuthenticatedPrincipal principal = new AuthenticatedPrincipal(UUID.randomUUID());
         when(tokenValidator.validate("good-token")).thenReturn(principal);
 
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/me");
@@ -95,7 +93,7 @@ class JwtAuthenticationFilterTest {
     @Test
     void principalIsClearedEvenWhenTheChainThrows() throws Exception {
         when(tokenValidator.validate("good-token"))
-                .thenReturn(new AuthenticatedPrincipal(UUID.randomUUID(), "a@b.com", "A"));
+                .thenReturn(new AuthenticatedPrincipal(UUID.randomUUID()));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/me");
         request.addHeader("Authorization", "Bearer good-token");
         FilterChain chain = (req, res) -> {

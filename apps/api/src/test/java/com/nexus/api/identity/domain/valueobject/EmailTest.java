@@ -3,6 +3,7 @@ package com.nexus.api.identity.domain.valueobject;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.nexus.api.shared.domain.DomainValidationException;
 import org.junit.jupiter.api.Test;
 
 class EmailTest {
@@ -15,17 +16,17 @@ class EmailTest {
 
     @Test
     void rejectsBlank() {
-        assertThatThrownBy(() -> Email.of("  ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Email.of("  ")).isInstanceOf(DomainValidationException.class);
     }
 
     @Test
     void rejectsMissingAtSign() {
-        assertThatThrownBy(() -> Email.of("not-an-email")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Email.of("not-an-email")).isInstanceOf(DomainValidationException.class);
     }
 
     @Test
     void rejectsMissingDomain() {
-        assertThatThrownBy(() -> Email.of("user@")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Email.of("user@")).isInstanceOf(DomainValidationException.class);
     }
 
     @Test

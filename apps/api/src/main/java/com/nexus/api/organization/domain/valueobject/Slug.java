@@ -1,5 +1,6 @@
 package com.nexus.api.organization.domain.valueobject;
 
+import com.nexus.api.shared.domain.DomainValidationException;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -22,17 +23,16 @@ public final class Slug {
 
     public static Slug of(String raw) {
         if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException("Slug must not be blank");
+            throw new DomainValidationException("Slug must not be blank.");
         }
         String normalized = raw.trim().toLowerCase();
         if (normalized.length() < MIN_LENGTH || normalized.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException(
-                    "Slug must be between " + MIN_LENGTH + " and " + MAX_LENGTH + " characters: " + raw);
+            throw new DomainValidationException(
+                    "Slug must be between " + MIN_LENGTH + " and " + MAX_LENGTH + " characters.");
         }
         if (!PATTERN.matcher(normalized).matches()) {
-            throw new IllegalArgumentException(
-                    "Slug must be lowercase alphanumeric with single hyphens between segments (e.g. 'acme-corp'): "
-                            + raw);
+            throw new DomainValidationException(
+                    "Slug must be lowercase alphanumeric with single hyphens between segments (e.g. 'acme-corp').");
         }
         return new Slug(normalized);
     }

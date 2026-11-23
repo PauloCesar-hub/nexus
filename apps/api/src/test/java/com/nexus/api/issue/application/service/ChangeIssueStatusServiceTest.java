@@ -1,6 +1,5 @@
 package com.nexus.api.issue.application.service;
 
-import com.nexus.api.issue.domain.event.IssueStatusChanged;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,9 +8,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexus.api.issue.application.command.ChangeIssueStatusCommand;
+import com.nexus.api.issue.domain.event.IssueStatusChanged;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.issue.domain.repository.IssueRepository;
+import com.nexus.api.shared.domain.DomainValidationException;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -81,8 +82,8 @@ class ChangeIssueStatusServiceTest {
         UUID userId = UUID.randomUUID();
 
         assertThatThrownBy(() -> service().handle(new ChangeIssueStatusCommand(issueId, "FINISHED", 0L, userId)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("status must be one of");
+                .isInstanceOf(DomainValidationException.class)
+                .hasMessageContaining("Status must be one of");
         verify(issueRepository, never()).updateStatusIfVersionMatches(any(), any(), org.mockito.ArgumentMatchers.anyLong());
     }
 }

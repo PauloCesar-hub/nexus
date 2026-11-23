@@ -5,6 +5,7 @@ import com.nexus.api.identity.domain.event.UserRegistered;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
+import com.nexus.api.identity.domain.valueobject.PlainPassword;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,12 +36,15 @@ public class RegisterUserService {
     @Transactional
     public RegisteredUser handle(RegisterUserCommand command) {
         Email email = Email.of(command.email());
+        // Checked before the email lookup: an unacceptable password gets the
+        // same 400 whether or not the email is taken.
+        PlainPassword password = PlainPassword.forRegistration(command.rawPassword());
 
         if (userRepository.existsByEmail(email)) {
             throw new EmailAlreadyInUseException(email.value());
         }
 
-        String hashed = passwordHasher.hash(command.rawPassword());
+        String hashed = passwordHasher.hash(password.value());
         User user = User.register(email, hashed, command.displayName());
         User saved = userRepository.save(user);
 

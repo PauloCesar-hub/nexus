@@ -1,5 +1,6 @@
 package com.nexus.api.shared.interfaces.rest;
 
+import com.nexus.api.shared.domain.DomainValidationException;
 import com.nexus.api.shared.security.UnauthenticatedException;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -31,6 +32,17 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> onUnauthenticated(UnauthenticatedException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ProblemResponse.of(HttpStatus.UNAUTHORIZED, "unauthenticated", "Authentication required."));
+    }
+
+    /**
+     * Client input broke a domain rule. The message is user-facing by contract
+     * (see {@link DomainValidationException}). Module advices may still map a
+     * more specific subclass first (e.g. {@code invalid_password}).
+     */
+    @ExceptionHandler(DomainValidationException.class)
+    public ResponseEntity<Map<String, Object>> onDomainValidation(DomainValidationException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ProblemResponse.of(HttpStatus.BAD_REQUEST, "invalid_request", ex.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)

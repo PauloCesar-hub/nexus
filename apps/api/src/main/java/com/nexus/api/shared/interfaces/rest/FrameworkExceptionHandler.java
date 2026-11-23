@@ -37,9 +37,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  * <p><b>Order matters - this advice must run BEFORE the module advices.</b>
  * Spring matches {@code @ExceptionHandler} on an exception's CAUSE too, and
  * many framework exceptions wrap an {@code IllegalArgumentException} (e.g. a
- * bad UUID in the path). The module advices' {@code IllegalArgumentException}
- * handlers would otherwise win and echo the framework's message, which names
- * internal Java types. Hence {@code HIGHEST_PRECEDENCE} here, module advices
+ * bad UUID in the path). Module advices used to handle that JDK type and won,
+ * echoing the framework's message with internal Java types (found in ROADMAP
+ * 1.2). They no longer handle broad JDK types (ROADMAP 1.6,
+ * {@code DomainValidationException}), but this order stays as a safeguard. Hence {@code HIGHEST_PRECEDENCE} here, module advices
  * at {@code HIGHEST_PRECEDENCE + 10}, and the 500 catch-all
  * ({@code GlobalExceptionHandler}) last. This advice has NO catch-all, so
  * domain exceptions still reach their module advice.

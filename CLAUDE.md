@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-007).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-010).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -27,6 +27,9 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
 `POST /auth/refresh` and `/auth/logout` are deliberate `501` stubs.
 
 ## Architecture rules
+
+Enforced as tests in `architecture.LayeringArchitectureTest` (ArchUnit) -
+if you change a rule here, change the test.
 
 - Package per bounded context under `com.nexus.api`:
   `domain/{model,valueobject,event,repository}`, `application/{command,query,service}`,
@@ -48,6 +51,9 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
   exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
   pre-check alone is racy; a catch in the service never sees the violation
   (INSERT happens at commit).
+- Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
+  enforced by `architecture.EventListenerArchitectureTest` (ADR-008). A
+  listener that writes must call services with `REQUIRES_NEW`.
 - Schema is owned by Flyway (`db/migration`, next: `V3__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
@@ -58,14 +64,24 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
   2. Module advice per controller (`HIGHEST_PRECEDENCE + 10`, scoped via
      `assignableTypes`): domain exceptions only. Must run AFTER layer 1:
      Spring also matches handlers on an exception's CAUSE.
-  3. `GlobalExceptionHandler` (`LOWEST_PRECEDENCE`): generic 500.
+  3. `GlobalExceptionHandler` (`LOWEST_PRECEDENCE`): `DomainValidationException`
+     -> 400 `invalid_request`, everything else -> generic 500.
   Never put a framework/library `ex.getMessage()` in a response body.
+- Validation of client input throws `shared.domain.DomainValidationException`
+  with a user-facing message (no echo of the raw input). Internal
+  preconditions (null ids...) throw `IllegalArgumentException` -> 500. Never
+  add an `@ExceptionHandler` for a broad JDK type (ROADMAP 1.6).
 
 ## Security conventions (do not weaken)
 
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
-- Login failures are one exception/one message (no user enumeration).
+- JWTs carry only sub/iss/aud/jti/iat/exp - never personal data; HS256
+  pinned (ADR-009). Need email/name? Load the user.
+- Login failures are one exception/one message (no user enumeration), and
+  every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4).
+- Passwords go through `PlainPassword` (ADR-007): NFC always; policy only at
+  registration; never log or `toString()` a raw password.
 - Register/create endpoints may return 409 on duplicates (accepted tradeoff,
   documented in the exceptions' Javadoc).
 - Deny-by-default (ADR-005): `JwtAuthenticationFilter` 401s every request
@@ -99,7 +115,8 @@ consideration. Consciously check or consciously reject each box.
 docker compose up -d                       # postgres + redis
 bash scripts/bootstrap.sh                  # one-time: generate maven-wrapper.jar
 cd apps/api && ./mvnw verify               # all tests (needs Docker)
-cd apps/api && ./mvnw spring-boot:run
+cd apps/api && ./mvnw spring-boot:run      # no profile: dev JWT secret allowed
+# Any other profile (docker, prod...) REQUIRES NEXUS_JWT_SECRET (ADR-009)
 ```
 
 ## Commit style

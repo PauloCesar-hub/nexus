@@ -1,5 +1,6 @@
 package com.nexus.api.issue.domain.model;
 
+import com.nexus.api.shared.domain.DomainValidationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -81,7 +82,7 @@ public class Issue {
             throw new IllegalArgumentException("creatorId must not be null");
         }
         if (title == null || title.isBlank()) {
-            throw new IllegalArgumentException("title must not be blank");
+            throw new DomainValidationException("Title must not be blank.");
         }
         IssuePriority effectivePriority = priority == null ? IssuePriority.MEDIUM : priority;
         return new Issue(UUID.randomUUID(), projectId, title, description, effectivePriority, creatorId, Instant.now());
