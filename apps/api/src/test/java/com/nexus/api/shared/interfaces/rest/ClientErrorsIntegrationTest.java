@@ -9,19 +9,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * ROADMAP 1.2: client mistakes must get a 4xx with our standard body, never a
@@ -51,7 +51,7 @@ class ClientErrorsIntegrationTest extends AbstractPostgresIntegrationTest {
         String login = mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("email", email, "password", "s3cret1234"))))
                 .andReturn().getResponse().getContentAsString();
-        bearer = "Bearer " + objectMapper.readTree(login).get("accessToken").asText();
+        bearer = "Bearer " + objectMapper.readTree(login).get("accessToken").asString();
     }
 
     @Test

@@ -7,18 +7,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.api.identity.interfaces.rest.LoginRequest;
 import com.nexus.api.identity.interfaces.rest.RegisterRequest;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Covers the Organization bounded context end to end, most importantly the
@@ -53,7 +53,7 @@ class OrganizationControllerIntegrationTest extends AbstractPostgresIntegrationT
         String orgId = objectMapper
                 .readTree(createResult.getResponse().getContentAsString())
                 .get("id")
-                .asText();
+                .asString();
 
         mockMvc.perform(get("/organizations/" + orgId).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA))
                 .andExpect(status().isOk())
@@ -78,7 +78,7 @@ class OrganizationControllerIntegrationTest extends AbstractPostgresIntegrationT
         String orgId = objectMapper
                 .readTree(createResult.getResponse().getContentAsString())
                 .get("id")
-                .asText();
+                .asString();
 
         // The outsider's token is entirely valid - they're just not a
         // member of THIS organization. This must be indistinguishable from
@@ -159,6 +159,6 @@ class OrganizationControllerIntegrationTest extends AbstractPostgresIntegrationT
                 .getResponse()
                 .getContentAsString();
 
-        return objectMapper.readTree(loginResponse).get("accessToken").asText();
+        return objectMapper.readTree(loginResponse).get("accessToken").asString();
     }
 }

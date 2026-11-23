@@ -12,15 +12,14 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-011).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-012).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
 ## State of the project
 
-Implemented (Phase 0 done 2026-11-23: Boot 3.5.16, `./mvnw verify` 85/85
-against real Postgres, CI green on GitHub with gating Checkstyle + OWASP
-scan. CVE suppressions expire 2027-02-28 -> Boot 4.x migration, ROADMAP 0.7):
+Phases 0 and 1 done (2026-11-23). Spring Boot 4.2 / Framework 7 / Hibernate 7 /
+Jackson 3 / Tomcat 11 (ADR-011). Implemented:
 Identity (register, login, JWT access token, `GET /me`), Organization,
 Project, Issue (with version-checked status change, ADR-002). Tenant chain:
 Issue -> Project -> Organization via `*AccessService.getForMember`.
@@ -106,6 +105,13 @@ if you change a rule here, change the test.
   inputs (e.g. stale version) - error paths can run before the tenant check.
 
 ## Testing conventions
+
+- Always `./mvnw clean ...` when verifying: the IDE's Java extension writes
+  `.class` files into `target/` and Maven's incremental build then skips
+  compilation (false "it compiles" - ADR-011).
+- Jackson 3 everywhere: `tools.jackson.databind.*` (`asString()`, not
+  `asText()`). `@AutoConfigureMockMvc` is in
+  `org.springframework.boot.webmvc.test.autoconfigure`.
 
 - Unit tests: Mockito, no Spring. Integration tests extend
   `support.AbstractPostgresIntegrationTest` (Testcontainers Postgres,

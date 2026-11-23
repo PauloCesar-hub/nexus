@@ -3,7 +3,7 @@ package com.nexus.api.support;
 import org.junit.jupiter.api.Tag;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Base class for any integration test that needs a real PostgreSQL
@@ -33,8 +33,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 @Tag("integration")
 public abstract class AbstractPostgresIntegrationTest {
 
-    static final PostgreSQLContainer<?> postgres =
-            new PostgreSQLContainer<>("postgres:16-alpine")
+    static final PostgreSQLContainer postgres =
+            new PostgreSQLContainer("postgres:16-alpine")
                     .withDatabaseName("nexus")
                     .withUsername("nexus")
                     .withPassword("nexus_test");
