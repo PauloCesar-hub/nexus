@@ -2,8 +2,8 @@ package com.nexus.api.issue.interfaces.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -56,14 +56,14 @@ class IssueStatusConcurrencyIntegrationTest extends AbstractPostgresIntegrationT
         String email = "conc-" + UUID.randomUUID() + "@example.com";
         send("POST", "/auth/register", Map.of("email", email, "password", "s3cret1234", "displayName", "C"));
         bearer = "Bearer " + send("POST", "/auth/login", Map.of("email", email, "password", "s3cret1234"))
-                .body().get("accessToken").asText();
+                .body().get("accessToken").asString();
         String orgId = send("POST", "/organizations",
                 Map.of("name", "Conc", "slug", "conc-" + UUID.randomUUID().toString().substring(0, 8)))
-                .body().get("id").asText();
+                .body().get("id").asString();
         String projectId = send("POST", "/projects",
-                Map.of("organizationId", orgId, "name", "P", "key", "CONC")).body().get("id").asText();
+                Map.of("organizationId", orgId, "name", "P", "key", "CONC")).body().get("id").asString();
         issueId = UUID.fromString(send("POST", "/issues",
-                Map.of("projectId", projectId, "title", "Race me")).body().get("id").asText());
+                Map.of("projectId", projectId, "title", "Race me")).body().get("id").asString());
     }
 
     @RepeatedTest(5)
@@ -85,7 +85,7 @@ class IssueStatusConcurrencyIntegrationTest extends AbstractPostgresIntegrationT
         // And the stored row is the winner's write - nobody silently overwrote it.
         JsonNode stored = send("GET", "/issues/" + issueId, null).body();
         assertThat(stored.get("version").asLong()).isEqualTo(version + 1);
-        assertThat(stored.get("status").asText()).isEqualTo(winners.get(0).body.get("status").asText());
+        assertThat(stored.get("status").asString()).isEqualTo(winners.get(0).body.get("status").asString());
     }
 
     private List<Result> race(long expectedVersion) throws Exception {
@@ -136,7 +136,7 @@ class IssueStatusConcurrencyIntegrationTest extends AbstractPostgresIntegrationT
     private record Result(int status, JsonNode body) {
         @Override
         public String toString() {
-            return status + (body.has("status") ? ":" + body.get("status").asText() : "");
+            return status + (body.has("status") ? ":" + body.get("status").asString() : "");
         }
     }
 }

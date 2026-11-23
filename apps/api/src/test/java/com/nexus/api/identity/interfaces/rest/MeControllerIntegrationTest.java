@@ -7,15 +7,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Covers the "Authentication → Identity" leg of the pipeline end to end
@@ -62,7 +62,7 @@ class MeControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                 .getResponse()
                 .getContentAsString();
 
-        String accessToken = objectMapper.readTree(loginResponse).get("accessToken").asText();
+        String accessToken = objectMapper.readTree(loginResponse).get("accessToken").asString();
 
         mockMvc.perform(get("/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isOk())
@@ -108,7 +108,7 @@ class MeControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                         .content(objectMapper.writeValueAsString(new LoginRequest(email, "s3cret123"))))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(login).get("accessToken").asText();
+        return objectMapper.readTree(login).get("accessToken").asString();
     }
 }
 

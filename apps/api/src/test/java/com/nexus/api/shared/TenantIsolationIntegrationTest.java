@@ -5,9 +5,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import java.util.Map;
 import java.util.TreeSet;
@@ -15,14 +12,17 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * ROADMAP 1.11. The attacker is a REAL member of a DIFFERENT real
@@ -182,7 +182,7 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
                 Map.of("email", email, "password", "s3cret1234", "displayName", name)));
         String login = mockMvc.perform(json(post("/auth/login"), Map.of("email", email, "password", "s3cret1234")))
                 .andReturn().getResponse().getContentAsString();
-        String bearer = "Bearer " + objectMapper.readTree(login).get("accessToken").asText();
+        String bearer = "Bearer " + objectMapper.readTree(login).get("accessToken").asString();
         Tenant t = new Tenant(bearer);
         t.orgId = id(json(post("/organizations"), Map.of("name", name, "slug", name + "-" + suffix)), bearer);
         t.projectId = id(json(post("/projects"), Map.of("organizationId", t.orgId, "name", name, "key", "PRJ")), bearer);
@@ -194,7 +194,7 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
         MockHttpServletResponse response =
                 mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer)).andReturn().getResponse();
         assertThat(response.getStatus()).as("setup: %s", response.getContentAsString()).isEqualTo(201);
-        return UUID.fromString(objectMapper.readTree(response.getContentAsString()).get("id").asText());
+        return UUID.fromString(objectMapper.readTree(response.getContentAsString()).get("id").asString());
     }
 
     private static final class Tenant {

@@ -1,6 +1,6 @@
 # ADR-003 - Upgrade Spring Boot 3.3.5 -> 3.5.16 (not 4.x yet)
 
-**Status:** Accepted
+**Status:** Superseded by ADR-011 (Spring Boot 4.2, 2026-11-23)
 **Date:** 2026-11-23
 
 ## Context

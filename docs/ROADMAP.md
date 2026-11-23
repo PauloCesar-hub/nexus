@@ -12,8 +12,7 @@ Legend: `[ ]` todo. Each item should end up satisfying the Definition of Done.
 
 ## Phase 0 - Make it build and run (do this first)
 
-**Status 2026-11-23: 0.1-0.6 done** (build, tests, CI, security gate,
-branch protection). 0.7 is a dated follow-up, not a blocker for Phase 1.
+**Status 2026-11-23: all done (0.1-0.7).**
 
 - [x] **0.1** *(done 2026-11-23: wrapper regenerated as 3.3.4 `only-script` -
       no `maven-wrapper.jar` needed; `./mvnw -v` -> Maven 3.9.9 / Java 21.)*
@@ -85,7 +84,7 @@ branch protection). 0.7 is a dated follow-up, not a blocker for Phase 1.
       `application-docker.yml` references an `otel-collector` host that is not
       in `docker-compose.yml`. Add the collector (Phase 9) or silence for now.
 
-- [ ] **0.7 Migrate to Spring Boot 4.x - DEADLINE 2027-02-28.** The
+- [x] **0.7 Migrate to Spring Boot 4.x - DEADLINE 2027-02-28.** *(done 2026-11-23, ADR-011: Boot 4.2.0; all suppressions removed.)* The
       Spring Framework 6.2 / Security 6.5 CVE suppressions in
       `apps/api/config/dependency-check/suppressions.xml` expire that day and
       CI goes red by design (ADR-004). Own PR + ADR: Framework 7, Jakarta EE 11,

@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.api.identity.interfaces.rest.LoginRequest;
 import com.nexus.api.identity.interfaces.rest.RegisterRequest;
 import com.nexus.api.organization.interfaces.rest.CreateOrganizationRequest;
@@ -15,12 +14,13 @@ import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Covers Project end to end, most importantly the cross-context
@@ -58,7 +58,7 @@ class ProjectControllerIntegrationTest extends AbstractPostgresIntegrationTest {
         String projectId = objectMapper
                 .readTree(createResult.getResponse().getContentAsString())
                 .get("id")
-                .asText();
+                .asString();
 
         mockMvc.perform(get("/projects/" + projectId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
@@ -83,7 +83,7 @@ class ProjectControllerIntegrationTest extends AbstractPostgresIntegrationTest {
         String projectId = objectMapper
                 .readTree(createResult.getResponse().getContentAsString())
                 .get("id")
-                .asText();
+                .asString();
 
         // The outsider is not a drifter with no organization - they own a
         // REAL, different organization. Their token is entirely valid.
@@ -166,7 +166,7 @@ class ProjectControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                         .content(body))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asString();
     }
 
     private String registerAndLogin(String email, String displayName) throws Exception {
@@ -182,6 +182,6 @@ class ProjectControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                 .getResponse()
                 .getContentAsString();
 
-        return objectMapper.readTree(loginResponse).get("accessToken").asText();
+        return objectMapper.readTree(loginResponse).get("accessToken").asString();
     }
 }
