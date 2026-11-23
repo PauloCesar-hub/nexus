@@ -96,7 +96,12 @@ class DenyByDefaultIntegrationTest extends AbstractPostgresIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness"})
     void healthProbesArePublic(String path) throws Exception {
-        mockMvc.perform(get(path)).andExpect(status().isOk());
+        // Security property: reachable anonymously and answered BY the health
+        // endpoint. 200 vs 503 is infrastructure state (e.g. CI has no Redis,
+        // see ROADMAP 1.13), not an access-control question.
+        var response = mockMvc.perform(get(path)).andReturn().getResponse();
+        assertThat(response.getStatus()).isIn(200, 503);
+        assertThat(response.getContentAsString()).contains("\"status\":");
     }
 
     @ParameterizedTest

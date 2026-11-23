@@ -49,7 +49,11 @@ class PathBypassRealServerIntegrationTest extends AbstractPostgresIntegrationTes
 
     @Test
     void controlPublicHealthIsReachableOverTheRealServer() throws Exception {
-        assertThat(statusOf(rawGet("/actuator/health"))).isEqualTo(200);
+        String response = rawGet("/actuator/health");
+        // 200 or 503 (Redis down, ROADMAP 1.13) - either way the health endpoint
+        // answered without a token, which is what this control proves.
+        assertThat(statusOf(response)).isIn(200, 503);
+        assertThat(response).contains("\"status\":");
     }
 
     @Test
