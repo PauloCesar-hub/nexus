@@ -1,8 +1,8 @@
 package com.nexus.api.identity.infrastructure.security;
 
-import com.nexus.api.identity.application.service.InvalidTokenException;
-import com.nexus.api.identity.application.service.TokenValidator;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
+import com.nexus.api.shared.security.InvalidTokenException;
+import com.nexus.api.shared.security.TokenValidator;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;

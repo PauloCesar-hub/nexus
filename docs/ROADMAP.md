@@ -151,10 +151,14 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       AFTER_COMMIT; self-test proves they fire. Measured: plain listener
       failure -> 500 + registration rolled back; AFTER_COMMIT failure -> 201,
       logged, side effect lost (Phase 5 outbox).)*
-- [ ] **1.8 Layering smell.** `shared.security.JwtAuthenticationFilter`
-      imports `identity.application.service.TokenValidator`. Move the
-      `TokenValidator` port into `shared` (or make shared define the
-      interface and identity implement it).
+- [x] **1.8 Layering smell.** *(done 2026-11-23: all CLAUDE.md architecture
+      rules are now tests (`architecture.LayeringArchitectureTest`, ArchUnit):
+      shared -> no context; domain -> no outer layer; application -> no Spring
+      Data / infrastructure; Spring Data only in infrastructure.persistence;
+      domain repositories are interfaces; contexts talk only via application.
+      Only violation found was this one: `TokenValidator` + `InvalidTokenException`
+      moved to `shared.security` (shared defines the port, identity implements
+      it). Non-vacuity check + manual mutation test confirm the rules bite.)*
 - [ ] **1.9 JWT hygiene.** *(Found in Phase 0: the algorithm is picked
       implicitly from the secret length by `Keys.hmacShaKeyFor` - the dev secret
       (52 bytes) yields **HS384**, the docs say HS256. Pin the algorithm in the
