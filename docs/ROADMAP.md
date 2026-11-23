@@ -163,7 +163,9 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       pattern. Any new mutation (title, description, assignee, priority) must
       too (see Phase 2).
 
-- [ ] **1.13 Unused Redis takes the whole health DOWN.** Found 2026-11-23 (CI has
+- [x] **1.13 Unused Redis takes the whole health DOWN.** *(done 2026-11-23,
+      ADR-006: starter removed until first use; Netty/lettuce gone; guard test
+      `HealthIntegrationTest`.)* Found 2026-11-23 (CI has
       no Redis -> `/actuator/health` 503). No code uses Redis yet, but
       `spring-boot-starter-data-redis` adds a health indicator to the root
       health. A Redis outage would pull every instance out of a load balancer
