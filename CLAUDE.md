@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-009).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-010).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -76,6 +76,8 @@ if you change a rule here, change the test.
 
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
+- JWTs carry only sub/iss/aud/jti/iat/exp - never personal data; HS256
+  pinned (ADR-009). Need email/name? Load the user.
 - Login failures are one exception/one message (no user enumeration), and
   every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4).
 - Passwords go through `PlainPassword` (ADR-007): NFC always; policy only at
@@ -113,7 +115,8 @@ consideration. Consciously check or consciously reject each box.
 docker compose up -d                       # postgres + redis
 bash scripts/bootstrap.sh                  # one-time: generate maven-wrapper.jar
 cd apps/api && ./mvnw verify               # all tests (needs Docker)
-cd apps/api && ./mvnw spring-boot:run
+cd apps/api && ./mvnw spring-boot:run      # no profile: dev JWT secret allowed
+# Any other profile (docker, prod...) REQUIRES NEXUS_JWT_SECRET (ADR-009)
 ```
 
 ## Commit style
