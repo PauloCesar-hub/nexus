@@ -3,14 +3,12 @@ package com.nexus.api.shared.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.api.identity.application.service.InvalidTokenException;
 import com.nexus.api.identity.application.service.TokenValidator;
+import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,26 +16,34 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Runs once per request. If an {@code Authorization: Bearer <token>} header
- * is present, validates it and populates {@code CurrentPrincipalHolder} for
- * the rest of the request. Always clears the holder afterwards, even on
- * exception, so a pooled thread never carries a principal into the next
- * request.
+ * Deny-by-default authentication gate (ADR-005). For every request, in order:
  *
- * <p>Behavior on a bad token is deliberately "fail closed, immediately":
- * a syntactically-present-but-invalid/expired token gets a {@code 401}
- * from this filter directly (Spring MVC's exception advice never sees it -
- * that machinery only runs after {@code DispatcherServlet}, downstream of
- * this filter). A request with NO {@code Authorization} header at all is
- * treated as anonymous and allowed to continue - whether that's acceptable
- * is up to the endpoint: call {@code CurrentPrincipalHolder.require()} to
- * demand a principal (see {@code MeController}), or don't, for a public
- * endpoint like {@code /auth/register}.
+ * <ol>
+ *   <li><b>Non-canonical path</b> ({@code ..}, {@code ;}, {@code //}, encoded
+ *       separators) -> {@code 400 malformed_request}. The allowlist below
+ *       matches path strings, so a path Tomcat/MVC would normalise
+ *       differently could otherwise bypass it. See {@link CanonicalPaths}.</li>
+ *   <li><b>Bearer token present but invalid/expired</b> -> {@code 401
+ *       invalid_token}, even on public endpoints (fail closed).</li>
+ *   <li><b>No principal and not in {@link PublicEndpoints}</b> -> {@code 401
+ *       unauthenticated}, same body as {@code CurrentPrincipalHolder.require()}
+ *       produces. This includes unknown paths, so anonymous callers cannot map
+ *       which routes exist.</li>
+ *   <li>Otherwise continue; the principal (if any) is in
+ *       {@code CurrentPrincipalHolder} and is always cleared afterwards, so a
+ *       pooled thread never carries it into the next request.</li>
+ * </ol>
  *
- * <p>Not yet doing: tenant resolution. Per project brief section 10, that's
- * the next stage of the pipeline (Authentication → Identity → Tenant →
- * Authorization → Resource) and belongs to the Organization bounded
- * context, once it exists.
+ * <p>Controllers still call {@code CurrentPrincipalHolder.require()} first:
+ * that is now defence in depth (and how they obtain the principal), no longer
+ * the only line of defence.
+ *
+ * <p>Rejections are written here directly: Spring MVC's exception advice only
+ * runs after {@code DispatcherServlet}, downstream of this filter.
+ *
+ * <p>Not yet doing: tenant resolution - next stage of the pipeline
+ * (Authentication -> Identity -> Tenant -> Authorization -> Resource), owned
+ * by the Organization context.
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -57,35 +63,39 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (!CanonicalPaths.isCanonical(path)) {
+            write(response, HttpStatus.BAD_REQUEST, "malformed_request", "Request path is not in canonical form.");
+            return;
+        }
 
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith(BEARER_PREFIX)) {
             String rawToken = header.substring(BEARER_PREFIX.length()).trim();
             try {
                 CurrentPrincipalHolder.set(tokenValidator.validate(rawToken));
             } catch (InvalidTokenException invalid) {
-                writeUnauthorized(response);
+                write(response, HttpStatus.UNAUTHORIZED, "invalid_token",
+                        "The provided access token is invalid or expired.");
                 return; // reject here - do not let an invalid token reach any controller
             }
         }
 
         try {
+            if (CurrentPrincipalHolder.get().isEmpty() && !PublicEndpoints.isPublic(request.getMethod(), path)) {
+                write(response, HttpStatus.UNAUTHORIZED, "unauthenticated", "Authentication required.");
+                return;
+            }
             filterChain.doFilter(request, response);
         } finally {
             CurrentPrincipalHolder.clear();
         }
     }
 
-    private void writeUnauthorized(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpStatus.UNAUTHORIZED.value());
+    private void write(HttpServletResponse response, HttpStatus status, String error, String message)
+            throws IOException {
+        response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("timestamp", Instant.now().toString());
-        body.put("status", HttpStatus.UNAUTHORIZED.value());
-        body.put("error", "invalid_token");
-        body.put("message", "The provided access token is invalid or expired.");
-
-        objectMapper.writeValue(response.getWriter(), body);
+        objectMapper.writeValue(response.getWriter(), ProblemResponse.of(status, error, message));
     }
 }

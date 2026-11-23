@@ -45,7 +45,7 @@ C4Context
 | Engineer / Org Admin users       | Identity (register/login/`GET /me`), Organization (create, membership-checked read), Project and Issue (create/read, tenant-checked through the Issue -> Project -> Organization chain) are implemented. Granular permissions (`roles` <-> `permissions`) are NOT enforced anywhere yet - checks are membership-only |
 | Nexus (API Core)                | Spring Boot app boots, Actuator health/metrics live, Flyway-managed schema exists |
 | PostgreSQL                       | ✅ Running via `docker-compose.yml`, schema in `V1__init.sql`  |
-| Redis                            | ✅ Running via `docker-compose.yml`, not yet used by any code path |
+| Redis                            | ✅ Running via `docker-compose.yml`; **not** an API dependency until a feature uses it (ADR-006) |
 | RabbitMQ                         | ❌ Not present — arrives with Section 13 (event-driven architecture) |
 | OTel Collector / Prometheus / Grafana / Loki / Tempo | ❌ No collector/dashboards deployed yet — app exports OTLP + Prometheus scrape endpoint, nothing scrapes/collects it yet |
 | LLM provider                     | ❌ Not present — arrives with Section 23 (AI), after tool-authorization model exists |

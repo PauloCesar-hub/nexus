@@ -1,7 +1,8 @@
 /**
  * Cross-cutting authentication primitives shared by every bounded context:
- * the JWT-validating servlet filter, the request-scoped principal holder,
- * and the exception thrown when a protected resource is hit without one.
+ * the deny-by-default JWT filter and its allowlist ({@code PublicEndpoints},
+ * ADR-005), the request-scoped principal holder, and the exception thrown
+ * when a protected resource is hit without one.
  *
  * <p>Deliberately NOT full Spring Security - see
  * {@code CurrentPrincipalHolder}'s Javadoc for why, and revisit if/when

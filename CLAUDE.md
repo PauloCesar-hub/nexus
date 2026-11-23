@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-005).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-007).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -42,12 +42,24 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
 - Entities carry the minimal JPA annotations directly (no duplicate JPA
   entity class). Value objects (`Email`, `Slug`, `ProjectKey`) use
   `@Converter(autoApply = true)`.
+- Unique constraints that map to a 409: the repository adapter does
+  `saveAndFlush` and translates ONLY that `uq_*` constraint via
+  `shared.infrastructure.persistence.UniqueConstraints` into the same domain
+  exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
+  pre-check alone is racy; a catch in the service never sees the violation
+  (INSERT happens at commit).
 - Schema is owned by Flyway (`db/migration`, next: `V3__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
-- Errors: each controller has a module `@RestControllerAdvice` with
-  `@Order(HIGHEST_PRECEDENCE)` scoped via `assignableTypes`; bodies built
-  with `shared.interfaces.rest.ProblemResponse`.
+- Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
+  1. `FrameworkExceptionHandler` (`HIGHEST_PRECEDENCE`): Spring MVC exceptions
+     -> 400/404/405/406/415, plus bean validation (`validation_failed`). No
+     catch-all.
+  2. Module advice per controller (`HIGHEST_PRECEDENCE + 10`, scoped via
+     `assignableTypes`): domain exceptions only. Must run AFTER layer 1:
+     Spring also matches handlers on an exception's CAUSE.
+  3. `GlobalExceptionHandler` (`LOWEST_PRECEDENCE`): generic 500.
+  Never put a framework/library `ex.getMessage()` in a response body.
 
 ## Security conventions (do not weaken)
 
@@ -56,9 +68,15 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
 - Login failures are one exception/one message (no user enumeration).
 - Register/create endpoints may return 409 on duplicates (accepted tradeoff,
   documented in the exceptions' Javadoc).
-- Every new protected controller method must call
-  `CurrentPrincipalHolder.require()` FIRST. (Known weakness: there is no
-  deny-by-default yet - see ROADMAP 1.1.)
+- Deny-by-default (ADR-005): `JwtAuthenticationFilter` 401s every request
+  not in `shared.security.PublicEndpoints`, and 400s non-canonical paths.
+  Making an endpoint public = add it to `PublicEndpoints` AND to the pinned
+  set in `DenyByDefaultIntegrationTest`, and call it out in the PR.
+- Every protected controller method still calls
+  `CurrentPrincipalHolder.require()` FIRST (defence in depth, and how it gets
+  the principal).
+- Actuator: only `health` is exposed/public. Don't expose more on the public
+  port.
 - Every new tenant-owned resource needs an explicit tenant-escape test: a
   user with a valid token who belongs to a DIFFERENT real organization.
 

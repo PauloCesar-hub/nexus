@@ -32,7 +32,6 @@
       an equal or newer version (i.e. on the Boot 4.x migration).
     -->
     <tomcat.version>10.1.62</tomcat.version>
-    <netty.version>4.1.141.Final</netty.version>
     <log4j2.version>2.26.1</log4j2.version>
     <postgresql.version>42.7.15</postgresql.version>
     <jackson-bom.version>2.21.8</jackson-bom.version>
@@ -72,11 +71,13 @@
       <artifactId>flyway-database-postgresql</artifactId>
     </dependency>
 
-    <!-- Cache / Redis -->
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-data-redis</artifactId>
-    </dependency>
+    <!--
+      Redis: intentionally NOT a dependency yet (ADR-006). No code path uses
+      it; the starter only added a health indicator that took the whole
+      /actuator/health DOWN when Redis was unreachable, plus lettuce/netty CVE
+      surface. Re-add with the first feature that needs it (cache, refresh
+      tokens, pub/sub) and decide its health-group membership then.
+    -->
 
     <!-- Observability: Actuator + Micrometer + Prometheus registry -->
     <dependency>
