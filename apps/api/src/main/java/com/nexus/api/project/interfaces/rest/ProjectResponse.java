@@ -5,10 +5,11 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record ProjectResponse(
-        UUID id, UUID organizationId, String name, String key, String description, Instant createdAt) {
+        UUID id, UUID organizationId, String name, String key, String description, String visibility,
+        Instant createdAt) {
 
     public static ProjectResponse from(Project project) {
         return new ProjectResponse(project.id(), project.organizationId(), project.name(), project.key().value(),
-                project.description(), project.createdAt());
+                project.description(), project.visibility().name(), project.createdAt());
     }
 }

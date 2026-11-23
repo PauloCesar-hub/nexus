@@ -15,6 +15,10 @@ public interface ProjectRepository {
 
     Project save(Project project);
 
-    /** Keyset page (ADR-012) of an organization's projects, newest first. */
-    List<Project> findPageByOrganization(UUID organizationId, Keyset after, int fetchSize);
+    /**
+     * Keyset page (ADR-012) of the organization's projects {@code userId} may
+     * see, newest first (ADR-014): all of them when {@code seesAll}, otherwise
+     * ORGANIZATION ones plus PRIVATE ones they are a member of.
+     */
+    List<Project> findPageVisibleTo(UUID organizationId, UUID userId, boolean seesAll, Keyset after, int fetchSize);
 }

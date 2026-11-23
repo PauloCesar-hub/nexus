@@ -33,11 +33,11 @@ public class ProjectController {
     public ResponseEntity<CreateProjectResponse> create(@Valid @RequestBody CreateProjectRequest request) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
 
-        var result = createProjectService.handle(new CreateProjectCommand(
-                request.organizationId(), request.name(), request.key(), request.description(), caller.userId()));
+        var result = createProjectService.handle(new CreateProjectCommand(request.organizationId(), request.name(),
+                request.key(), request.description(), caller.userId(), request.visibility()));
 
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new CreateProjectResponse(result.id(), result.organizationId(), result.name(), result.key()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(new CreateProjectResponse(
+                result.id(), result.organizationId(), result.name(), result.key(), result.visibility()));
     }
 
     @GetMapping("/{id}")

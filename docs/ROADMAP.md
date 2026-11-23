@@ -217,9 +217,12 @@ The schema already has most of these tables; no code uses them yet.
       one OWNER" holds under concurrency via an organization row lock -
       mutation test without the lock: zero owners in 10/10 rounds. Events
       MemberRoleChanged / MemberRemovedFromOrganization.)*
-- [ ] **2.3 Project members enforcement:** `project_members` is populated
-      but ignored. Decide: org-wide visibility vs. per-project membership;
-      implement and test.
+- [x] **2.3 Project members enforcement:** *(done 2026-11-23, ADR-014: per-project
+      visibility ORGANIZATION | PRIVATE (owner decision: both, new projects
+      PRIVATE, existing ones ORGANIZATION). One enforcement point
+      (ProjectAccessService) covers projects and issues; byte-identical 404;
+      project members API; leaving the org drops project memberships
+      (mutation-tested: without it, re-joining restored private access).)*
 - [ ] **2.4 Issue editing:** update title/description/priority (version-
       checked), assign/unassign (`issue_assignees` vs. `issues.assignee_id`
       - the schema has both; pick one and migrate), status transition rules
