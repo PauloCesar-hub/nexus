@@ -178,9 +178,10 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       with a WRONG version, a tenant check placed after the UPDATE would leak
       a 409 + the victim's version. Test added. Production code was already
       correct - no change. `GET /me` has no org context by design.)*
-- [ ] **1.12 Optimistic-locking coverage.** Only status change uses ADR-002's
-      pattern. Any new mutation (title, description, assignee, priority) must
-      too (see Phase 2).
+- [x] **1.12 Optimistic-locking coverage.** *(done 2026-11-23 as a guard - the
+      edits are Phase 2: ArchUnit forbids state-writing public methods on
+      `Issue` (load-modify-save) and any `@Modifying` issue query that doesn't
+      check AND bump `version`. Self-tested + production mutation tested.)*
 
 - [x] **1.13 Unused Redis takes the whole health DOWN.** *(done 2026-11-23,
       ADR-006: starter removed until first use; Netty/lettuce gone; guard test
