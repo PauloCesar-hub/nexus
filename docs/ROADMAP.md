@@ -201,6 +201,8 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       list of {field, code, message} - the map also dropped all but one
       violation per field, in random order.)*
 
+## Phase 2 - Complete the core domain (Identity / Org / Project / Issue)
+
 The schema already has most of these tables; no code uses them yet.
 
 - [ ] **2.1 Listing & pagination** (none exists): `GET /organizations` (mine),
