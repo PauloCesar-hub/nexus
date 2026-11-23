@@ -123,11 +123,15 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       repository) + real-Tomcat race test (10 threads, 30 rounds green).
       Hibernate's SqlExceptionHelper silenced: it logged 2 error lines per
       expected 409.)*
-- [ ] **1.4 Login timing side channel.** Unknown email skips BCrypt and
-      returns noticeably faster than a wrong password, defeating the
-      "no enumeration" goal. Compare against a dummy hash when the user is
-      missing (and when inactive). Add a test or at least a documented
-      measurement.
+- [x] **1.4 Login timing side channel.** *(done 2026-11-23: measured unknown
+      email 4.3 ms vs wrong password 80 ms (18x). Now every rejection path -
+      malformed, unknown, INACTIVE, wrong password - does exactly one BCrypt
+      comparison; the dummy hash is generated at startup through the
+      `PasswordHasher` port so it follows the configured cost. After: ratio
+      0.98-1.01 over 4 runs. `LoginServiceTest` pins "one comparison per path";
+      `LoginTimingIntegrationTest` measures medians. Note: register still
+      reveals existing emails via 409 (accepted tradeoff) - this is defence in
+      depth until registration gets rate limiting / email-based confirmation.)*
 - [ ] **1.5 Password length is checked in characters, BCrypt limits bytes
       (72).** Multi-byte passwords can exceed 72 bytes. Validate bytes, or
       pre-hash (e.g. SHA-256 then BCrypt) and document it.
