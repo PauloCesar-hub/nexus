@@ -51,6 +51,8 @@ if you change a rule here, change the test.
   exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
   pre-check alone is racy; a catch in the service never sees the violation
   (INSERT happens at commit).
+- Issue mutations: only version-conditioned UPDATEs (ADR-002), never
+  `issue.setX(); save(issue)` - enforced by `architecture.OptimisticLockingArchitectureTest`.
 - Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
   enforced by `architecture.EventListenerArchitectureTest` (ADR-008). A
   listener that writes must call services with `REQUIRES_NEW`.

@@ -63,3 +63,19 @@ row (version already bumped) and matches zero rows.
 Mutation test: replacing `AND i.version = :expectedVersion` with a tautology
 made all 10 writers "win" (silent lost updates) and the test failed in every
 round - so the test does exercise the race, not just sequential calls.
+
+## Guard for future mutations (added 2026-11-23, ROADMAP 1.12)
+
+Title/description/assignee/priority edits do not exist yet (Phase 2). To keep
+them on this pattern, `architecture.OptimisticLockingArchitectureTest` fails
+the build if:
+
+- `Issue` gains a public instance method that writes a field (the
+  load-modify-save shape that `@Version` cannot protect across requests);
+- any `@Modifying` query in `IssueJpaRepository` does not both check
+  `version = :expectedVersion` and increment `version = version + 1`.
+
+`OptimisticLockingRulesSelfTest` proves both rules fire on wrong fixtures; a
+temporary `Issue.rename()` made the production check fail as expected.
+If a future design deliberately needs mutators (e.g. a different locking
+strategy), change this ADR first, then the rule.
