@@ -166,10 +166,10 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       incl. `docker`. Also fixed: token without `sub` was an NPE -> 500.
       Open: deactivation not immediate on id-only endpoints until Phase 2
       revocation.)*
-- [ ] **1.10 Real concurrency test for ADR-002.** The current Issue
-      conflict test is sequential (stale version rejected). Add a test with
-      two threads and a `CountDownLatch`/`CyclicBarrier` proving exactly one
-      winner.
+- [x] **1.10 Real concurrency test for ADR-002.** *(done 2026-11-23: 10
+      simultaneous writers over real Tomcat + Postgres, 20 rounds: always 1x 200
+      + 9x 409 with the winner's version. Mutation test (version check removed)
+      -> all 10 "win", test fails. Details appended to ADR-002.)*
 - [ ] **1.11 Tenant tests missing.** `GET /me` has no org context; Project
       and Issue "create" tenant tests exist, but add a test that a member of
       org A cannot create an Issue in a project of org B *even when

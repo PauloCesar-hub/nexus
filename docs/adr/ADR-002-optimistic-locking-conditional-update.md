@@ -47,3 +47,19 @@ with the row's real `currentVersion` so the client can re-read and retry.
 - Entity-managed `@Version` only: rejected, see Context.
 - Pessimistic locking (`SELECT ... FOR UPDATE`): holds locks across a user's
   think time or forces short transactions that don't help the stale-read case.
+
+## Verification under real concurrency (added 2026-11-23, ROADMAP 1.10)
+
+`IssueStatusConcurrencyIntegrationTest`: 10 HTTP clients holding the same
+version PATCH the status at the same instant (CyclicBarrier, real Tomcat,
+real Postgres), repeated 20 rounds: always exactly one 200 and nine 409s, each
+409 carrying the winner's `currentVersion`, and the stored row equal to the
+winner's write.
+
+Why it holds: under READ COMMITTED a second `UPDATE ... WHERE version = ?`
+blocks on the row lock, then re-evaluates its WHERE against the committed
+row (version already bumped) and matches zero rows.
+
+Mutation test: replacing `AND i.version = :expectedVersion` with a tautology
+made all 10 writers "win" (silent lost updates) and the test failed in every
+round - so the test does exercise the race, not just sequential calls.
