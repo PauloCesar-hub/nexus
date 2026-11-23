@@ -1,6 +1,7 @@
 package com.nexus.api.project.application.service;
 
 import com.nexus.api.organization.application.service.OrganizationAccessService;
+import com.nexus.api.organization.application.service.OrganizationPermission;
 import com.nexus.api.project.application.command.CreateProjectCommand;
 import com.nexus.api.project.domain.event.ProjectCreated;
 import com.nexus.api.project.domain.model.Project;
@@ -46,10 +47,11 @@ public class CreateProjectService {
 
     @Transactional
     public CreatedProject handle(CreateProjectCommand command) {
-        // Throws OrganizationAccessDeniedException (404) if the org doesn't
-        // exist or the caller isn't a member - a non-member can't even
-        // discover whether a key is taken inside an org they can't see.
-        organizationAccessService.getForMember(command.organizationId(), command.creatorUserId());
+        // 404 if the org doesn't exist or the caller isn't a member (a non-member
+        // can't even discover whether a key is taken); 403 if they are a member
+        // whose role cannot create projects (ADR-013).
+        organizationAccessService.requirePermission(
+                command.organizationId(), command.creatorUserId(), OrganizationPermission.PROJECT_CREATE);
 
         ProjectKey key = ProjectKey.of(command.key());
 

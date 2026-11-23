@@ -16,6 +16,11 @@ public class OrganizationMemberRepositoryAdapter implements OrganizationMemberRe
     }
 
     @Override
+    public boolean hasPermission(UUID organizationId, UUID userId, String permissionCode) {
+        return jpaRepository.hasPermission(organizationId, userId, permissionCode);
+    }
+
+    @Override
     public boolean existsByOrganizationIdAndUserId(UUID organizationId, UUID userId) {
         return jpaRepository.existsByOrganizationIdAndUserId(organizationId, userId);
     }
