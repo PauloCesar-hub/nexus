@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-010).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-011).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -69,6 +69,9 @@ if you change a rule here, change the test.
   3. `GlobalExceptionHandler` (`LOWEST_PRECEDENCE`): `DomainValidationException`
      -> 400 `invalid_request`, everything else -> generic 500.
   Never put a framework/library `ex.getMessage()` in a response body.
+  Error contract (ADR-010): stable `error` code + English `message`;
+  validation adds `fieldErrors: [{field, code, message}]` sorted. Clients key
+  on codes, never on prose.
 - Validation of client input throws `shared.domain.DomainValidationException`
   with a user-facing message (no echo of the raw input). Internal
   preconditions (null ids...) throw `IllegalArgumentException` -> 500. Never

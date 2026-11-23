@@ -22,6 +22,14 @@ spring:
       hibernate:
         format_sql: true
 
+  web:
+    # API text must not depend on the server's OS locale or the client's
+    # Accept-Language (ROADMAP 1.14): bean-validation messages are rendered in
+    # English, always. Clients should branch on the stable "code" of each
+    # error and localise on their side.
+    locale: en
+    locale-resolver: fixed
+
   flyway:
     enabled: true
     baseline-on-migrate: true
