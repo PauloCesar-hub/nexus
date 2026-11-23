@@ -28,6 +28,9 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
 
 ## Architecture rules
 
+Enforced as tests in `architecture.LayeringArchitectureTest` (ArchUnit) -
+if you change a rule here, change the test.
+
 - Package per bounded context under `com.nexus.api`:
   `domain/{model,valueobject,event,repository}`, `application/{command,query,service}`,
   `infrastructure/{persistence,security,messaging}`, `interfaces/{rest,websocket}`.

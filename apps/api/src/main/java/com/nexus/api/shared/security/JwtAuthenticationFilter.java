@@ -1,8 +1,6 @@
 package com.nexus.api.shared.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nexus.api.identity.application.service.InvalidTokenException;
-import com.nexus.api.identity.application.service.TokenValidator;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

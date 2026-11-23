@@ -3,10 +3,10 @@ package com.nexus.api.identity.infrastructure.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.nexus.api.identity.application.service.InvalidTokenException;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.valueobject.Email;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
+import com.nexus.api.shared.security.InvalidTokenException;
 import io.jsonwebtoken.Jwts;
 import java.time.Instant;
 import java.util.Date;
