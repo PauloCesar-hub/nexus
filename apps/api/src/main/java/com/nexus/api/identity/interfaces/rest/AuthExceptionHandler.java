@@ -2,6 +2,7 @@ package com.nexus.api.identity.interfaces.rest;
 
 import com.nexus.api.identity.application.service.EmailAlreadyInUseException;
 import com.nexus.api.identity.application.service.InvalidCredentialsException;
+import com.nexus.api.identity.domain.valueobject.InvalidPasswordException;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import java.util.Map;
 import org.springframework.core.Ordered;
@@ -33,6 +34,13 @@ public class AuthExceptionHandler {
     public ResponseEntity<Map<String, Object>> onInvalidCredentials(InvalidCredentialsException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ProblemResponse.of(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Invalid email or password."));
+    }
+
+    @ExceptionHandler(InvalidPasswordException.class)
+    public ResponseEntity<Map<String, Object>> onInvalidPassword(InvalidPasswordException ex) {
+        // Message is user-facing by contract (see the exception) - never contains the password.
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ProblemResponse.of(HttpStatus.BAD_REQUEST, "invalid_password", ex.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

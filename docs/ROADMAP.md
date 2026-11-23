@@ -132,9 +132,13 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       `LoginTimingIntegrationTest` measures medians. Note: register still
       reveals existing emails via 409 (accepted tradeoff) - this is defence in
       depth until registration gets rate limiting / email-based confirmation.)*
-- [ ] **1.5 Password length is checked in characters, BCrypt limits bytes
-      (72).** Multi-byte passwords can exceed 72 bytes. Validate bytes, or
-      pre-hash (e.g. SHA-256 then BCrypt) and document it.
+- [x] **1.5 Password length is checked in characters, BCrypt limits bytes
+      (72).** *(done 2026-11-23, ADR-007. Worse than described: login with a
+      72-byte password + ANY suffix returned 200 (BCrypt truncation); NFC vs
+      NFD accents locked users out across devices. `PlainPassword` value
+      object: NFC at register and login, 72-byte limit, no emoji (owner
+      decision), no invisible/control chars, no leading/trailing space; login
+      rejects > 72 bytes with timing kept uniform.)*
 - [ ] **1.6 `IllegalArgumentException` -> 400 is too broad.** *(Concrete proof
       found in 1.2: cause-matching made the module handler echo a framework
       message. Framework exceptions are now intercepted first, but anything

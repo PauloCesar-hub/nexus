@@ -91,7 +91,9 @@ class AuthControllerIntegrationTest extends AbstractPostgresIntegrationTest {
 
         mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error", is("validation_failed")));
+                // ADR-007: password rules live in the domain (PlainPassword), not the DTO.
+                .andExpect(jsonPath("$.error", is("invalid_password")))
+                .andExpect(jsonPath("$.message", is("Password must be at least 8 characters.")));
     }
 
     @Test

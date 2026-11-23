@@ -122,5 +122,35 @@ class LoginServiceTest {
         // BCrypt cost is raised, the dummy comparison gets equally slower.
         verify(passwordHasher, times(1)).hash(any());
     }
+
+    // --- ROADMAP 1.5: BCrypt only reads 72 bytes, so "password + anything" used to log in.
+
+    @Test
+    void passwordLongerThanBcryptReadsIsRejectedEvenIfTheHasherSaysItMatches() {
+        String registered = "a".repeat(72);
+        User user = User.register(Email.of("long@example.com"), "hash-of-72", "Long");
+        when(userRepository.findByEmail(Email.of("long@example.com"))).thenReturn(Optional.of(user));
+        when(passwordHasher.matches(any(), any())).thenReturn(true); // simulate BCrypt truncation
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand("long@example.com", registered + "anything")))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(passwordHasher, times(1)).matches(any(), any());   // timing stays uniform (1.4)
+        verify(passwordHasher, never()).matches(any(), eq("hash-of-72")); // never against the real hash
+        verify(tokenIssuer, never()).issueAccessToken(any());
+    }
+
+    @Test
+    void loginComparesTheNfcFormSoAccentsFromAnotherKeyboardMatch() {
+        User user = User.register(Email.of("cafe@example.com"), "hashed", "Cafe");
+        when(userRepository.findByEmail(Email.of("cafe@example.com"))).thenReturn(Optional.of(user));
+        when(passwordHasher.matches("caf\u00e9-senha", "hashed")).thenReturn(true);
+        when(tokenIssuer.issueAccessToken(user)).thenReturn(new TokenIssuer.IssuedToken("t", Instant.now()));
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer);
+
+        var session = service.handle(new LoginCommand("cafe@example.com", "cafe\u0301-senha"));
+
+        assertThat(session.accessToken()).isEqualTo("t");
+    }
 }
 
