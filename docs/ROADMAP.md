@@ -95,6 +95,8 @@ branch protection). 0.7 is a dated follow-up, not a blocker for Phase 1.
 
 ## Phase 1 - Fix known defects in what exists
 
+**Status 2026-11-23: all items done (1.1-1.14).**
+
 Found while reviewing the code; each is a real behaviour issue, not style.
 
 - [x] **1.1 Deny-by-default authentication.** *(done 2026-11-23, ADR-005:
@@ -194,13 +196,10 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       `management.health.redis.enabled=false` / keep it out of readiness.
       Also: integration tests should be hermetic (Redis Testcontainer) once
       Redis is used.
-- [ ] **1.14 API error text depends on the server's OS locale.** Bean
-      validation messages come out in Portuguese on a pt_BR machine and in
-      English on CI/Linux ("não deve estar em branco" vs "must not be blank").
-      Pin the locale for messages (e.g. `spring.web.locale` +
-      `spring.web.locale-resolver: fixed`, or explicit `message` on each
-      constraint) and decide if clients get stable codes instead of prose.
-## Phase 2 - Complete the core domain (Identity / Org / Project / Issue)
+- [x] **1.14 API error text depends on the server's OS locale.** *(done
+      2026-11-23, ADR-010: fixed English locale; `fieldErrors` is now a sorted
+      list of {field, code, message} - the map also dropped all but one
+      violation per field, in random order.)*
 
 The schema already has most of these tables; no code uses them yet.
 
