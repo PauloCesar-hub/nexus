@@ -55,6 +55,26 @@ for the piece of work it contains — code, tests, docs, logging, metrics,
 tracing, security, error handling, migration, and performance consideration
 where relevant.
 
+The PR **title** must be a Conventional Commit (checked by the `pr-title`
+workflow) because it becomes the commit message.
+
+## Merge strategy
+
+| PR                                  | Merge with       | Why                                                        |
+|-------------------------------------|------------------|------------------------------------------------------------|
+| `feature/*`, `fix/*`, ... -> `develop` | **Squash**       | One conventional commit per change on `develop`.           |
+| `develop` -> `main` (release)       | **Merge commit** | Keeps `main` and `develop` on the same history.            |
+
+Never squash `develop` into `main`: the squash commit exists only on `main`,
+the histories diverge, and every following release PR conflicts. `main`
+does not require "up to date with base" for the same reason; required
+checks still run on the PR's merge result.
+
+```bash
+gh pr merge <n> --squash --delete-branch   # feature -> develop
+gh pr merge <n> --merge                    # develop -> main (never delete develop)
+```
+
 ## Architecture Decision Records (ADRs)
 
 Any decision with real long-term weight (a new dependency, a pattern change,

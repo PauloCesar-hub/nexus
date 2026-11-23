@@ -12,15 +12,15 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-004).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-005).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
 ## State of the project
 
-Implemented (Phase 0 done 2026-11-23: compiles, `./mvnw verify` 85/85
-green against real Postgres, app boots locally and in Docker; OWASP scan and
-first GitHub CI run still pending - see ROADMAP 0.4/0.5):
+Implemented (Phase 0 done 2026-11-23: Boot 3.5.16, `./mvnw verify` 85/85
+against real Postgres, CI green on GitHub with gating Checkstyle + OWASP
+scan. CVE suppressions expire 2027-02-28 -> Boot 4.x migration, ROADMAP 0.7):
 Identity (register, login, JWT access token, `GET /me`), Organization,
 Project, Issue (with version-checked status change, ADR-002). Tenant chain:
 Issue -> Project -> Organization via `*AccessService.getForMember`.

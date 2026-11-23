@@ -24,6 +24,18 @@
   <properties>
     <java.version>21</java.version>
     <maven.compiler.release>21</maven.compiler.release>
+
+    <!--
+      Security patch overrides of Boot-managed versions (ADR-004). Same
+      minor line as Boot 3.5.16 manages, patch level only, each fixing CVEs
+      reported by dependency-check. Remove each one as soon as Boot manages
+      an equal or newer version (i.e. on the Boot 4.x migration).
+    -->
+    <tomcat.version>10.1.62</tomcat.version>
+    <netty.version>4.1.141.Final</netty.version>
+    <log4j2.version>2.26.1</log4j2.version>
+    <postgresql.version>42.7.15</postgresql.version>
+    <jackson-bom.version>2.21.8</jackson-bom.version>
   </properties>
 
   <dependencies>
@@ -175,6 +187,9 @@
         <configuration>
           <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
           <failBuildOnCVSS>7</failBuildOnCVSS>
+          <suppressionFiles>
+            <suppressionFile>config/dependency-check/suppressions.xml</suppressionFile>
+          </suppressionFiles>
           <skipTestScope>true</skipTestScope>
           <formats>
             <format>HTML</format>
