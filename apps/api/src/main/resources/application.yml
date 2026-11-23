@@ -42,7 +42,14 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,flyway
+        # Only health is exposed, and only health is public (ADR-005).
+        # metrics/prometheus/flyway were exposed unauthenticated and unused;
+        # Prometheus returns in Phase 9 on a separate management port that is
+        # not reachable from the public ingress. Metrics are still RECORDED.
+        include: health
+      # The /actuator discovery page lists exposed endpoints; nothing needs it.
+      discovery:
+        enabled: false
   endpoint:
     health:
       show-details: when-authorized

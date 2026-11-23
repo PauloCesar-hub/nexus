@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-005).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-006).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -56,9 +56,15 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
 - Login failures are one exception/one message (no user enumeration).
 - Register/create endpoints may return 409 on duplicates (accepted tradeoff,
   documented in the exceptions' Javadoc).
-- Every new protected controller method must call
-  `CurrentPrincipalHolder.require()` FIRST. (Known weakness: there is no
-  deny-by-default yet - see ROADMAP 1.1.)
+- Deny-by-default (ADR-005): `JwtAuthenticationFilter` 401s every request
+  not in `shared.security.PublicEndpoints`, and 400s non-canonical paths.
+  Making an endpoint public = add it to `PublicEndpoints` AND to the pinned
+  set in `DenyByDefaultIntegrationTest`, and call it out in the PR.
+- Every protected controller method still calls
+  `CurrentPrincipalHolder.require()` FIRST (defence in depth, and how it gets
+  the principal).
+- Actuator: only `health` is exposed/public. Don't expose more on the public
+  port.
 - Every new tenant-owned resource needs an explicit tenant-escape test: a
   user with a valid token who belongs to a DIFFERENT real organization.
 

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -95,7 +96,22 @@ class AuthControllerIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Test
     void refreshAndLogoutAreExplicitStubsNotImplemented() throws Exception {
-        mockMvc.perform(post("/auth/refresh")).andExpect(status().isNotImplemented());
-        mockMvc.perform(post("/auth/logout")).andExpect(status().isNotImplemented());
+        // ADR-005: unimplemented endpoints are not public - anonymous gets 401.
+        mockMvc.perform(post("/auth/refresh")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/auth/logout")).andExpect(status().isUnauthorized());
+
+        var registerBody = objectMapper.writeValueAsString(
+                new RegisterRequest("stub-check@example.com", "s3cret123", "Stub"));
+        mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON).content(registerBody))
+                .andExpect(status().isCreated());
+        var loginBody = objectMapper.writeValueAsString(new LoginRequest("stub-check@example.com", "s3cret123"));
+        String token = objectMapper.readTree(mockMvc.perform(
+                        post("/auth/login").contentType(MediaType.APPLICATION_JSON).content(loginBody))
+                .andReturn().getResponse().getContentAsString()).get("accessToken").asText();
+
+        mockMvc.perform(post("/auth/refresh").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(post("/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotImplemented());
     }
 }
