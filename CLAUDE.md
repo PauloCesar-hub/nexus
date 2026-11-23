@@ -42,6 +42,12 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
 - Entities carry the minimal JPA annotations directly (no duplicate JPA
   entity class). Value objects (`Email`, `Slug`, `ProjectKey`) use
   `@Converter(autoApply = true)`.
+- Unique constraints that map to a 409: the repository adapter does
+  `saveAndFlush` and translates ONLY that `uq_*` constraint via
+  `shared.infrastructure.persistence.UniqueConstraints` into the same domain
+  exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
+  pre-check alone is racy; a catch in the service never sees the violation
+  (INSERT happens at commit).
 - Schema is owned by Flyway (`db/migration`, next: `V3__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.

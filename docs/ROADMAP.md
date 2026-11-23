@@ -114,10 +114,15 @@ Found while reviewing the code; each is a real behaviour issue, not style.
       Spring matched the module's `IllegalArgumentException` handler on the
       exception's CAUSE. Duplicated validation handlers removed from the 4
       modules. 8 client-error cases tested incl. no-leak assertions.)*
-- [ ] **1.3 Duplicate races become 500.** Register / create-org / create-
-      project check `existsBy...` then insert; concurrent requests hit the
-      unique constraint and throw `DataIntegrityViolationException`. Catch it
-      and map to the same 409 as the pre-check. Add a concurrency test.
+- [x] **1.3 Duplicate races become 500.** *(done 2026-11-23: measured first -
+      10 concurrent identical registrations gave 9x 500 + 1x 201. A try/catch in
+      the service could not work: the INSERT runs at commit, after the method
+      returns. Adapters now `saveAndFlush` and translate ONLY the specific
+      `uq_*` constraint (SQLState 23505) into the pre-check's exception;
+      FK/NOT NULL/other violations stay 500. Deterministic test (duplicate via
+      repository) + real-Tomcat race test (10 threads, 30 rounds green).
+      Hibernate's SqlExceptionHelper silenced: it logged 2 error lines per
+      expected 409.)*
 - [ ] **1.4 Login timing side channel.** Unknown email skips BCrypt and
       returns noticeably faster than a wrong password, defeating the
       "no enumeration" goal. Compare against a dummy hash when the user is

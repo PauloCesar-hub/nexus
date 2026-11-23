@@ -1,9 +1,12 @@
 package com.nexus.api.identity.infrastructure.persistence;
 
+import com.nexus.api.identity.application.service.EmailAlreadyInUseException;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
+import com.nexus.api.shared.infrastructure.persistence.UniqueConstraints;
 import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -25,8 +28,20 @@ public class UserRepositoryAdapter implements UserRepository {
         return jpaRepository.existsByEmail(email);
     }
 
+    /**
+     * Flushes so a concurrent duplicate surfaces HERE, as the same exception
+     * the service's pre-check throws (409), not at commit as a 500.
+     * See {@link UniqueConstraints}.
+     */
     @Override
     public User save(User user) {
-        return jpaRepository.save(user);
+        try {
+            return jpaRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            if (UniqueConstraints.isViolationOf(ex, "uq_users_email")) {
+                throw new EmailAlreadyInUseException(user.email().value());
+            }
+            throw ex;
+        }
     }
 }
