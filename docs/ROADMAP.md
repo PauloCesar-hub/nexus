@@ -211,7 +211,7 @@ The schema already has most of these tables; no code uses them yet.
       timestamp ties (mutation-tested), no N+1, EXPLAIN shows index seek with
       no Sort. Also fixed: enum parsing used the default locale
       (`toUpperCase()` breaks under a Turkish locale).)*
-- [ ] **2.2 Organization members:** add/invite member, change role, remove
+- [~] **2.2 Organization members:** *(RBAC foundation done 2026-11-23, ADR-013: V4 matrix, `requirePermission`, 403 vs 404, project.create enforced. Member management endpoints: next PR.)* add/invite member, change role, remove
       member, leave; enforce "last OWNER cannot leave/demote"; emit
       `ROLE_CHANGED`. Seed `permissions`/`role_permissions` (V3) and enforce
       them (today every check is membership-only - OWNER/ADMIN/MEMBER are

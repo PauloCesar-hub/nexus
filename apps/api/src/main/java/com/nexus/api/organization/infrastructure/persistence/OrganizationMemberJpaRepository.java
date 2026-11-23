@@ -4,10 +4,24 @@ import com.nexus.api.organization.domain.model.OrganizationMember;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface OrganizationMemberJpaRepository extends JpaRepository<OrganizationMember, UUID> {
 
     boolean existsByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
     Optional<OrganizationMember> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
+
+    /** One round trip: member -> role -> permission (ADR-013). Uses uq_org_members_org_user + PKs. */
+    @Query(nativeQuery = true, value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM organization_members m
+                JOIN role_permissions rp ON rp.role_id = m.role_id
+                JOIN permissions p ON p.id = rp.permission_id
+                WHERE m.organization_id = :organizationId AND m.user_id = :userId AND p.code = :code)
+            """)
+    boolean hasPermission(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId,
+                          @Param("code") String code);
 }

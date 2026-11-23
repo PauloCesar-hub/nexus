@@ -2,6 +2,7 @@ package com.nexus.api.shared.interfaces.rest;
 
 import com.nexus.api.shared.application.pagination.InvalidCursorException;
 import com.nexus.api.shared.domain.DomainValidationException;
+import com.nexus.api.shared.security.ForbiddenException;
 import com.nexus.api.shared.security.UnauthenticatedException;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -40,6 +41,13 @@ public class GlobalExceptionHandler {
      * (see {@link DomainValidationException}). Module advices may still map a
      * more specific subclass first (e.g. {@code invalid_password}).
      */
+    /** Can see it, may not do it (ADR-013). The message names the missing permission only. */
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Map<String, Object>> onForbidden(ForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ProblemResponse.of(HttpStatus.FORBIDDEN, "forbidden", ex.getMessage()));
+    }
+
     @ExceptionHandler(InvalidCursorException.class)
     public ResponseEntity<Map<String, Object>> onInvalidCursor(InvalidCursorException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
