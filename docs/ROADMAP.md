@@ -67,7 +67,12 @@ errors; all other errors were missing dependencies).
       unit/integration split works now that the base test class carries
       `@Tag("integration")` (unit job `!integration`, integration job
       `integration`). `docker build` step needs the wrapper in the image.
-- [ ] **0.5** First green CI run on a PR; enable branch protection on
+- [~] **0.5** *(2026-11-23: repo `PauloCesar-hub/nexus` (private) created;
+      first CI run green on push to main/develop and on PR; branch protection on
+      `main`/`develop` (PR required, 5 checks required, admins not enforced).
+      **Still TODO:** enforce Conventional Commits (commitlint / PR-title check);
+      set `NVD_API_KEY` secret; bump actions to v5 (Node 20 deprecation).)*
+      First green CI run on a PR; enable branch protection on
       `main`/`develop` (Task 006/007 of Sprint 0 were only partly done:
       Conventional Commits is documented, not enforced - add commitlint or a
       PR-title check).
