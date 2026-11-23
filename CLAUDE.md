@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-014).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-015).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -62,7 +62,7 @@ if you change a rule here, change the test.
   `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
   EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
 - String case conversion of input: always `Locale.ROOT`.
-- Schema is owned by Flyway (`db/migration`, next: `V6__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V7__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
@@ -88,6 +88,10 @@ if you change a rule here, change the test.
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
 - Can see it but the role may not do it = **403 `forbidden`** (ADR-013).
+- Projects can be PRIVATE (ADR-014): every project/issue access goes through
+  `ProjectAccessService.getForMember` - never load a project or issue for a
+  caller without it. Events consumed by OTHER contexts live in
+  `<context>.application.event` (integration events), never `domain.event`.
   Organization-scoped writes call `OrganizationAccessService.requirePermission`
   (membership check first, then permission); reads use `getForMember`.
 - JWTs carry only sub/iss/aud/jti/iat/exp - never personal data; HS256

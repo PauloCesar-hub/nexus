@@ -30,8 +30,8 @@ class RbacIntegrationTest extends AbstractPostgresIntegrationTest {
 
     /** The matrix in ADR-013 / V4. Changing it is a security decision: update the ADR too. */
     private static final Map<String, Set<String>> EXPECTED_MATRIX = Map.of(
-            "OWNER", Set.of("member.read", "project.create", "member.manage", "owner.manage"),
-            "ADMIN", Set.of("member.read", "project.create", "member.manage"),
+            "OWNER", Set.of("member.read", "project.create", "member.manage", "owner.manage", "project.manage"),
+            "ADMIN", Set.of("member.read", "project.create", "member.manage", "project.manage"),
             "MEMBER", Set.of("member.read"));
 
     @Autowired

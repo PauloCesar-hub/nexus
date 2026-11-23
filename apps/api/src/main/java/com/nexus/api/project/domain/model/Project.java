@@ -4,6 +4,8 @@ import com.nexus.api.project.domain.valueobject.ProjectKey;
 import com.nexus.api.shared.domain.DomainValidationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -39,6 +41,10 @@ public class Project {
     @Column(name = "description")
     private String description;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visibility", nullable = false, length = 20)
+    private ProjectVisibility visibility;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -53,24 +59,33 @@ public class Project {
         // required by JPA
     }
 
-    private Project(UUID id, UUID organizationId, String name, ProjectKey key, String description, Instant now) {
+    private Project(UUID id, UUID organizationId, String name, ProjectKey key, String description,
+                    ProjectVisibility visibility, Instant now) {
         this.id = id;
         this.organizationId = organizationId;
         this.name = name;
         this.key = key;
         this.description = description;
+        this.visibility = visibility;
         this.createdAt = now;
         this.updatedAt = now;
     }
 
+    /** New projects are PRIVATE unless stated otherwise: secure by default (ADR-014). */
     public static Project create(UUID organizationId, String name, ProjectKey key, String description) {
+        return create(organizationId, name, key, description, ProjectVisibility.PRIVATE);
+    }
+
+    public static Project create(UUID organizationId, String name, ProjectKey key, String description,
+                                 ProjectVisibility visibility) {
         if (organizationId == null) {
             throw new IllegalArgumentException("organizationId must not be null");
         }
         if (name == null || name.isBlank()) {
             throw new DomainValidationException("Name must not be blank.");
         }
-        return new Project(UUID.randomUUID(), organizationId, name, key, description, Instant.now());
+        return new Project(UUID.randomUUID(), organizationId, name, key, description,
+                visibility == null ? ProjectVisibility.PRIVATE : visibility, Instant.now());
     }
 
     public UUID id() {
@@ -87,6 +102,19 @@ public class Project {
 
     public ProjectKey key() {
         return key;
+    }
+
+    public ProjectVisibility visibility() {
+        return visibility;
+    }
+
+    /**
+     * Last writer wins: it's a single setting with no invariant across rows,
+     * and only OWNER/ADMIN may change it (ADR-014).
+     */
+    public void changeVisibility(ProjectVisibility newVisibility) {
+        this.visibility = newVisibility;
+        this.updatedAt = Instant.now();
     }
 
     public String description() {

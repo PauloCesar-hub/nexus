@@ -6,6 +6,7 @@ import com.nexus.api.project.application.command.CreateProjectCommand;
 import com.nexus.api.project.domain.event.ProjectCreated;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectMember;
+import com.nexus.api.project.domain.model.ProjectVisibility;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
 import com.nexus.api.project.domain.repository.ProjectRepository;
 import com.nexus.api.project.domain.valueobject.ProjectKey;
@@ -59,7 +60,10 @@ public class CreateProjectService {
             throw new ProjectKeyAlreadyInUseException(key.value());
         }
 
-        Project project = Project.create(command.organizationId(), command.name(), key, command.description());
+        ProjectVisibility visibility = command.visibility() == null || command.visibility().isBlank()
+                ? ProjectVisibility.PRIVATE
+                : ProjectVisibility.parse(command.visibility());
+        Project project = Project.create(command.organizationId(), command.name(), key, command.description(), visibility);
         Project saved = projectRepository.save(project);
 
         projectMemberRepository.save(ProjectMember.join(saved.id(), command.creatorUserId()));
@@ -67,9 +71,10 @@ public class CreateProjectService {
         eventPublisher.publishEvent(new ProjectCreated(
                 saved.organizationId(), saved.id(), saved.name(), saved.key().value(), Instant.now()));
 
-        return new CreatedProject(saved.id(), saved.organizationId(), saved.name(), saved.key().value());
+        return new CreatedProject(saved.id(), saved.organizationId(), saved.name(), saved.key().value(),
+                saved.visibility().name());
     }
 
-    public record CreatedProject(UUID id, UUID organizationId, String name, String key) {
+    public record CreatedProject(UUID id, UUID organizationId, String name, String key, String visibility) {
     }
 }

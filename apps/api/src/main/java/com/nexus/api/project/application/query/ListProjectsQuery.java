@@ -1,6 +1,7 @@
 package com.nexus.api.project.application.query;
 
 import com.nexus.api.organization.application.service.OrganizationAccessService;
+import com.nexus.api.organization.application.service.OrganizationPermission;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.repository.ProjectRepository;
 import com.nexus.api.shared.application.pagination.Pagination;
@@ -29,10 +30,15 @@ public class ListProjectsQuery {
     @Transactional(readOnly = true)
     public Slice<Project> list(UUID organizationId, UUID callerId, Integer requestedLimit, String cursor) {
         organizationAccessService.getForMember(organizationId, callerId);
+        // ADR-014: OWNER/ADMIN see every project; others see ORGANIZATION ones
+        // plus the PRIVATE ones they belong to - filtered in the same query.
+        boolean seesAll = organizationAccessService.hasPermission(
+                organizationId, callerId, OrganizationPermission.PROJECT_MANAGE);
         int limit = Pagination.limit(requestedLimit);
-        String fingerprint = Pagination.fingerprint("projects", organizationId);
+        String fingerprint = Pagination.fingerprint("projects", organizationId, callerId);
         Keyset after = Pagination.decode(cursor, fingerprint);
-        return Pagination.slice(projectRepository.findPageByOrganization(organizationId, after, limit + 1), limit,
+        return Pagination.slice(
+                projectRepository.findPageVisibleTo(organizationId, callerId, seesAll, after, limit + 1), limit,
                 project -> new Keyset(project.createdAt(), project.id()), fingerprint);
     }
 }

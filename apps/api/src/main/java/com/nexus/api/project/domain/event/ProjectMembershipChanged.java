@@ -1,0 +1,8 @@
+package com.nexus.api.project.domain.event;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/** A user was added to ({@code added}) or removed from a project; {@code by} is the actor. */
+public record ProjectMembershipChanged(UUID projectId, UUID userId, boolean added, UUID by, Instant occurredAt) {
+}

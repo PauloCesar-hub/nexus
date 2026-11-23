@@ -71,4 +71,18 @@ public class OrganizationAccessService {
         }
         return organization;
     }
+
+    /**
+     * Non-throwing permission check for callers that branch on it (e.g. "may
+     * this member see private projects?"). False for non-members.
+     */
+    @Transactional(readOnly = true)
+    public boolean hasPermission(UUID organizationId, UUID userId, OrganizationPermission permission) {
+        return organizationMemberRepository.hasPermission(organizationId, userId, permission.code());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isMember(UUID organizationId, UUID userId) {
+        return organizationMemberRepository.existsByOrganizationIdAndUserId(organizationId, userId);
+    }
 }

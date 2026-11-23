@@ -2,6 +2,7 @@ package com.nexus.api.project.infrastructure.persistence;
 
 import com.nexus.api.project.application.service.ProjectKeyAlreadyInUseException;
 import com.nexus.api.project.domain.model.Project;
+import com.nexus.api.project.domain.model.ProjectVisibility;
 import com.nexus.api.project.domain.repository.ProjectRepository;
 import com.nexus.api.project.domain.valueobject.ProjectKey;
 import com.nexus.api.shared.domain.pagination.Keyset;
@@ -27,12 +28,20 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
     }
 
     @Override
-    public List<Project> findPageByOrganization(UUID organizationId, Keyset after, int fetchSize) {
-        String jpql = "select p from Project p where p.organizationId = :organizationId"
+    public List<Project> findPageVisibleTo(UUID organizationId, UUID userId, boolean seesAll, Keyset after,
+                                           int fetchSize) {
+        // Paged by idx_projects_org_created (V3); the membership semi-join is
+        // answered by uq_project_members_project_user (project_id, user_id).
+        String visibility = seesAll ? "" : " and (p.visibility = :organizationWide or exists ("
+                + "select pm.id from ProjectMember pm where pm.projectId = p.id and pm.userId = :userId))";
+        String jpql = "select p from Project p where p.organizationId = :organizationId" + visibility
                 + KeysetJpql.after("p", "createdAt", true, after)
-                + KeysetJpql.orderBy("p", "createdAt", true);   // idx_projects_org_created (V3)
+                + KeysetJpql.orderBy("p", "createdAt", true);
         TypedQuery<Project> query = entityManager.createQuery(jpql, Project.class)
                 .setParameter("organizationId", organizationId);
+        if (!seesAll) {
+            query.setParameter("organizationWide", ProjectVisibility.ORGANIZATION).setParameter("userId", userId);
+        }
         return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }
 

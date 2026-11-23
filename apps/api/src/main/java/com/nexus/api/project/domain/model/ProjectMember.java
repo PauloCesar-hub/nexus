@@ -58,4 +58,8 @@ public class ProjectMember {
     public UUID userId() {
         return userId;
     }
+
+    public Instant createdAt() {
+        return createdAt;
+    }
 }
