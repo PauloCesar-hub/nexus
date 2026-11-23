@@ -11,6 +11,13 @@ public interface OrganizationRepository {
 
     Optional<Organization> findById(UUID id);
 
+    /**
+     * SELECT ... FOR UPDATE on the organization row: serialises membership
+     * changes of one organization so the "at least one OWNER" invariant
+     * cannot be broken by concurrent requests (ADR-013). Requires a transaction.
+     */
+    Optional<Organization> lockById(UUID id);
+
     boolean existsBySlug(Slug slug);
 
     Organization save(Organization organization);

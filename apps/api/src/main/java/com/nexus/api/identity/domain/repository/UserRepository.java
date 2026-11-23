@@ -2,6 +2,8 @@ package com.nexus.api.identity.domain.repository;
 
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.valueobject.Email;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,6 +16,9 @@ import java.util.UUID;
 public interface UserRepository {
 
     Optional<User> findById(UUID id);
+
+    /** Batch load (one query) - for listings that show many users. */
+    List<User> findAllById(Collection<UUID> ids);
 
     Optional<User> findByEmail(Email email);
 

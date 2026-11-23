@@ -1,6 +1,8 @@
 package com.nexus.api.organization.domain.repository;
 
 import com.nexus.api.organization.domain.model.OrganizationMember;
+import com.nexus.api.shared.domain.pagination.Keyset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +13,13 @@ public interface OrganizationMemberRepository {
     Optional<OrganizationMember> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
     OrganizationMember save(OrganizationMember member);
+
+    void delete(OrganizationMember member);
+
+    long countByOrganizationIdAndRoleId(UUID organizationId, UUID roleId);
+
+    /** Keyset page (ADR-012) of an organization's members, oldest first. */
+    List<OrganizationMember> findPage(UUID organizationId, Keyset after, int fetchSize);
 
     /**
      * True if the user is a member of the organization AND their role grants

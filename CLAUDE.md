@@ -55,11 +55,14 @@ if you change a rule here, change the test.
 - Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
   enforced by `architecture.EventListenerArchitectureTest` (ADR-008). A
   listener that writes must call services with `REQUIRES_NEW`.
+- Invariants spanning several rows (e.g. "at least one OWNER") are checked
+  under a row lock of the aggregate root (`lockById`, SELECT ... FOR UPDATE),
+  and permissions are re-checked under that lock (ADR-013).
 - Listings: keyset pagination only (ADR-012) via `Pagination` + `KeysetJpql` +
   `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
   EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
 - String case conversion of input: always `Locale.ROOT`.
-- Schema is owned by Flyway (`db/migration`, next: `V5__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V6__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
