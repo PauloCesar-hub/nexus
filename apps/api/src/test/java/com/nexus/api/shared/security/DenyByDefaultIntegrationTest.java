@@ -83,14 +83,9 @@ class DenyByDefaultIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    void unknownPathGetsPastTheFilterOnceAuthenticated() throws Exception {
-        // Security property only: an authenticated caller is not stopped by the
-        // filter. The exact status (should be 404) is ROADMAP 1.2 - today the
-        // catch-all handler turns NoResourceFoundException into 500.
-        int status = mockMvc.perform(get("/does-not-exist").header(HttpHeaders.AUTHORIZATION, bearer()))
-                .andReturn().getResponse().getStatus();
-        assertThat(status).isNotEqualTo(401);
-        assertThat(status / 100).as("must not succeed").isNotEqualTo(2);
+    void unknownPathIs404OnceAuthenticated() throws Exception {
+        mockMvc.perform(get("/does-not-exist").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isNotFound());
     }
 
     @ParameterizedTest
@@ -111,10 +106,8 @@ class DenyByDefaultIntegrationTest extends AbstractPostgresIntegrationTest {
     void otherActuatorEndpointsAreNeitherPublicNorExposed(String path) throws Exception {
         mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
         // Even a logged-in tenant user must not reach them: not exposed at all.
-        // (Should be 404; currently 500 because of ROADMAP 1.2 - see above.)
-        int status = mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer()))
-                .andReturn().getResponse().getStatus();
-        assertThat(status / 100).as("must not succeed").isNotEqualTo(2);
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isNotFound());
     }
 
     private List<String> allRoutes() {

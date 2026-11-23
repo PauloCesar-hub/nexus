@@ -45,9 +45,15 @@ Issue -> Project -> Organization via `*AccessService.getForMember`.
 - Schema is owned by Flyway (`db/migration`, next: `V3__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
-- Errors: each controller has a module `@RestControllerAdvice` with
-  `@Order(HIGHEST_PRECEDENCE)` scoped via `assignableTypes`; bodies built
-  with `shared.interfaces.rest.ProblemResponse`.
+- Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
+  1. `FrameworkExceptionHandler` (`HIGHEST_PRECEDENCE`): Spring MVC exceptions
+     -> 400/404/405/406/415, plus bean validation (`validation_failed`). No
+     catch-all.
+  2. Module advice per controller (`HIGHEST_PRECEDENCE + 10`, scoped via
+     `assignableTypes`): domain exceptions only. Must run AFTER layer 1:
+     Spring also matches handlers on an exception's CAUSE.
+  3. `GlobalExceptionHandler` (`LOWEST_PRECEDENCE`): generic 500.
+  Never put a framework/library `ex.getMessage()` in a response body.
 
 ## Security conventions (do not weaken)
 
