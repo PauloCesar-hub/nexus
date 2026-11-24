@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-028).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-029).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -84,7 +84,9 @@ if you change a rule here, change the test.
   Integration tests run with the relay off and call `OutboxRelay.drainAll()`.
 - Cross-PROCESS consumers are `EventSubscription` beans fed by RabbitMQ
   (ADR-027): queue + retry + DLQ, manual ack, deduplicate on message-id. A
-  consumer is local (outbox) OR remote (subscription), never both. Broker
+  consumer is local (outbox) OR remote (subscription), never both. Never
+  call a consumer directly: `ProcessedEvents.consumeOnce` deduplicates by
+  (consumer, eventId) in the consumer's own transaction (ADR-028). Broker
   failures are transient (never kill an outbox event); never let a broker
   wait unbounded (`channel-rpc-timeout`).
 - Audit (ADR-024): every state-changing action publishes an integration event
@@ -104,7 +106,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V20__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V21__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:

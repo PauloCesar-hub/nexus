@@ -2,6 +2,7 @@ package com.nexus.api.shared.infrastructure.outbox;
 
 import com.nexus.api.shared.application.event.IntegrationEvent;
 import com.nexus.api.shared.application.event.IntegrationEventConsumer;
+import com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents;
 import com.nexus.api.shared.infrastructure.messaging.BrokerUnavailableException;
 import com.nexus.api.shared.infrastructure.messaging.EventBroker;
 import com.nexus.api.shared.infrastructure.messaging.EventSubscription;
@@ -56,6 +57,7 @@ public class OutboxRelay {
     private final IntegrationEventTypes types;
     private final List<IntegrationEventConsumer> consumers;
     private final ObjectProvider<EventBroker> broker;
+    private final ProcessedEvents processedEvents;
     private final boolean enabled;
     private final int batchSize;
     private final int maxAttempts;
@@ -64,6 +66,7 @@ public class OutboxRelay {
     public OutboxRelay(JdbcTemplate jdbc, TransactionTemplate transactions, IntegrationEventTypes types,
                        List<IntegrationEventConsumer> consumers, ObjectProvider<EventBroker> broker,
                        ObjectProvider<EventSubscription> subscriptions,
+                       ProcessedEvents processedEvents,
                        @Value("${nexus.outbox.relay.enabled:true}") boolean enabled,
                        @Value("${nexus.outbox.relay.batch-size:100}") int batchSize,
                        @Value("${nexus.outbox.relay.max-attempts:10}") int maxAttempts,
@@ -78,6 +81,7 @@ public class OutboxRelay {
                 .collect(Collectors.toSet());
         this.consumers = consumers.stream().filter(c -> !remote.contains(c)).toList();
         this.broker = broker;
+        this.processedEvents = processedEvents;
         this.enabled = enabled;
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
@@ -115,6 +119,7 @@ public class OutboxRelay {
     public void scheduledPurge() {
         if (enabled) {
             purgeDelivered();
+            processedEvents.purgeOlderThanDays(30);
         }
     }
 
@@ -218,7 +223,7 @@ public class OutboxRelay {
     private void dispatch(IntegrationEvent event, UUID eventId) {
         for (IntegrationEventConsumer consumer : consumers) {
             if (consumer.consumes().contains(event.getClass())) {
-                consumer.consume(event, eventId);
+                processedEvents.consumeOnce(consumer, event, eventId);   // a re-delivery is a no-op (ADR-028)
             }
         }
     }

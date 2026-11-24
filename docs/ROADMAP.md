@@ -323,10 +323,13 @@ The schema already has most of these tables; no code uses them yet.
       `EventSubscription` = durable queue + TTL retry queue + DLQ, manual
       ack, poison to DLQ; a consumer is local OR remote, never both; broker
       health does not affect API health.)*
-- [ ] **5.3 Idempotency:** `eventId`, `processed_events` table, consumers
-      safe under duplicate delivery; **deliberately test duplicates** (publish
-      the same event twice, assert one notification/audit row). Also
-      `Idempotency-Key` for mutating HTTP endpoints.
+- [x] **5.3 Idempotency** *(done 2026-11-24, ADR-028: `processed_events`
+      written in the consumer's transaction - relay and broker listeners go
+      through `ProcessedEvents.consumeOnce`, duplicates skipped; deliberate
+      duplicate tests on both paths. `Idempotency-Key` on authenticated
+      POST/PUT/PATCH/DELETE: per user, replay with `Idempotent-Replayed`,
+      422 on reuse, 409 while in progress, 5xx releases the key, public auth
+      routes excluded.)*
 - [ ] **5.4 Notification bounded context** (consumer): in-app notifications
       for IssueCreated / assignment / status change; email later.
 - [ ] **5.5 Workers:** decide whether consumers run in the API process or a
