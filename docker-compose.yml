@@ -65,7 +65,28 @@ services:
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
 
+  # Event broker (ROADMAP 5.2, ADR-027). AMQP on 5672, management UI on
+  # http://localhost:15672 (nexus / nexus_local_dev). DEV ONLY credentials.
+  rabbitmq:
+    image: rabbitmq:4.1.4-management-alpine
+    container_name: nexus-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: nexus
+      RABBITMQ_DEFAULT_PASS: nexus_local_dev
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - nexus_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
+  nexus_rabbitmq_data:
   nexus_postgres_data:
   nexus_redis_data:
 

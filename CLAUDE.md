@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-027).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-028).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -82,6 +82,11 @@ if you change a rule here, change the test.
   relay (ADR-025), not AFTER_COMMIT listeners: at least once, unordered -
   idempotent, decide from current state, stay inside the event's tenant.
   Integration tests run with the relay off and call `OutboxRelay.drainAll()`.
+- Cross-PROCESS consumers are `EventSubscription` beans fed by RabbitMQ
+  (ADR-027): queue + retry + DLQ, manual ack, deduplicate on message-id. A
+  consumer is local (outbox) OR remote (subscription), never both. Broker
+  failures are transient (never kill an outbox event); never let a broker
+  wait unbounded (`channel-rpc-timeout`).
 - Audit (ADR-024): every state-changing action publishes an integration event
   (`<context>.application.event`) and `AuditRecorder` maps it. New action =
   new event + mapping + test (`AuditCoverageArchitectureTest` fails on an
@@ -202,7 +207,7 @@ consideration. Consciously check or consciously reject each box.
 ## Commands
 
 ```bash
-docker compose up -d                       # postgres, redis, mailpit (:8025), keycloak (:8180)
+docker compose up -d                       # postgres, redis, mailpit (:8025), keycloak (:8180), rabbitmq (:15672)
 bash scripts/bootstrap.sh                  # one-time: generate maven-wrapper.jar
 cd apps/api && ./mvnw verify               # all tests (needs Docker)
 cd apps/api && ./mvnw spring-boot:run      # no profile: dev JWT secret allowed
