@@ -37,12 +37,14 @@ public class LabelService {
     @Transactional
     public Label create(UUID projectId, UUID callerId, String name, String color) {
         projectAccessService.requireManage(projectId, callerId);
+        projectAccessService.requireActive(projectId);
         return labelRepository.save(Label.create(projectId, name, color));
     }
 
     @Transactional
     public Label update(UUID projectId, UUID labelId, UUID callerId, String name, String color) {
         projectAccessService.requireManage(projectId, callerId);
+        projectAccessService.requireActive(projectId);
         Label label = labelOf(projectId, labelId);
         label.update(name, color);
         return labelRepository.save(label);
@@ -51,19 +53,20 @@ public class LabelService {
     @Transactional
     public void delete(UUID projectId, UUID labelId, UUID callerId) {
         projectAccessService.requireManage(projectId, callerId);
+        projectAccessService.requireActive(projectId);
         labelRepository.delete(labelOf(projectId, labelId));
     }
 
     @Transactional
     public void attach(UUID issueId, UUID labelId, UUID callerId) {
-        Issue issue = issueAccessService.getForMember(issueId, callerId);
+        Issue issue = issueAccessService.getForWrite(issueId, callerId);
         labelOf(issue.projectId(), labelId);
         labelRepository.attach(issueId, labelId);
     }
 
     @Transactional
     public void detach(UUID issueId, UUID labelId, UUID callerId) {
-        Issue issue = issueAccessService.getForMember(issueId, callerId);
+        Issue issue = issueAccessService.getForWrite(issueId, callerId);
         labelOf(issue.projectId(), labelId);
         labelRepository.detach(issueId, labelId);
     }

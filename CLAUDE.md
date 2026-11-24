@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-017).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-018).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -70,7 +70,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V9__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V10__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
@@ -96,6 +96,10 @@ if you change a rule here, change the test.
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
 - Can see it but the role may not do it = **403 `forbidden`** (ADR-013).
+- Content WRITES use `IssueAccessService.getForWrite` /
+  `ProjectAccessService.requireWritable` (archived project -> 409, ADR-017);
+  reads use `getForMember`. Trashed issues are invisible (404). Nothing is
+  hard-deleted through the API.
 - Projects can be PRIVATE (ADR-014): every project/issue access goes through
   `ProjectAccessService.getForMember` - never load a project or issue for a
   caller without it. Events consumed by OTHER contexts live in

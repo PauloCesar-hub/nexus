@@ -36,7 +36,7 @@ class CreateIssueServiceTest {
     void createsIssueDefaultingToBacklogAndMediumPriority() {
         UUID projectId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
-        when(projectAccessService.getForMember(projectId, creatorId)).thenReturn(realProject());
+        when(projectAccessService.requireWritable(projectId, creatorId)).thenReturn(realProject());
         when(issueRepository.save(any(Issue.class))).thenAnswer(inv -> inv.getArgument(0));
 
         var service = new CreateIssueService(issueRepository, projectAccessService, eventPublisher);
@@ -52,7 +52,7 @@ class CreateIssueServiceTest {
     void rejectsWhenCallerCannotAccessTheProject() {
         UUID projectId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
-        when(projectAccessService.getForMember(projectId, outsiderId)).thenThrow(new ProjectAccessDeniedException());
+        when(projectAccessService.requireWritable(projectId, outsiderId)).thenThrow(new ProjectAccessDeniedException());
 
         var service = new CreateIssueService(issueRepository, projectAccessService, eventPublisher);
 
@@ -64,7 +64,7 @@ class CreateIssueServiceTest {
     void rejectsAnInvalidPriorityValue() {
         UUID projectId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
-        when(projectAccessService.getForMember(projectId, creatorId)).thenReturn(realProject());
+        when(projectAccessService.requireWritable(projectId, creatorId)).thenReturn(realProject());
 
         var service = new CreateIssueService(issueRepository, projectAccessService, eventPublisher);
 

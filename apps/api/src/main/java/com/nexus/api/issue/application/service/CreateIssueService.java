@@ -36,7 +36,7 @@ public class CreateIssueService {
     public CreatedIssue handle(CreateIssueCommand command) {
         // Throws ProjectAccessDeniedException (404) if the project doesn't
         // exist or the caller isn't in its organization.
-        projectAccessService.getForMember(command.projectId(), command.creatorUserId());
+        projectAccessService.requireWritable(command.projectId(), command.creatorUserId());
 
         IssuePriority priority = parsePriority(command.priority());
 

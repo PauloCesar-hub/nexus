@@ -95,4 +95,24 @@ public class ProjectAccessService {
                         OrganizationPermission.PROJECT_MANAGE))
                 .orElse(false);
     }
+
+    /**
+     * Visible (404) and NOT archived (409 project_archived): for every CONTENT
+     * write - issues, comments, labels (ADR-017). Access governance (members,
+     * visibility, archive/restore itself) stays possible while archived.
+     */
+    @Transactional(readOnly = true)
+    public Project requireWritable(UUID projectId, UUID requestingUserId) {
+        Project project = getForMember(projectId, requestingUserId);
+        requireActive(project.id());
+        return project;
+    }
+
+    /** @throws ProjectArchivedException if the project is archived (caller already checked visibility). */
+    @Transactional(readOnly = true)
+    public void requireActive(UUID projectId) {
+        if (projectRepository.findById(projectId).map(Project::isArchived).orElse(false)) {
+            throw new ProjectArchivedException();
+        }
+    }
 }

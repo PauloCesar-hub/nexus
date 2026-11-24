@@ -34,7 +34,7 @@ public class CommentService {
 
     @Transactional
     public IssueComment add(UUID issueId, UUID callerId, String body) {
-        issueAccessService.getForMember(issueId, callerId);
+        issueAccessService.getForWrite(issueId, callerId);
         IssueComment saved = commentRepository.save(IssueComment.write(issueId, callerId, body));
         eventPublisher.publishEvent(new CommentAdded(issueId, saved.id(), callerId, Instant.now()));
         return saved;
@@ -61,7 +61,7 @@ public class CommentService {
     public void delete(UUID issueId, UUID commentId, UUID callerId) {
         IssueComment comment = visibleComment(issueId, commentId, callerId);
         if (!comment.authorId().equals(callerId)) {
-            Issue issue = issueAccessService.getForMember(issueId, callerId);
+            Issue issue = issueAccessService.getForWrite(issueId, callerId);
             if (!projectAccessService.canManage(issue.projectId(), callerId)) {
                 throw new CommentForbiddenException("Only the author or a project manager can delete a comment.");
             }
@@ -69,9 +69,12 @@ public class CommentService {
         commentRepository.delete(comment);
     }
 
-    /** Issue visible (404) and the comment belongs to THAT issue (404 comment_not_found otherwise). */
+    /**
+     * Issue visible (404), its project not archived (409, ADR-017 - comment edits
+     * and deletes are content writes), and the comment belongs to THAT issue.
+     */
     private IssueComment visibleComment(UUID issueId, UUID commentId, UUID callerId) {
-        issueAccessService.getForMember(issueId, callerId);
+        issueAccessService.getForWrite(issueId, callerId);
         return commentRepository.findById(commentId)
                 .filter(c -> c.issueId().equals(issueId))
                 .orElseThrow(CommentNotFoundException::new);

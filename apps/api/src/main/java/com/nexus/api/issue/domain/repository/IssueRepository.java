@@ -45,4 +45,13 @@ public interface IssueRepository {
     List<UUID> projectIdsWithIssuesAssignedTo(UUID userId);
 
     List<UUID> assigneesInProject(UUID projectId);
+
+    /** Version-conditioned trash (ADR-017). @return false if stale or already in the trash. */
+    boolean trashIfVersionMatches(UUID id, UUID by, long expectedVersion);
+
+    /** Version-conditioned restore. @return false if stale or not in the trash. */
+    boolean restoreIfVersionMatches(UUID id, long expectedVersion);
+
+    /** Keyset page of a project's trashed issues, most recently deleted first. */
+    List<Issue> findTrashPage(UUID projectId, Keyset after, int fetchSize);
 }

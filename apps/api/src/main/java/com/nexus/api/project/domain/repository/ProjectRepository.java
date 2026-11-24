@@ -18,7 +18,9 @@ public interface ProjectRepository {
     /**
      * Keyset page (ADR-012) of the organization's projects {@code userId} may
      * see, newest first (ADR-014): all of them when {@code seesAll}, otherwise
-     * ORGANIZATION ones plus PRIVATE ones they are a member of.
+     * ORGANIZATION ones plus PRIVATE ones they are a member of. {@code archived}
+     * selects archived projects instead of active ones (ADR-017).
      */
-    List<Project> findPageVisibleTo(UUID organizationId, UUID userId, boolean seesAll, Keyset after, int fetchSize);
+    List<Project> findPageVisibleTo(UUID organizationId, UUID userId, boolean seesAll, boolean archived, Keyset after,
+                                    int fetchSize);
 }

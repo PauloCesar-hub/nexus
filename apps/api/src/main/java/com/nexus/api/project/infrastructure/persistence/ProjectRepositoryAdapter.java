@@ -28,13 +28,14 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
     }
 
     @Override
-    public List<Project> findPageVisibleTo(UUID organizationId, UUID userId, boolean seesAll, Keyset after,
-                                           int fetchSize) {
+    public List<Project> findPageVisibleTo(UUID organizationId, UUID userId, boolean seesAll, boolean archived,
+                                           Keyset after, int fetchSize) {
         // Paged by idx_projects_org_created (V3); the membership semi-join is
         // answered by uq_project_members_project_user (project_id, user_id).
         String visibility = seesAll ? "" : " and (p.visibility = :organizationWide or exists ("
                 + "select pm.id from ProjectMember pm where pm.projectId = p.id and pm.userId = :userId))";
-        String jpql = "select p from Project p where p.organizationId = :organizationId" + visibility
+        String jpql = "select p from Project p where p.organizationId = :organizationId"
+                + (archived ? " and p.archivedAt is not null" : " and p.archivedAt is null") + visibility
                 + KeysetJpql.after("p", "createdAt", true, after)
                 + KeysetJpql.orderBy("p", "createdAt", true);
         TypedQuery<Project> query = entityManager.createQuery(jpql, Project.class)

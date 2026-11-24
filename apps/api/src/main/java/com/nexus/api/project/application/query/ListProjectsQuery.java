@@ -28,17 +28,18 @@ public class ListProjectsQuery {
     }
 
     @Transactional(readOnly = true)
-    public Slice<Project> list(UUID organizationId, UUID callerId, Integer requestedLimit, String cursor) {
+    public Slice<Project> list(UUID organizationId, UUID callerId, boolean archived, Integer requestedLimit,
+                               String cursor) {
         organizationAccessService.getForMember(organizationId, callerId);
         // ADR-014: OWNER/ADMIN see every project; others see ORGANIZATION ones
         // plus the PRIVATE ones they belong to - filtered in the same query.
         boolean seesAll = organizationAccessService.hasPermission(
                 organizationId, callerId, OrganizationPermission.PROJECT_MANAGE);
         int limit = Pagination.limit(requestedLimit);
-        String fingerprint = Pagination.fingerprint("projects", organizationId, callerId);
+        String fingerprint = Pagination.fingerprint("projects", organizationId, callerId, archived);
         Keyset after = Pagination.decode(cursor, fingerprint);
         return Pagination.slice(
-                projectRepository.findPageVisibleTo(organizationId, callerId, seesAll, after, limit + 1), limit,
+                projectRepository.findPageVisibleTo(organizationId, callerId, seesAll, archived, after, limit + 1), limit,
                 project -> new Keyset(project.createdAt(), project.id()), fingerprint);
     }
 }

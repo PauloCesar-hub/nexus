@@ -43,7 +43,7 @@ class ChangeIssueStatusServiceTest {
     void changesStatusAndReturnsNextVersionWhenExpectedVersionMatches() {
         UUID issueId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        when(issueAccessService.getForMember(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
+        when(issueAccessService.getForWrite(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
         when(issueRepository.updateStatusIfVersionMatches(issueId, IssueStatus.IN_PROGRESS, 5L)).thenReturn(true);
 
         var result = service().handle(new ChangeIssueStatusCommand(issueId, "in_progress", 5L, userId));
@@ -57,7 +57,7 @@ class ChangeIssueStatusServiceTest {
     void staleVersionIsAConflictBeforeTouchingTheRow() {
         UUID issueId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        when(issueAccessService.getForMember(issueId, userId)).thenReturn(issueAt(6L, IssueStatus.BACKLOG));
+        when(issueAccessService.getForWrite(issueId, userId)).thenReturn(issueAt(6L, IssueStatus.BACKLOG));
 
         assertThatThrownBy(() -> service().handle(new ChangeIssueStatusCommand(issueId, "TODO", 5L, userId)))
                 .isInstanceOfSatisfying(IssueVersionConflictException.class,
@@ -69,7 +69,7 @@ class ChangeIssueStatusServiceTest {
     void reportsConflictWithTheRealCurrentVersionWhenSomeoneWinsBetweenReadAndWrite() {
         UUID issueId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        when(issueAccessService.getForMember(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
+        when(issueAccessService.getForWrite(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
         when(issueRepository.updateStatusIfVersionMatches(issueId, IssueStatus.TODO, 5L)).thenReturn(false);
         when(issueRepository.findById(issueId)).thenReturn(Optional.of(issueAt(6L, IssueStatus.IN_PROGRESS)));
 
@@ -85,7 +85,7 @@ class ChangeIssueStatusServiceTest {
     void forbiddenTransitionIsRejectedBeforeTouchingTheRow() {
         UUID issueId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        when(issueAccessService.getForMember(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
+        when(issueAccessService.getForWrite(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
 
         assertThatThrownBy(() -> service().handle(new ChangeIssueStatusCommand(issueId, "DONE", 5L, userId)))
                 .isInstanceOf(InvalidStatusTransitionException.class);
@@ -103,7 +103,7 @@ class ChangeIssueStatusServiceTest {
     void doesNotTouchTheRowWhenTheTenantCheckFails() {
         UUID issueId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
-        when(issueAccessService.getForMember(issueId, outsiderId)).thenThrow(new IssueAccessDeniedException());
+        when(issueAccessService.getForWrite(issueId, outsiderId)).thenThrow(new IssueAccessDeniedException());
 
         assertThatThrownBy(() -> service().handle(new ChangeIssueStatusCommand(issueId, "DONE", 0L, outsiderId)))
                 .isInstanceOf(IssueAccessDeniedException.class);

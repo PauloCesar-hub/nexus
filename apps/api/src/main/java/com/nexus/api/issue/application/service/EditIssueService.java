@@ -96,7 +96,7 @@ public class EditIssueService {
 
     /** Tenant check (404) then fail fast if the client's version is already stale (409). */
     private Issue atVersion(UUID issueId, UUID callerId, long expectedVersion) {
-        Issue current = issueAccessService.getForMember(issueId, callerId);
+        Issue current = issueAccessService.getForWrite(issueId, callerId);
         if (current.version() != expectedVersion) {
             throw new IssueVersionConflictException(current.version());
         }

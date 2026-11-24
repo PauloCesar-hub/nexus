@@ -54,6 +54,12 @@ public class Issue {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -107,6 +113,13 @@ public class Issue {
     public Instant createdAt() { return createdAt; }
 
     public Instant updatedAt() { return updatedAt; }
+
+    /** In the trash (ADR-017): invisible to everyone but project managers. */
+    public boolean isDeleted() { return deletedAt != null; }
+
+    public Instant deletedAt() { return deletedAt; }
+
+    public UUID deletedBy() { return deletedBy; }
 
     public long version() { return version; }
 }

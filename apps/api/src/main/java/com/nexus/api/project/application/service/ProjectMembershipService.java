@@ -4,6 +4,7 @@ import com.nexus.api.identity.application.query.UserDirectory;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
 import com.nexus.api.project.application.event.ProjectMembershipChanged;
 import com.nexus.api.project.application.event.ProjectVisibilityChanged;
+import com.nexus.api.project.domain.event.ProjectArchiveChanged;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectMember;
 import com.nexus.api.project.domain.model.ProjectVisibility;
@@ -83,5 +84,22 @@ public class ProjectMembershipService {
                 .orElseThrow(ProjectMemberNotFoundException::new);
         memberRepository.delete(member);
         eventPublisher.publishEvent(new ProjectMembershipChanged(projectId, targetUserId, false, callerId, Instant.now()));
+    }
+
+    /** Archive (read-only, hidden from default listings) or restore; project managers only (ADR-017). */
+    @Transactional
+    public Project setArchived(UUID projectId, UUID callerId, boolean archived) {
+        Project project = projectAccessService.requireManage(projectId, callerId);
+        if (project.isArchived() == archived) {
+            return project;
+        }
+        if (archived) {
+            project.archive();
+        } else {
+            project.restore();
+        }
+        Project saved = projectRepository.save(project);
+        eventPublisher.publishEvent(new ProjectArchiveChanged(projectId, archived, callerId, Instant.now()));
+        return saved;
     }
 }
