@@ -1,11 +1,15 @@
 package com.nexus.api.identity.application.service;
 
+import com.nexus.api.identity.application.event.AccountDeactivated;
+import com.nexus.api.identity.application.event.PasswordChanged;
 import com.nexus.api.identity.domain.model.TokenPurpose;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.PlainPassword;
 import com.nexus.api.shared.security.UnauthenticatedException;
+import java.time.Instant;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,16 +30,19 @@ public class AccountSecurityService {
     private final AccountEmails emails;
     private final AccountDeactivationGuard deactivationGuard;
     private final RefreshTokens refreshTokens;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AccountSecurityService(UserRepository userRepository, PasswordHasher passwordHasher, AccountTokens tokens,
                                   AccountEmails emails, AccountDeactivationGuard deactivationGuard,
-                                  RefreshTokens refreshTokens) {
+                                  RefreshTokens refreshTokens,
+                                  ApplicationEventPublisher eventPublisher) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokens = tokens;
         this.emails = emails;
         this.deactivationGuard = deactivationGuard;
         this.refreshTokens = refreshTokens;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -46,6 +53,7 @@ public class AccountSecurityService {
         userRepository.changePasswordHash(userId, passwordHasher.hash(newPassword.value()));
         tokens.invalidatePending(userId, TokenPurpose.PASSWORD_RESET);   // an old reset link must not undo this
         refreshTokens.revokeAll(userId);                                 // every other session must log in again
+        eventPublisher.publishEvent(new PasswordChanged(userId, false, Instant.now()));
         emails.passwordChanged(user);
     }
 
@@ -58,6 +66,7 @@ public class AccountSecurityService {
         }
         userRepository.deactivate(userId);
         refreshTokens.revokeAll(userId);
+        eventPublisher.publishEvent(new AccountDeactivated(userId, Instant.now()));
         tokens.invalidatePending(userId, TokenPurpose.PASSWORD_RESET);
         tokens.invalidatePending(userId, TokenPurpose.EMAIL_VERIFICATION);
     }

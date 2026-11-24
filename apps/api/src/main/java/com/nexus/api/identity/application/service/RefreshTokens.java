@@ -1,5 +1,7 @@
 package com.nexus.api.identity.application.service;
 
+import com.nexus.api.identity.application.event.LoggedOut;
+import com.nexus.api.identity.application.event.RefreshTokenReuseDetected;
 import com.nexus.api.identity.domain.model.RefreshToken;
 import com.nexus.api.identity.domain.repository.RefreshTokenRepository;
 import java.time.Instant;
@@ -7,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,9 +27,11 @@ public class RefreshTokens {
     private static final Logger log = LoggerFactory.getLogger(RefreshTokens.class);
 
     private final RefreshTokenRepository repository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public RefreshTokens(RefreshTokenRepository repository) {
+    public RefreshTokens(RefreshTokenRepository repository, ApplicationEventPublisher eventPublisher) {
         this.repository = repository;
+        this.eventPublisher = eventPublisher;
     }
 
     /** A new raw refresh token and when it expires. The raw value goes to the client only. */
@@ -78,6 +83,7 @@ public class RefreshTokens {
             int revoked = repository.revokeFamily(token.familyId());
             log.warn("refresh token reuse detected: family {} of user {} revoked ({} tokens)",
                     token.familyId(), token.userId(), revoked);
+            eventPublisher.publishEvent(new RefreshTokenReuseDetected(token.userId(), token.familyId(), Instant.now()));
             return Optional.empty();
         }
         String nextRaw = OpaqueTokens.generate();
@@ -89,7 +95,11 @@ public class RefreshTokens {
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeFamilyOf(String raw) {
         if (OpaqueTokens.wellFormed(raw)) {
-            findAfterLockingAccount(raw).ifPresent(t -> repository.revokeFamily(t.familyId()));
+            findAfterLockingAccount(raw).ifPresent(t -> {
+                if (repository.revokeFamily(t.familyId()) > 0) {   // a repeated logout is not a new event
+                    eventPublisher.publishEvent(new LoggedOut(t.userId(), t.familyId(), Instant.now()));
+                }
+            });
         }
     }
 

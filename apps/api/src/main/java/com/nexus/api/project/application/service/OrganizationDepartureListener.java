@@ -2,12 +2,13 @@ package com.nexus.api.project.application.service;
 
 import com.nexus.api.organization.application.event.MemberRemovedFromOrganization;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
+import com.nexus.api.shared.application.event.IntegrationEvent;
+import com.nexus.api.shared.application.event.IntegrationEventConsumer;
+import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * When someone leaves (or is removed from) an organization, drop their
@@ -15,13 +16,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * re-added to the organization later would silently restore access to every
  * PRIVATE project they used to belong to.
  *
- * <p>AFTER_COMMIT + REQUIRES_NEW per ADR-008: the departure is final even if
- * this cleanup fails. While a stale row survives it grants nothing - every
- * project check requires organization membership first - and the gap closes
- * fully with the Phase 5 outbox.
+ * <p>Delivered by the outbox relay (ADR-025): at least once, possibly late.
+ * Only memberships that existed at departure time are removed - if the person
+ * re-joined and was re-added to a project before delivery, that new
+ * membership stays. Idempotent: a second delivery deletes nothing.
  */
 @Component
-public class OrganizationDepartureListener {
+public class OrganizationDepartureListener implements IntegrationEventConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(OrganizationDepartureListener.class);
 
@@ -31,11 +32,17 @@ public class OrganizationDepartureListener {
         this.memberRepository = memberRepository;
     }
 
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void on(MemberRemovedFromOrganization event) {
-        int removed = memberRepository.deleteAllForUserInOrganization(event.organizationId(), event.userId());
+    @Override
+    public Set<Class<? extends IntegrationEvent>> consumes() {
+        return Set.of(MemberRemovedFromOrganization.class);
+    }
+
+    @Override
+    public void consume(IntegrationEvent event, UUID eventId) {
+        MemberRemovedFromOrganization departure = (MemberRemovedFromOrganization) event;
+        int removed = memberRepository.deleteAllForUserInOrganization(departure.organizationId(), departure.userId(),
+                departure.occurredAt());
         log.info("Removed {} project membership(s) of user {} after leaving organization {}",
-                removed, event.userId(), event.organizationId());
+                removed, departure.userId(), departure.organizationId());
     }
 }

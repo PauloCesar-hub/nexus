@@ -81,6 +81,15 @@ public class ProjectAccessService {
         return projectRepository.findById(projectId).filter(p -> isVisibleTo(p, userId)).map(ProjectAccessService::toRef);
     }
 
+    /**
+     * Does the project belong to that organization? For system consumers that
+     * must stay inside one tenant (ADR-022) - no visibility check, no tenant entered.
+     */
+    @Transactional(readOnly = true)
+    public boolean isInOrganization(UUID projectId, UUID organizationId) {
+        return projectRepository.findById(projectId).map(p -> p.organizationId().equals(organizationId)).orElse(false);
+    }
+
     private static ProjectRef toRef(Project project) {
         return new ProjectRef(project.id(), project.organizationId(), project.key().value(), project.isArchived());
     }

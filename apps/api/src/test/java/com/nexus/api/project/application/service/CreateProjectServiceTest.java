@@ -12,7 +12,7 @@ import com.nexus.api.organization.application.service.OrganizationPermission;
 import com.nexus.api.organization.domain.model.Organization;
 import com.nexus.api.organization.domain.valueobject.Slug;
 import com.nexus.api.project.application.command.CreateProjectCommand;
-import com.nexus.api.project.domain.event.ProjectCreated;
+import com.nexus.api.project.application.event.ProjectCreated;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectMember;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;

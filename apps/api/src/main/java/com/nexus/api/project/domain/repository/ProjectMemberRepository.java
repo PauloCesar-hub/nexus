@@ -26,5 +26,6 @@ public interface ProjectMemberRepository {
     List<ProjectMember> findPage(UUID projectId, Keyset after, int fetchSize);
 
     /** Removes the user from every project of the organization (they left / were removed from it). */
-    int deleteAllForUserInOrganization(UUID organizationId, UUID userId);
+    /** Memberships created at or before {@code before} only: a re-join after that keeps its new ones (ADR-025). */
+    int deleteAllForUserInOrganization(UUID organizationId, UUID userId, java.time.Instant before);
 }

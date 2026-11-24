@@ -1,7 +1,7 @@
 package com.nexus.api.issue.application.service;
 
 import com.nexus.api.issue.application.command.CreateIssueCommand;
-import com.nexus.api.issue.domain.event.IssueCreated;
+import com.nexus.api.issue.application.event.IssueCreated;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssuePriority;
 import com.nexus.api.issue.domain.repository.IssueRepository;

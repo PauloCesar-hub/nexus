@@ -1,6 +1,7 @@
 package com.nexus.api.identity.application.service;
 
 import com.nexus.api.identity.application.command.LoginCommand;
+import com.nexus.api.identity.application.event.LoggedIn;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
@@ -9,6 +10,7 @@ import com.nexus.api.shared.domain.DomainValidationException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +33,7 @@ public class LoginService {
     private final TokenIssuer tokenIssuer;
     private final RefreshTokens refreshTokens;
     private final LoginThrottle throttle;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Hash compared against when there is no real user to check (ROADMAP 1.4).
@@ -41,12 +44,14 @@ public class LoginService {
     private final String dummyHash;
 
     public LoginService(UserRepository userRepository, PasswordHasher passwordHasher, TokenIssuer tokenIssuer,
-                        RefreshTokens refreshTokens, LoginThrottle throttle) {
+                        RefreshTokens refreshTokens, LoginThrottle throttle,
+                        ApplicationEventPublisher eventPublisher) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokenIssuer = tokenIssuer;
         this.refreshTokens = refreshTokens;
         this.throttle = throttle;
+        this.eventPublisher = eventPublisher;
         this.dummyHash = passwordHasher.hash(UUID.randomUUID().toString());
     }
 
@@ -85,6 +90,7 @@ public class LoginService {
         }
 
         throttle.clear(command.email());   // success starts the count from zero (ADR-023)
+        eventPublisher.publishEvent(new LoggedIn(user.id(), Instant.now()));   // audited with the session (ADR-024)
         return AuthenticatedSession.of(user, tokenIssuer.issueAccessToken(user), refreshTokens.startFamily(user.id()));
     }
 

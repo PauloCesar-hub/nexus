@@ -35,6 +35,13 @@ class EventListenerRulesSelfTest {
     }
 
     @Test
+    void beforeCommitIsAllowedOnlyForTheAuditTrail() {
+        var classes = new ClassFileImporter().importClasses(
+                com.nexus.api.architecture.fixtures.audit.application.service.AuditTrailFixture.class);
+        assertThat(EventListenerRules.TRANSACTIONAL_LISTENERS_RUN_AFTER_COMMIT.evaluate(classes).hasViolation()).isFalse();
+    }
+
+    @Test
     void compliantListenerPassesBothRules() {
         var classes = new ClassFileImporter().importClasses(CompliantListener.class);
         assertThat(EventListenerRules.NO_PLAIN_LISTENER_FOR_DOMAIN_EVENTS.evaluate(classes).hasViolation()).isFalse();

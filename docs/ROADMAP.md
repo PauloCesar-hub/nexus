@@ -287,27 +287,34 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 4 - Audit log (brief section 12)
 
-- [ ] **4.1** `audit` bounded context over the existing `audit_events`
-      table. Event envelope: `eventId, tenantId, actorId, type, timestamp,
-      resourceId, metadata`. Types listed in the brief (USER_CREATED,
-      ISSUE_CREATED/UPDATED/ASSIGNED, PROJECT_CREATED, ROLE_CHANGED,
-      DEPLOYMENT_*, INCIDENT_CREATED).
-- [ ] **4.2** Write path from domain events (after Phase 5 it consumes from
-      the broker; before that, AFTER_COMMIT listener). Append-only: revoke
-      UPDATE/DELETE on the table, consider hash-chaining.
-- [ ] **4.3** Read API `GET /audit-events` (tenant-scoped, paginated,
-      filterable) + tenant-escape tests. Add index for
-      `(tenant_id, occurred_at)`.
-- [ ] **4.4** Note: `UserRegistered` has no tenant (user exists before any
-      org) - decide what `tenant_id` means for it (nullable? system tenant?).
+- [x] **4.1-4.4** *(done 2026-11-24, ADR-024)*: `audit` context over
+      `audit_events`; 16 event types recorded from integration events (moved
+      to `<context>.application.event`) **in the business transaction**
+      (BEFORE_COMMIT - "no audit, no action", the one exception to ADR-008);
+      tenant from the event or `TenantContext`; metadata ids/enums only (no
+      user text, no e-mails); append-only by trigger (UPDATE/DELETE/TRUNCATE
+      refused; hash-chaining deferred, see ADR); `USER_REGISTERED` has a NULL
+      tenant (platform event); `GET /organizations/{id}/audit-events` with
+      `audit.read` (OWNER/ADMIN), keyset + filters + EXPLAIN-checked index.
+      Mutation 8/8.
+- [x] **4.5** *(done 2026-11-24, ADR-024 "Coverage")*: labels, comment
+      edit/delete and account security (login, logout, password change/reset,
+      deactivation, e-mail verified, refresh-token reuse, OIDC provisioning) -
+      30 types; idempotent writes audited only on real change; failed logins
+      and routine refreshes deliberately not recorded.
+      `AuditCoverageArchitectureTest` fails on any unmapped integration event.
+      Mutation 7/7.
 
 ## Phase 5 - Event-driven core (brief sections 13-15)
 
-- [ ] **5.1 Outbox pattern (mandatory):** `outbox_events` table written in
-      the same transaction as the business change; publisher (poller using
-      `FOR UPDATE SKIP LOCKED`, or CDC later); mark/delete after publish;
-      ordering and retry policy. Replaces the in-process
-      `ApplicationEventPublisher` calls. ADR.
+- [x] **5.1 Outbox pattern** *(done 2026-11-24, ADR-025: `IntegrationEvent`
+      marker; `OutboxWriter` BEFORE_COMMIT in the business transaction;
+      `OutboxRelay` polls with `FOR UPDATE SKIP LOCKED`, one transaction per
+      event, consumers run inside it; exponential retry, dead after 10,
+      poison dead at once; request tenant/caller replayed; no ordering
+      guarantee - consumers decide from current state; 7-day retention.
+      Reconciliation and departure cleanup moved to the outbox; fixed a
+      cross-tenant reconciliation bug on the way.)*
 - [ ] **5.2 RabbitMQ:** add to `docker-compose.yml`; topic exchange, routing
       keys per event type, durable queues, manual acks, publisher confirms,
       retry with backoff, **DLQ**, poison-message handling. Compare with Kafka

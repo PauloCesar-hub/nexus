@@ -76,12 +76,26 @@ final class EventListenerRules {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 TransactionPhase phase = method.getAnnotationOfType(TransactionalEventListener.class).phase();
+                if (phase == TransactionPhase.BEFORE_COMMIT && isSanctionedBeforeCommit(method)) {
+                    return;   // ADR-024/025: must commit WITH the action, or not at all
+                }
                 if (phase != TransactionPhase.AFTER_COMMIT) {
                     events.add(SimpleConditionEvent.violated(method,
                             method.getFullName() + " uses phase " + phase + "; must be AFTER_COMMIT"));
                 }
             }
         };
+    }
+
+    /**
+     * The TWO exceptions: the audit recorder (ADR-024) and the outbox writer
+     * (ADR-025) write in the business transaction on purpose - the record must
+     * exist if and only if the change committed - and keep one connection.
+     */
+    private static boolean isSanctionedBeforeCommit(JavaMethod method) {
+        String pkg = method.getOwner().getPackageName();
+        return pkg.contains(".audit.application.")                    // ADR-024: audit record
+                || pkg.endsWith(".shared.infrastructure.outbox");     // ADR-025: outbox row
     }
 
     /** Domain events and cross-context integration events (ADR-014) alike. */
