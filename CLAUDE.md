@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-032).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-033).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -40,6 +40,8 @@ if you change a rule here, change the test.
 - Domain repositories are interfaces; Spring Data lives in
   `infrastructure/persistence` behind an `*Adapter`. `application` never
   imports Spring Data.
+  Only exception (ADR-032): `realtime.infrastructure.messaging` may use Spring
+  Data REDIS as a Pub/Sub transport - never JPA or repositories.
 - Cross-context calls go through the other context's APPLICATION services
   only (e.g. Project calls `OrganizationAccessService`), never its
   repositories or entities. Reference other contexts' aggregates by UUID,
@@ -91,6 +93,12 @@ if you change a rule here, change the test.
   deny-by-default; access is re-checked on EVERY outgoing message. Code on
   broker threads must clear `TenantContext` after access checks. Push only
   through `RealtimePublisher` (after commit, ids only).
+- Realtime fan-out (ADR-032): more than one process (split roles or replicas)
+  REQUIRES `nexus.realtime.fanout=redis`. Realtime is best-effort; the
+  database is the truth.
+- A test that starts an extra application instance passes its properties as
+  COMMAND-LINE args (builder `.properties()` are lowest precedence) and
+  asserts the datasource first - it once migrated a developer's local DB.
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any

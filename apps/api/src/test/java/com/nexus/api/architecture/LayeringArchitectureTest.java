@@ -68,11 +68,20 @@ class LayeringArchitectureTest {
                 .check(PRODUCTION);
     }
 
-    /** R4 - Spring Data repositories live behind adapters. */
+    /**
+     * R4 - Spring Data repositories live behind adapters. One explicit exception
+     * (ADR-032): the realtime adapter uses Spring Data REDIS as a Pub/Sub
+     * transport - messaging, not persistence - and nothing else of Spring Data.
+     */
     @Test
     void springDataOnlyInInfrastructurePersistence() {
-        noClasses().that().resideOutsideOfPackage("..infrastructure.persistence..")
+        noClasses().that().resideOutsideOfPackages("..infrastructure.persistence..",
+                        "..realtime.infrastructure.messaging..")
                 .should().dependOnClassesThat().resideInAPackage("org.springframework.data..")
+                .check(PRODUCTION);
+        noClasses().that().resideInAPackage("..realtime.infrastructure.messaging..")
+                .should().dependOnClassesThat().resideInAnyPackage("org.springframework.data.jpa..",
+                        "org.springframework.data.repository..", "org.springframework.data.domain..")
                 .check(PRODUCTION);
     }
 
