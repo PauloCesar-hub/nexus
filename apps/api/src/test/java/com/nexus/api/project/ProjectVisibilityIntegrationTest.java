@@ -150,6 +150,13 @@ class ProjectVisibilityIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void visibilityFilteredListingUsesTheCompositeIndexWithoutASort() throws Exception {
         project("IDX", "PRIVATE");
+        // Realistic volume + fresh statistics, otherwise uq_projects_org_key (also
+        // starting with organization_id) and a Sort can win a coin flip on a tiny table.
+        jdbc.update("INSERT INTO projects (organization_id, name, key, visibility, created_at, updated_at) "
+                + "SELECT ?, 'bulk', 'B' || g, 'ORGANIZATION', now() - g * interval '1 minute', now() "
+                + "FROM generate_series(1, 300) g", org);
+        jdbc.execute("ANALYZE projects");
+        jdbc.execute("ANALYZE project_members");
         SqlCapture.clear();
         call(get("/organizations/" + org + "/projects?limit=5"), null, member);
         String sql = SqlCapture.statements().stream()

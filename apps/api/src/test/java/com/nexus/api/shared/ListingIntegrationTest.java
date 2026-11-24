@@ -214,6 +214,14 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void theGeneratedListingSqlIsServedByTheCompositeIndexWithoutASort() throws Exception {
         createIssues(3);
+        // Plans are only meaningful with realistic volume and fresh statistics: on a
+        // 3-row table the planner may pick ANY index starting with project_id (e.g.
+        // uq_issues_project_number, V10) plus a Sort - their costs are a coin flip.
+        jdbc.update("INSERT INTO issues (project_id, number, title, creator_id, created_at, updated_at) "
+                + "SELECT i.project_id, 1000 + g, 'bulk', i.creator_id, now() - g * interval '1 minute', now() "
+                + "FROM generate_series(1, 300) g, (SELECT project_id, creator_id FROM issues WHERE project_id = ? "
+                + "LIMIT 1) i", aliceProject);
+        jdbc.execute("ANALYZE issues");
         String cursor = getJson("/projects/" + aliceProject + "/issues?limit=1", alice).get("nextCursor").asString();
 
         SqlCapture.clear();
