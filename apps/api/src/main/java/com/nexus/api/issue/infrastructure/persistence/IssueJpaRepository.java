@@ -6,6 +6,7 @@ import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.shared.infrastructure.persistence.SystemBulkUpdate;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -13,6 +14,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface IssueJpaRepository extends JpaRepository<Issue, UUID> {
+
+    Optional<Issue> findByProjectIdAndNumber(UUID projectId, int number);
 
     /**
      * A bulk UPDATE whose {@code AND i.version = :expectedVersion} predicate

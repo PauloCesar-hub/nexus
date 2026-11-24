@@ -240,10 +240,19 @@ The schema already has most of these tables; no code uses them yet.
       content writes -> 409 project_archived, governance still allowed);
       issues moved to a manager-only trash (version-checked, uniform 404,
       restorable); purge deferred to Phase 12. Mutation-tested.)*
-- [ ] **2.7 Issue keys:** human keys like `NEXUS-123` per project (sequence
-      per project; beware races).
+- [x] **2.7 Issue keys:** *(done 2026-11-23, ADR-018: per-project counter taken
+      with UPDATE ... RETURNING in the insert's transaction (no gaps on
+      rollback); V10 backfill; keys in responses; lookup by key with uniform
+      404; project keys immutable. Mutation: naive max+1 -> 500s in 5/5
+      concurrent rounds.)*
 - [ ] **2.8 Identity extras:** email verification, password change/reset,
       account deactivation (login already honours `is_active`).
+- [ ] **2.9 Cross-context project summary.** Issue endpoints load the project
+      twice per request (access check, then key lookup for ADR-018) because the
+      issue context may not touch `Project` (rule R6). Expose a small
+      application-level `ProjectRef` (id, org, key, visibility, archived) from
+      the access check and drop the second read; then lower the listing
+      statement budget in `ListingIntegrationTest` from 6 to 5.
 
 ## Phase 3 - Identity done properly (brief section 9)
 

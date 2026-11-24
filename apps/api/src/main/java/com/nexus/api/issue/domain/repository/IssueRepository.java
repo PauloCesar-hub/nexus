@@ -14,6 +14,8 @@ public interface IssueRepository {
 
     Optional<Issue> findById(UUID id);
 
+    Optional<Issue> findByProjectIdAndNumber(UUID projectId, int number);
+
     Issue save(Issue issue);
 
     /**

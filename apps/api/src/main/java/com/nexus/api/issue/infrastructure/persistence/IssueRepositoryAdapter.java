@@ -64,6 +64,11 @@ public class IssueRepositoryAdapter implements IssueRepository {
     }
 
     @Override
+    public Optional<Issue> findByProjectIdAndNumber(UUID projectId, int number) {
+        return jpaRepository.findByProjectIdAndNumber(projectId, number);
+    }
+
+    @Override
     public Issue save(Issue issue) {
         return jpaRepository.save(issue);
     }

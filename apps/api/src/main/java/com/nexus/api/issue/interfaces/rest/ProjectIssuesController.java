@@ -6,6 +6,7 @@ import com.nexus.api.issue.application.query.ListIssuesQuery;
 import com.nexus.api.issue.application.query.ListTrashQuery;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.Label;
+import com.nexus.api.project.application.service.ProjectIssueKeys;
 import com.nexus.api.shared.application.pagination.Slice;
 import com.nexus.api.shared.interfaces.rest.PageResponse;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
@@ -33,12 +34,14 @@ public class ProjectIssuesController {
     private final ListIssuesQuery listIssuesQuery;
     private final ListTrashQuery listTrashQuery;
     private final IssueLabels issueLabels;
+    private final ProjectIssueKeys projectIssueKeys;
 
     public ProjectIssuesController(ListIssuesQuery listIssuesQuery, ListTrashQuery listTrashQuery,
-                                   IssueLabels issueLabels) {
+                                   IssueLabels issueLabels, ProjectIssueKeys projectIssueKeys) {
         this.listIssuesQuery = listIssuesQuery;
         this.listTrashQuery = listTrashQuery;
         this.issueLabels = issueLabels;
+        this.projectIssueKeys = projectIssueKeys;
     }
 
     @GetMapping("/projects/{projectId}/issues")
@@ -55,7 +58,8 @@ public class ProjectIssuesController {
         Slice<Issue> page = listIssuesQuery.list(projectId, caller.userId(), criteria);
         // One label query for the whole page, never one per issue (ADR-016).
         Map<UUID, List<Label>> labels = issueLabels.of(page.items().stream().map(Issue::id).toList());
-        return PageResponse.from(page, issue -> IssueResponse.from(issue, labels.get(issue.id())));
+        String projectKey = projectIssueKeys.keyOf(projectId);   // one lookup: the whole page is one project
+        return PageResponse.from(page, issue -> IssueResponse.from(issue, projectKey, labels.get(issue.id())));
     }
 
     /** Trashed issues of a project: project managers only (ADR-017). */
@@ -66,6 +70,7 @@ public class ProjectIssuesController {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
         Slice<Issue> page = listTrashQuery.list(projectId, caller.userId(), limit, cursor);
         Map<UUID, List<Label>> labels = issueLabels.of(page.items().stream().map(Issue::id).toList());
-        return PageResponse.from(page, issue -> IssueResponse.from(issue, labels.get(issue.id())));
+        String projectKey = projectIssueKeys.keyOf(projectId);   // one lookup: the whole page is one project
+        return PageResponse.from(page, issue -> IssueResponse.from(issue, projectKey, labels.get(issue.id())));
     }
 }

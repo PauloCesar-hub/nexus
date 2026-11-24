@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-018).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-019).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -54,6 +54,9 @@ if you change a rule here, change the test.
   on: it marks the transaction rollback-only and your writes are silently
   undone at commit. Use boolean checks (`canSee`, `isMember`, `hasPermission`).
 - Issue workflow lives only in `IssueStatusTransitions` (ADR-015).
+- Sequences (issue numbers): atomic `UPDATE ... RETURNING` counter in the
+  same transaction as the insert - never `max + 1` (ADR-018). Project keys
+  are immutable.
 - Issue mutations: only version-conditioned UPDATEs (ADR-002), never
   `issue.setX(); save(issue)` - enforced by `architecture.OptimisticLockingArchitectureTest`.
 - Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
@@ -70,7 +73,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V10__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V11__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:

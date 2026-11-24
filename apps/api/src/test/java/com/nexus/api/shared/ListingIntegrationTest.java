@@ -101,8 +101,9 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
         for (int i = 0; i < 7; i++) {
             UUID id = UUID.randomUUID();
             inserted.add(id);
-            jdbc.update("INSERT INTO issues (id, project_id, title, status, priority, creator_id, created_at, "
-                            + "updated_at, version) SELECT ?, ?, 'tie', 'BACKLOG', 'MEDIUM', creator_id, ?, ?, 0 "
+            jdbc.update("INSERT INTO issues (id, project_id, number, title, status, priority, creator_id, created_at, "
+                            + "updated_at, version) SELECT ?, ?, " + (1000 + i) + ", 'tie', 'BACKLOG', 'MEDIUM', "
+                            + "creator_id, ?, ?, 0 "
                             + "FROM issues WHERE project_id = ? LIMIT 1", id, aliceProject, java.sql.Timestamp.from(sameInstant),
                     java.sql.Timestamp.from(sameInstant), aliceProject);
         }
@@ -202,7 +203,12 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
         getJson("/projects/" + aliceProject + "/issues?limit=50", alice);
         long large = stats.getPrepareStatementCount();
 
-        assertThat(large).as("statements for 5 vs 50 rows").isEqualTo(small).isLessThanOrEqualTo(5);
+        // Equal counts = no N+1. The absolute budget is explicit so a NEW query is a
+        // conscious decision: project (access), org membership, project membership
+        // (PRIVATE), issue page, labels batch (ADR-016), project key (ADR-018).
+        // The key lookup re-reads the project already loaded for access: known
+        // waste, see ROADMAP 2.9.
+        assertThat(large).as("statements for 5 vs 50 rows").isEqualTo(small).isLessThanOrEqualTo(6);
     }
 
     @Test

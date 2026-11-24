@@ -23,4 +23,13 @@ public interface ProjectRepository {
      */
     List<Project> findPageVisibleTo(UUID organizationId, UUID userId, boolean seesAll, boolean archived, Keyset after,
                                     int fetchSize);
+
+    /**
+     * Atomically takes the next issue number of the project (ADR-018): one
+     * UPDATE ... RETURNING, row-locked, in the CALLER's transaction - so a
+     * rolled-back issue creation gives the number back.
+     */
+    int takeNextIssueNumber(UUID projectId);
+
+    Optional<Project> findByOrganizationIdAndKey(UUID organizationId, ProjectKey key);
 }
