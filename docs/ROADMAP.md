@@ -260,11 +260,11 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 3 - Identity done properly (brief section 9)
 
-- [ ] **3.1 Refresh tokens:** `/auth/refresh` + `/auth/logout` (currently
-      501). Opaque refresh tokens stored hashed (Postgres and/or Redis),
-      **rotation**, **revocation**, **reuse detection** (reuse of a rotated
-      token revokes the whole family). Tests for each, including
-      concurrent refresh with the same token.
+- [x] **3.1 Refresh tokens** *(done 2026-11-24, ADR-020: opaque, hashed in
+      Postgres, rotation with families, reuse revokes the family, logout,
+      password change/reset and deactivation revoke all sessions; access
+      token 60 -> 15 min. Concurrent refresh: exactly one wins, family
+      revoked. Mutation 8/8.)*
 - [ ] **3.2 OAuth2 / OIDC / PKCE:** Authorization Code + PKCE flow; decide
       between acting as a Resource Server only (external IdP such as
       Keycloak) vs. building the authorization server. ADR.

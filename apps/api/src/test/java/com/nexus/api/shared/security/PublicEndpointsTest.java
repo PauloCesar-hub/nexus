@@ -11,6 +11,11 @@ class PublicEndpointsTest {
     @CsvSource({
             "POST, /auth/register",
             "POST, /auth/login",
+            "POST, /auth/verify-email",
+            "POST, /auth/password/forgot",
+            "POST, /auth/password/reset",
+            "POST, /auth/refresh",
+            "POST, /auth/logout",
             "GET,  /actuator/health",
             "GET,  /actuator/health/liveness",
             "GET,  /actuator/health/readiness"
@@ -26,8 +31,9 @@ class PublicEndpointsTest {
             "OPTIONS,/auth/login",               // no CORS yet - preflight is not public
             "POST,   /auth/login/",              // trailing slash is a different path
             "POST,   /auth/loginx",              // no prefix matching
-            "POST,   /auth/refresh",             // 501 stub: open it when implemented
-            "POST,   /auth/logout",
+            "GET,    /auth/refresh",             // public only as POST
+            "POST,   /auth/password",            // no prefix matching on /auth/password/*
+            "POST,   /me/password",              // the authenticated twin of reset
             "GET,    /me",
             "GET,    /actuator/healthx",
             "GET,    /actuator/health/../env",   // even if canonical check were skipped

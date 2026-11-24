@@ -2,8 +2,11 @@ package com.nexus.api.identity.interfaces.rest;
 
 import com.nexus.api.identity.application.command.LoginCommand;
 import com.nexus.api.identity.application.command.RegisterUserCommand;
+import com.nexus.api.identity.application.service.InvalidRefreshTokenException;
 import com.nexus.api.identity.application.service.LoginService;
+import com.nexus.api.identity.application.service.LoginService.AuthenticatedSession;
 import com.nexus.api.identity.application.service.RegisterUserService;
+import com.nexus.api.identity.application.service.SessionService;
 import jakarta.validation.Valid;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,10 +28,13 @@ public class AuthController {
 
     private final RegisterUserService registerUserService;
     private final LoginService loginService;
+    private final SessionService sessionService;
 
-    public AuthController(RegisterUserService registerUserService, LoginService loginService) {
+    public AuthController(RegisterUserService registerUserService, LoginService loginService,
+                          SessionService sessionService) {
         this.registerUserService = registerUserService;
         this.loginService = loginService;
+        this.sessionService = sessionService;
     }
 
     @PostMapping("/register")
@@ -42,27 +48,35 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        var session = loginService.handle(new LoginCommand(request.email(), request.password()));
-
-        long expiresInSeconds = Duration.between(Instant.now(), session.expiresAt()).getSeconds();
-
-        return ResponseEntity.ok(new LoginResponse(session.accessToken(), "Bearer", Math.max(expiresInSeconds, 0)));
+        return ResponseEntity.ok(toResponse(loginService.handle(new LoginCommand(request.email(), request.password()))));
     }
 
+    /**
+     * Public (ADR-020): rotates the refresh token. The old one is dead from now
+     * on; presenting it again revokes the whole session. Clients must not run
+     * two refreshes with the same token in parallel (single-flight).
+     */
     @PostMapping("/refresh")
-    public ResponseEntity<Void> refresh() {
-        // Deferred on purpose: refresh token issuance + rotation + reuse
-        // detection (project brief, section 9) is a distinct, non-trivial
-        // piece of design work (needs its own persistence for revocation)
-        // and shouldn't be faked with a shortcut here.
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+    public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshRequest request) {
+        AuthenticatedSession session = sessionService.refresh(request.refreshToken())
+                .orElseThrow(InvalidRefreshTokenException::new);   // thrown after commit: revocations are kept
+        return ResponseEntity.ok(toResponse(session));
     }
 
+    /** Public, idempotent, always 204: ends the session the refresh token belongs to (ADR-020). */
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout() {
-        // Deferred alongside /refresh - logout only means something once
-        // there's a revocation mechanism (refresh token invalidation) to
-        // actually act on.
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+    public ResponseEntity<Void> logout(@Valid @RequestBody RefreshRequest request) {
+        sessionService.logout(request.refreshToken());
+        return ResponseEntity.noContent().build();
+    }
+
+    private static LoginResponse toResponse(AuthenticatedSession session) {
+        Instant now = Instant.now();
+        return new LoginResponse(session.accessToken(), "Bearer", secondsUntil(now, session.expiresAt()),
+                session.refreshToken(), secondsUntil(now, session.refreshExpiresAt()));
+    }
+
+    private static long secondsUntil(Instant now, Instant then) {
+        return Math.max(Duration.between(now, then).getSeconds(), 0);
     }
 }

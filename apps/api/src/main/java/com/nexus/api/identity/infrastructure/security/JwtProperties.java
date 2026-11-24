@@ -29,7 +29,7 @@ public record JwtProperties(
     @ConstructorBinding
     public JwtProperties {
         if (expirationMinutes <= 0) {
-            expirationMinutes = 60;
+            expirationMinutes = 15;
         }
         if (issuer == null || issuer.isBlank()) {
             issuer = DEFAULT_ISSUER;
