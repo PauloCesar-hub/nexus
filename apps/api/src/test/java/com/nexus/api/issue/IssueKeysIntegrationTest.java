@@ -36,9 +36,6 @@ class IssueKeysIntegrationTest extends AbstractPostgresIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     private DataSource dataSource;
 
     private String owner;

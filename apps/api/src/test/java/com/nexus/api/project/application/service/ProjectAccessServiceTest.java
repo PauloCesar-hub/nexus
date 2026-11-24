@@ -21,6 +21,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class ProjectAccessServiceTest {
 
+    /** Pass-through caches: these unit tests are about the access rules, not caching (ADR-033). */
+    private static com.nexus.api.shared.application.cache.Caches noCache() {
+        return new com.nexus.api.shared.application.cache.Caches(
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), (cache, key) -> { }, false);
+    }
+
+
     @Mock
     private ProjectRepository projectRepository;
 
@@ -40,7 +47,7 @@ class ProjectAccessServiceTest {
         when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
         when(organizationAccessService.isMember(orgId, memberId)).thenReturn(true);
 
-        var service = new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService);
+        var service = new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService, noCache());
 
         assertThat(service.getForMember(projectId, memberId)).isEqualTo(project);
     }
@@ -50,7 +57,7 @@ class ProjectAccessServiceTest {
         UUID projectId = UUID.randomUUID();
         when(projectRepository.findById(projectId)).thenReturn(Optional.empty());
 
-        var service = new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService);
+        var service = new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService, noCache());
 
         assertThatThrownBy(() -> service.getForMember(projectId, UUID.randomUUID()))
                 .isInstanceOf(ProjectAccessDeniedException.class);
@@ -70,7 +77,7 @@ class ProjectAccessServiceTest {
         when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
         when(organizationAccessService.isMember(orgId, outsiderId)).thenReturn(false);
 
-        var service = new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService);
+        var service = new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService, noCache());
 
         assertThatThrownBy(() -> service.getForMember(projectId, outsiderId))
                 .isInstanceOf(ProjectAccessDeniedException.class);
@@ -117,6 +124,6 @@ class ProjectAccessServiceTest {
     }
 
     private ProjectAccessService service() {
-        return new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService);
+        return new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService, noCache());
     }
 }

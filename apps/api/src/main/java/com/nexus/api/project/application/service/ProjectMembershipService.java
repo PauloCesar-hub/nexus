@@ -53,6 +53,7 @@ public class ProjectMembershipService {
         }
         project.changeVisibility(visibility);
         Project saved = projectRepository.save(project);
+        projectAccessService.factsChanged(projectId);   // cached facts (ADR-033)
         eventPublisher.publishEvent(new ProjectVisibilityChanged(
                 project.organizationId(), projectId, old.name(), visibility.name(), callerId, Instant.now()));
         return saved;
@@ -99,6 +100,7 @@ public class ProjectMembershipService {
             project.restore();
         }
         Project saved = projectRepository.save(project);
+        projectAccessService.factsChanged(projectId);   // cached facts (ADR-033)
         eventPublisher.publishEvent(new ProjectArchiveChanged(projectId, archived, callerId, Instant.now()));
         return saved;
     }

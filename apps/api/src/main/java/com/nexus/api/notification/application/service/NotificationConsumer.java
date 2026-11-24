@@ -13,6 +13,7 @@ import com.nexus.api.project.application.query.ProjectDirectory;
 import com.nexus.api.project.application.service.ProjectAccessService;
 import com.nexus.api.shared.application.event.IntegrationEvent;
 import com.nexus.api.shared.application.event.IntegrationEventConsumer;
+import com.nexus.api.shared.application.realtime.RealtimePublisher;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import com.nexus.api.shared.security.TenantContext;
@@ -49,13 +50,16 @@ public class NotificationConsumer implements IntegrationEventConsumer {
     private final IssueDirectory issues;
     private final ProjectDirectory projects;
     private final ProjectAccessService projectAccess;
+    private final RealtimePublisher realtime;
 
     public NotificationConsumer(NotificationRepository notifications, IssueDirectory issues,
-                                ProjectDirectory projects, ProjectAccessService projectAccess) {
+                                ProjectDirectory projects, ProjectAccessService projectAccess,
+                                RealtimePublisher realtime) {
         this.notifications = notifications;
         this.issues = issues;
         this.projects = projects;
         this.projectAccess = projectAccess;
+        this.realtime = realtime;
     }
 
     @Override
@@ -101,8 +105,13 @@ public class NotificationConsumer implements IntegrationEventConsumer {
             if (!projectAccess.canSee(facts.get().projectId(), recipient)) {
                 continue;   // lost access since the event: no leak through a late notification
             }
-            notifications.addIfAbsent(Notification.of(recipient, tenant, type, issueId, facts.get().projectId(),
-                    doer, eventId, JSON.writeValueAsString(data), event.occurredAt()));
+            Notification created = Notification.of(recipient, tenant, type, issueId, facts.get().projectId(),
+                    doer, eventId, JSON.writeValueAsString(data), event.occurredAt());
+            if (notifications.addIfAbsent(created)) {
+                // Push to the recipient's open sessions after commit (ADR-031); the list stays the truth.
+                realtime.toUserNotifications(recipient, Map.of("notificationId", created.id().toString(),
+                        "type", type.name(), "issueId", issueId.toString(), "eventId", eventId.toString()));
+            }
         }
     }
 

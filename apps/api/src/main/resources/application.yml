@@ -33,6 +33,13 @@ spring:
 
   # Account e-mails (ADR-019). Local default: Mailpit from docker-compose.
   # Event broker (ROADMAP 5.2, ADR-027).
+  # Realtime fan-out across instances (ROADMAP 6.2, ADR-032).
+  data:
+    redis:
+      host: ${NEXUS_REDIS_HOST:localhost}
+      port: ${NEXUS_REDIS_PORT:6379}
+      timeout: 2s
+      connect-timeout: 2s
   rabbitmq:
     host: ${NEXUS_RABBIT_HOST:localhost}
     port: ${NEXUS_RABBIT_PORT:5672}
@@ -92,6 +99,10 @@ management:
     # outage must not turn /actuator/health DOWN and get instances pulled (ADR-006).
     rabbit:
       enabled: false
+    # Same reasoning for Redis (ADR-032): realtime is best-effort, never a reason
+    # to mark the instance DOWN.
+    redis:
+      enabled: false
     readinessstate:
       enabled: true
     livenessstate:
@@ -124,6 +135,15 @@ nexus:
   # broker consumers. Default both (dev, small deployments).
   runtime:
     roles: ${NEXUS_RUNTIME_ROLES:api,worker}
+  realtime:
+    # local = this process only (fine for one combined instance);
+    # redis = Pub/Sub to every api instance - REQUIRED with split roles or replicas.
+    fanout: ${NEXUS_REALTIME_FANOUT:local}
+  # ADR-033: in-process cache-aside. Invalidation across instances follows the
+  # same rule as realtime: more than one process -> redis.
+  cache:
+    enabled: ${NEXUS_CACHE_ENABLED:true}
+    invalidation: ${NEXUS_CACHE_INVALIDATION:${nexus.realtime.fanout}}
   mail:
     from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
   # Where the (future) web app lives: links in e-mails point there.

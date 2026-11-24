@@ -27,6 +27,12 @@ public class IssueDirectory {
                 .map(IssueDirectory::facts);
     }
 
+    /** The project of an issue, trashed or not (realtime messages also announce trash/restore). */
+    @Transactional(readOnly = true)
+    public Optional<UUID> projectIdOf(UUID issueId) {
+        return issueRepository.findById(issueId).map(Issue::projectId);
+    }
+
     private static IssueFacts facts(Issue issue) {
         return new IssueFacts(issue.id(), issue.projectId(), issue.creatorId(), issue.assigneeId());
     }

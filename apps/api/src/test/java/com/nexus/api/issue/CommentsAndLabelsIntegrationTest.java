@@ -205,6 +205,9 @@ class CommentsAndLabelsIntegrationTest extends AbstractPostgresIntegrationTest {
             call(post("/issues/" + each + "/labels/" + bug), null, owner);
         }
         Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        // Warm the access caches first (ADR-033/034): both measurements must run in the same
+        // state, or the first one also pays the cache loads and the comparison means nothing.
+        call(get("/projects/" + project + "/issues?limit=1"), null, owner);
         stats.clear();
         call(get("/projects/" + project + "/issues?limit=3"), null, owner);
         long small = stats.getPrepareStatementCount();

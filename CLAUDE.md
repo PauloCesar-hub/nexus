@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-031).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-035).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -40,6 +40,8 @@ if you change a rule here, change the test.
 - Domain repositories are interfaces; Spring Data lives in
   `infrastructure/persistence` behind an `*Adapter`. `application` never
   imports Spring Data.
+  Only exception (ADR-032/033): `*.infrastructure.messaging` may use Spring
+  Data REDIS as a Pub/Sub transport - never JPA or repositories.
 - Cross-context calls go through the other context's APPLICATION services
   only (e.g. Project calls `OrganizationAccessService`), never its
   repositories or entities. Reference other contexts' aggregates by UUID,
@@ -53,6 +55,11 @@ if you change a rule here, change the test.
   exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
   pre-check alone is racy; a catch in the service never sees the violation
   (INSERT happens at commit).
+- A request carrying `Idempotency-Key` runs in ONE transaction opened by
+  `IdempotencyKeyFilter` (ADR-028): every service joins it, an exception in
+  any of them marks the whole request rollback-only, and the response is
+  stored in the same commit. Do not rely on per-service transaction
+  boundaries in controllers.
 - Never call a `REQUIRES_NEW` method from INSIDE a transaction on a hot path:
   each request then holds two pool connections and a burst deadlocks the pool
   (ADR-023). Commit the independent part first, then open the main
@@ -82,6 +89,25 @@ if you change a rule here, change the test.
   relay (ADR-025), not AFTER_COMMIT listeners: at least once, unordered -
   idempotent, decide from current state, stay inside the event's tenant.
   Integration tests run with the relay off and call `OutboxRelay.drainAll()`.
+- Realtime (ADR-031): STOMP `/ws`, token in CONNECT only. Subscriptions are
+  deny-by-default; access is re-checked on EVERY outgoing message. Code on
+  broker threads must clear `TenantContext` after access checks. Push only
+  through `RealtimePublisher` (after commit, ids only).
+- Realtime fan-out (ADR-032): more than one process (split roles or replicas)
+  REQUIRES `nexus.realtime.fanout=redis`. Realtime is best-effort; the
+  database is the truth.
+- A test that starts an extra application instance passes its properties as
+  COMMAND-LINE args (builder `.properties()` are lowest precedence) and
+  asserts the datasource first - it once migrated a developer's local DB.
+- Caching (ADR-033): only through `Caches`/`CacheAside` (never bare
+  `@Cacheable`), only for data with an explicit invalidation point
+  (`invalidateOnWrite` after EVERY write to it), never on write paths that
+  need a lock. Project facts are cached (ADR-033). Organization
+  membership+permissions are cached ONLY in read-only transactions - writes
+  ask the database (ADR-034); any new membership write must call
+  `membershipChanged`. Project memberships are never cached (V19 cascade).
+- Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
+  when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any
   new background job must check `RuntimeRoles.worker()`; a worker-only
   instance serves health probes only.

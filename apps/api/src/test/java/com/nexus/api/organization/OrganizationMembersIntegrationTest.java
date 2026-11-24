@@ -155,6 +155,9 @@ class OrganizationMembersIntegrationTest extends AbstractPostgresIntegrationTest
             member("m" + i, "MEMBER");
         }
         Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        // Warm the access caches first (ADR-033/034): both measurements must run in the same
+        // state, or the first one also pays the cache loads and the comparison means nothing.
+        call(get("/organizations/" + org + "/members?limit=1"), null, owner);
 
         stats.clear();
         call(get("/organizations/" + org + "/members?limit=3"), null, owner);

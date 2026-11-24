@@ -4,6 +4,7 @@ import com.nexus.api.organization.domain.model.OrganizationMember;
 import com.nexus.api.shared.domain.pagination.Keyset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface OrganizationMemberRepository {
@@ -33,4 +34,10 @@ public interface OrganizationMemberRepository {
 
     /** Ids of the organizations where the user holds that role, ordered by id (stable lock order). */
     List<UUID> findOrganizationIdsByUserAndRole(UUID userId, UUID roleId);
+
+    /**
+     * Membership and its permission codes in ONE query (ADR-034): empty = not a
+     * member; present (possibly an empty set) = member with those permissions.
+     */
+    Optional<Set<String>> permissionsOfMember(UUID organizationId, UUID userId);
 }

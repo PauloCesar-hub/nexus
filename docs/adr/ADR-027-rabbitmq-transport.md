@@ -72,6 +72,10 @@ promises a Kafka comparison; it is in `docs/learning/rabbitmq-vs-kafka.md`.
   `x-nexus-attempt + 1`, then acked. After `maxAttempts` it goes to `Q.dlq`
   instead, with `x-nexus-failure` set to the exception class.
 - **Poison** (unknown type, unreadable body) goes straight to `Q.dlq`.
+- **Forwarding guarantee.** Retry and DLQ publishing uses mandatory routing
+  and broker confirms on a separate channel. The original is acknowledged
+  after confirmation and successful routing. A failed forward leaves the
+  original eligible for redelivery.
 - **At least once.** A crash between the re-publish and the ack redelivers
   the original. Consumers deduplicate on `message-id` (5.3).
 - **Local or remote, never both.** A consumer referenced by an

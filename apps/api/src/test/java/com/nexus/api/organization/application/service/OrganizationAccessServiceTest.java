@@ -18,6 +18,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class OrganizationAccessServiceTest {
 
+    /** Pass-through caches: these tests are about the access rules, not caching (ADR-034). */
+    private static com.nexus.api.shared.application.cache.Caches noCache() {
+        return new com.nexus.api.shared.application.cache.Caches(
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), (cache, key) -> { }, false);
+    }
+
+
     @Mock
     private OrganizationRepository organizationRepository;
 
@@ -31,9 +38,9 @@ class OrganizationAccessServiceTest {
         Organization organization = Organization.create("Acme", Slug.of("acme"));
 
         when(organizationRepository.findById(orgId)).thenReturn(Optional.of(organization));
-        when(organizationMemberRepository.existsByOrganizationIdAndUserId(orgId, memberId)).thenReturn(true);
+        when(organizationMemberRepository.permissionsOfMember(orgId, memberId)).thenReturn(Optional.of(java.util.Set.of("member.read")));
 
-        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository);
+        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache());
 
         assertThat(service.getForMember(orgId, memberId)).isEqualTo(organization);
     }
@@ -43,7 +50,7 @@ class OrganizationAccessServiceTest {
         UUID orgId = UUID.randomUUID();
         when(organizationRepository.findById(orgId)).thenReturn(Optional.empty());
 
-        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository);
+        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache());
 
         assertThatThrownBy(() -> service.getForMember(orgId, UUID.randomUUID()))
                 .isInstanceOf(OrganizationAccessDeniedException.class);
@@ -58,9 +65,9 @@ class OrganizationAccessServiceTest {
         Organization organization = Organization.create("Acme", Slug.of("acme"));
 
         when(organizationRepository.findById(orgId)).thenReturn(Optional.of(organization));
-        when(organizationMemberRepository.existsByOrganizationIdAndUserId(orgId, outsiderId)).thenReturn(false);
+        when(organizationMemberRepository.permissionsOfMember(orgId, outsiderId)).thenReturn(Optional.empty());
 
-        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository);
+        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache());
 
         assertThatThrownBy(() -> service.getForMember(orgId, outsiderId))
                 .isInstanceOf(OrganizationAccessDeniedException.class);

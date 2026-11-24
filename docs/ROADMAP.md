@@ -344,17 +344,32 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 6 - Realtime (section 16) and Cache (section 17)
 
-- [ ] **6.1 WebSocket gateway** for issue/project events, authenticated
-      (token on handshake), tenant-scoped subscriptions.
-- [ ] **6.2 Multi-instance fan-out** via Redis Pub/Sub; run two API
-      instances locally and prove a client on instance 2 gets an event from
-      instance 1. (Note `CurrentPrincipalHolder` is a `ThreadLocal`; WebSocket
-      handlers need their own principal propagation.)
-- [ ] **6.3 Cache-aside** (not bare `@Cacheable`): TTL, invalidation on
-      write, **stampede protection**, negative caching, hit/miss metrics;
-      measure before/after.
-- [ ] **6.4** Cached authorization lookups (org membership) - and the
-      staleness vs. revocation tradeoff, documented.
+- [x] **6.1 WebSocket gateway** *(done 2026-11-24, ADR-031: STOMP at `/ws`,
+      token in the CONNECT frame (never the URL), `/topic/projects/{id}`
+      only if visible, `/user/queue/notifications`; access re-checked on
+      every outgoing message; token expiry stops delivery; ids-only payloads
+      after commit. Single instance until 6.2.)*
+- [x] **6.2 Multi-instance fan-out** *(done 2026-11-24, ADR-032: Redis
+      Pub/Sub channel `nexus:realtime`; every api instance subscribes and
+      delivers to its own sessions; `nexus.realtime.fanout` = local/redis
+      (docker profile: redis). Proven with two real instances in one test.
+      Principal propagation for WebSocket was solved in 6.1 (session ->
+      user registry).)*
+- [x] **6.3 Cache-aside** *(done 2026-11-24, ADR-033: `CacheAside` with
+      TTL + jitter, single-flight stampede protection, negative caching,
+      invalidation now + after commit + across instances (Redis), per-key
+      generation against the stale-put race, Micrometer metrics. Applied to
+      project facts (the issue-request and realtime hot path): GET
+      /issues/{id} 5 -> 4 statements. Membership/permissions not cached -
+      that is 6.4.)*
+- [x] **6.4 Cached authorization lookups** *(done 2026-11-24, ADR-034:
+      organization membership + permissions in ONE cached query, TTL 10 s;
+      used ONLY in read-only transactions - writes always ask the database,
+      so a stale entry can never authorize a write; every membership change
+      invalidates at once (and across instances). Worst case if an
+      invalidation is lost: reads lag up to 10 s. Project memberships
+      deliberately uncached (V19 cascade). GET /issues/{id}: 5 -> 3
+      statements.)*
 
 ## Phase 7 - Rate limiting (section 18)
 

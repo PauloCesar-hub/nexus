@@ -3,9 +3,8 @@ package com.nexus.api.notification.infrastructure.persistence;
 import com.nexus.api.notification.domain.model.Notification;
 import com.nexus.api.notification.domain.repository.NotificationRepository;
 import com.nexus.api.shared.domain.pagination.Keyset;
-import com.nexus.api.shared.infrastructure.persistence.KeysetJpql;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
+import jakarta.persistence.Query;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +13,22 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class NotificationRepositoryAdapter implements NotificationRepository {
+
+    // Mirrors ProjectAccessService at read time, before pagination or counting.
+    private static final String VISIBLE = """
+             AND EXISTS (
+                SELECT 1 FROM projects p
+                JOIN organization_members om ON om.organization_id = p.organization_id
+                    AND om.user_id = n.recipient_id
+                WHERE p.id = n.project_id AND p.organization_id = n.tenant_id
+                  AND (p.visibility = 'ORGANIZATION'
+                    OR EXISTS (SELECT 1 FROM project_members pm
+                               WHERE pm.project_id = p.id AND pm.organization_member_id = om.id)
+                    OR EXISTS (SELECT 1 FROM role_permissions rp
+                               JOIN permissions perm ON perm.id = rp.permission_id
+                               WHERE rp.role_id = om.role_id AND perm.code = 'project.manage'))
+            )
+            """;
 
     private final EntityManager entityManager;
     private final JdbcTemplate jdbc;
@@ -35,34 +50,38 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<Notification> findPage(UUID recipientId, boolean unreadOnly, Keyset after, int fetchSize) {
-        String jpql = "select n from Notification n where n.recipientId = :recipientId"
-                + (unreadOnly ? " and n.readAt is null" : "")
-                + KeysetJpql.after("n", "createdAt", true, after)
-                + KeysetJpql.orderBy("n", "createdAt", true);
-        TypedQuery<Notification> query = entityManager.createQuery(jpql, Notification.class)
-                .setParameter("recipientId", recipientId);
-        return KeysetJpql.bind(query, after, fetchSize).getResultList();
+        String sql = "select n.* from notifications n where n.recipient_id = :recipientId" + VISIBLE
+                + (unreadOnly ? " and n.read_at is null" : "")
+                + (after == null ? "" : " and (n.created_at, n.id) < (:timestamp, :id)")
+                + " order by n.created_at desc, n.id desc";
+        Query query = entityManager.createNativeQuery(sql, Notification.class)
+                .setParameter("recipientId", recipientId)
+                .setMaxResults(fetchSize);
+        if (after != null) {
+            query.setParameter("timestamp", after.timestamp()).setParameter("id", after.id());
+        }
+        return query.getResultList();
     }
 
     @Override
     public boolean markRead(UUID notificationId, UUID recipientId) {
-        jdbc.update("UPDATE notifications SET read_at = now() WHERE id = ? AND recipient_id = ? AND read_at IS NULL",
-                notificationId, recipientId);
-        return jdbc.queryForObject("SELECT count(*) FROM notifications WHERE id = ? AND recipient_id = ?",
-                Integer.class, notificationId, recipientId) == 1;
+        int matched = jdbc.update("UPDATE notifications n SET read_at = COALESCE(n.read_at, now()) "
+                + "WHERE n.id = ? AND n.recipient_id = ?" + VISIBLE, notificationId, recipientId);
+        return matched == 1;
     }
 
     @Override
     public int markAllRead(UUID recipientId) {
-        return jdbc.update("UPDATE notifications SET read_at = now() WHERE recipient_id = ? AND read_at IS NULL",
-                recipientId);
+        return jdbc.update("UPDATE notifications n SET read_at = now() "
+                + "WHERE n.recipient_id = ? AND n.read_at IS NULL" + VISIBLE, recipientId);
     }
 
     @Override
     public int unreadCount(UUID recipientId) {
-        return jdbc.queryForObject("SELECT count(*) FROM notifications WHERE recipient_id = ? AND read_at IS NULL",
-                Integer.class, recipientId);
+        return jdbc.queryForObject("SELECT count(*) FROM notifications n "
+                + "WHERE n.recipient_id = ? AND n.read_at IS NULL" + VISIBLE, Integer.class, recipientId);
     }
 
     @Override
