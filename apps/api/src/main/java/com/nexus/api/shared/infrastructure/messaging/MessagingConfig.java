@@ -1,5 +1,6 @@
 package com.nexus.api.shared.infrastructure.messaging;
 
+import com.nexus.api.shared.config.RuntimeRoles;
 import com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents;
 import com.nexus.api.shared.infrastructure.outbox.IntegrationEventTypes;
 import java.util.ArrayList;
@@ -67,6 +68,7 @@ public class MessagingConfig {
     SmartLifecycle subscriptionContainers(List<EventSubscription> subscriptions, ConnectionFactory connectionFactory,
                                           IntegrationEventTypes types, TransactionTemplate transactions,
                                           ProcessedEvents processedEvents,
+                                          RuntimeRoles roles,
                                           @Value("${spring.rabbitmq.listener.simple.auto-startup:true}") boolean autoStart) {
         List<SimpleMessageListenerContainer> containers = new ArrayList<>();
         for (EventSubscription s : subscriptions) {
@@ -101,7 +103,7 @@ public class MessagingConfig {
 
             @Override
             public boolean isAutoStartup() {
-                return autoStart;
+                return autoStart && roles.worker();   // only worker instances consume (ADR-030)
             }
         };
     }

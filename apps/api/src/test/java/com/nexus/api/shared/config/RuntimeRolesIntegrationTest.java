@@ -1,0 +1,105 @@
+package com.nexus.api.shared.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.nexus.api.shared.infrastructure.outbox.OutboxRelay;
+import com.nexus.api.support.AbstractPostgresIntegrationTest;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** ROADMAP 5.5 / ADR-030: the same artifact as an api-only or a worker-only instance. */
+class RuntimeRolesIntegrationTest {
+
+    static UUID pendingEvent(JdbcTemplate jdbc) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO outbox_events (id, event_type, payload, occurred_at) VALUES (?, 'LoggedIn', ?::jsonb, now())",
+                id, "{\"userId\":\"" + UUID.randomUUID() + "\",\"occurredAt\":\"" + Instant.now() + "\"}");
+        return id;
+    }
+
+    static boolean published(JdbcTemplate jdbc, UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT published_at IS NOT NULL FROM outbox_events WHERE id = ?",
+                Boolean.class, id));
+    }
+
+    @Nested
+    @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+    @AutoConfigureMockMvc
+    class WorkerOnly extends AbstractPostgresIntegrationTest {
+
+        @DynamicPropertySource
+        static void roles(DynamicPropertyRegistry registry) {
+            registry.add("nexus.runtime.roles", () -> "worker");
+            registry.add("nexus.outbox.relay.enabled", () -> "true");
+        }
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @Autowired
+        private OutboxRelay relay;
+
+        @Autowired
+        private JdbcTemplate jdbc;
+
+        @Test
+        void servesHealthProbesAndNothingElse() throws Exception {
+            assertThat(mockMvc.perform(get("/actuator/health")).andReturn().getResponse().getStatus()).isEqualTo(200);
+            assertThat(mockMvc.perform(get("/actuator/health/readiness")).andReturn().getResponse().getStatus())
+                    .isEqualTo(200);
+            assertThat(mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andReturn().getResponse().getStatus()).as("not even public routes").isEqualTo(404);
+            assertThat(mockMvc.perform(get("/me")).andReturn().getResponse().getStatus()).isEqualTo(404);
+        }
+
+        @Test
+        void relaysTheOutbox() {
+            UUID id = pendingEvent(jdbc);
+            relay.poll();   // what the scheduler calls
+            assertThat(published(jdbc, id)).isTrue();
+        }
+    }
+
+    @Nested
+    @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+    @AutoConfigureMockMvc
+    class ApiOnly extends AbstractPostgresIntegrationTest {
+
+        @DynamicPropertySource
+        static void roles(DynamicPropertyRegistry registry) {
+            registry.add("nexus.runtime.roles", () -> "api");
+            registry.add("nexus.outbox.relay.enabled", () -> "true");   // the role still wins
+        }
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @Autowired
+        private OutboxRelay relay;
+
+        @Autowired
+        private JdbcTemplate jdbc;
+
+        @Test
+        void servesTheApiButNeverRelays() throws Exception {
+            assertThat(mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andReturn().getResponse().getStatus()).as("API is served").isEqualTo(400);
+            UUID id = pendingEvent(jdbc);
+            relay.poll();
+            assertThat(published(jdbc, id)).as("an api-only instance leaves delivery to the workers").isFalse();
+            relay.drainAll();   // clean up for other tests
+        }
+    }
+}
