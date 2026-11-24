@@ -212,8 +212,8 @@ consideration. Consciously check or consciously reject each box.
 docker compose up -d                       # postgres, redis, mailpit (:8025), keycloak (:8180), rabbitmq (:15672)
 bash scripts/bootstrap.sh                  # one-time: generate maven-wrapper.jar
 cd apps/api && ./mvnw verify               # all tests (needs Docker)
-cd apps/api && ./mvnw spring-boot:run      # no profile: dev JWT secret allowed
-# Any other profile (docker, prod...) REQUIRES NEXUS_JWT_SECRET (ADR-009)
+cd apps/api && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # dev JWT secret needs dev/test
+# No profile or any other (docker, prod...) REQUIRES NEXUS_JWT_SECRET (ADR-009)
 ```
 
 ## Commit style
