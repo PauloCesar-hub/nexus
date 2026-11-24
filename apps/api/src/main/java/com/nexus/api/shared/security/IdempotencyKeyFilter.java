@@ -104,7 +104,7 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
         UUID user = CurrentPrincipalHolder.require().userId();
         byte[] body = request.getInputStream().readNBytes(MAX_REQUEST_BODY + 1);
         if (body.length > MAX_REQUEST_BODY) {
-            problem(response, HttpStatus.PAYLOAD_TOO_LARGE, "request_too_large", "Request body exceeds the supported size.");
+            problem(response, HttpStatus.CONTENT_TOO_LARGE, "request_too_large", "Request body exceeds the supported size.");
             return;
         }
         String hash = hash(request, body);
