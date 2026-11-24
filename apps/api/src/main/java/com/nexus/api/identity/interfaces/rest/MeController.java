@@ -28,6 +28,6 @@ public class MeController {
     public ResponseEntity<MeResponse> me() {
         AuthenticatedPrincipal principal = CurrentPrincipalHolder.require();
         CurrentUser user = currentUserQuery.get(principal.userId());
-        return ResponseEntity.ok(new MeResponse(user.id(), user.email(), user.displayName()));
+        return ResponseEntity.ok(new MeResponse(user.id(), user.email(), user.displayName(), user.emailVerified()));
     }
 }

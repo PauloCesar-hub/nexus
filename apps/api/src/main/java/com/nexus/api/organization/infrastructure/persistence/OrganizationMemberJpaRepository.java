@@ -1,6 +1,7 @@
 package com.nexus.api.organization.infrastructure.persistence;
 
 import com.nexus.api.organization.domain.model.OrganizationMember;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,4 +27,8 @@ public interface OrganizationMemberJpaRepository extends JpaRepository<Organizat
             """)
     boolean hasPermission(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId,
                           @Param("code") String code);
+
+    @Query("select m.organizationId from OrganizationMember m where m.userId = :userId and m.roleId = :roleId "
+            + "order by m.organizationId")
+    List<UUID> findOrganizationIdsByUserAndRole(@Param("userId") UUID userId, @Param("roleId") UUID roleId);
 }

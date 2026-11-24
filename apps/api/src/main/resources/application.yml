@@ -30,6 +30,15 @@ spring:
     locale: en
     locale-resolver: fixed
 
+  # Account e-mails (ADR-019). Local default: Mailpit from docker-compose.
+  mail:
+    host: ${NEXUS_MAIL_HOST:localhost}
+    port: ${NEXUS_MAIL_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -87,6 +96,11 @@ management:
         enabled: ${NEXUS_OTLP_METRICS_EXPORT:false}
 
 nexus:
+  mail:
+    from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
+  # Where the (future) web app lives: links in e-mails point there.
+  app:
+    base-url: ${NEXUS_APP_BASE_URL:http://localhost:3000}
   security:
     jwt:
       # DEV ONLY. This default is committed to source control on purpose so

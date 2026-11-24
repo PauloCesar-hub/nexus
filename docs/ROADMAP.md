@@ -245,8 +245,12 @@ The schema already has most of these tables; no code uses them yet.
       rollback); V10 backfill; keys in responses; lookup by key with uniform
       404; project keys immutable. Mutation: naive max+1 -> 500s in 5/5
       concurrent rounds.)*
-- [ ] **2.8 Identity extras:** email verification, password change/reset,
-      account deactivation (login already honours `is_active`).
+- [x] **2.8 Identity extras** *(done 2026-11-24, ADR-019: single-use hashed
+      tokens; verification, forgot/reset (always 202), change password and
+      deactivate (both need the current password); sole OWNER cannot
+      deactivate; mail via a port, after commit, async; Mailpit locally and in
+      tests. Mutation: 6/7 killed, 1 equivalent. Gaps: JWTs not revoked,
+      deactivated OWNER still counts.)*
 - [ ] **2.9 Cross-context project summary.** Issue endpoints load the project
       twice per request (access check, then key lookup for ADR-018) because the
       issue context may not touch `Project` (rule R6). Expose a small
