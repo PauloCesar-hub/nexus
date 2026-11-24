@@ -27,6 +27,8 @@ final class PublicEndpoints {
             "POST /auth/password/reset",
             "POST /auth/refresh",
             "POST /auth/logout",
+            // WebSocket handshake (ADR-031): authentication happens in the STOMP CONNECT frame.
+            "GET /ws",
             "GET /actuator/health");
 
     /** Health groups for orchestrator probes, e.g. /actuator/health/liveness. */

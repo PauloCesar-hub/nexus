@@ -39,7 +39,7 @@ public class TransactionalMailer {
 
     private final Counter queueRejections;
 
-    public TransactionalMailer(MailSender mailSender, @Qualifier("applicationTaskExecutor") Executor executor,
+    public TransactionalMailer(MailSender mailSender, @Qualifier("mailExecutor") Executor executor,
                                MeterRegistry registry) {
         this.mailSender = mailSender;
         this.executor = executor;

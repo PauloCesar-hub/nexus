@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-031).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-032).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -87,6 +87,12 @@ if you change a rule here, change the test.
   relay (ADR-025), not AFTER_COMMIT listeners: at least once, unordered -
   idempotent, decide from current state, stay inside the event's tenant.
   Integration tests run with the relay off and call `OutboxRelay.drainAll()`.
+- Realtime (ADR-031): STOMP `/ws`, token in CONNECT only. Subscriptions are
+  deny-by-default; access is re-checked on EVERY outgoing message. Code on
+  broker threads must clear `TenantContext` after access checks. Push only
+  through `RealtimePublisher` (after commit, ids only).
+- Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
+  when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any
   new background job must check `RuntimeRoles.worker()`; a worker-only
   instance serves health probes only.
