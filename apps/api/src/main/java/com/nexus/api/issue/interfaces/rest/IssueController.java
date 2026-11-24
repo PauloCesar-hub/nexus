@@ -8,8 +8,8 @@ import com.nexus.api.issue.application.service.CreateIssueService;
 import com.nexus.api.issue.application.service.EditIssueService;
 import com.nexus.api.issue.application.service.IssueAccessService;
 import com.nexus.api.issue.application.service.IssueTrashService;
+import com.nexus.api.issue.application.service.IssueView;
 import com.nexus.api.issue.domain.model.Issue;
-import com.nexus.api.project.application.service.ProjectIssueKeys;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import jakarta.validation.Valid;
@@ -38,7 +38,6 @@ public class IssueController {
     private final EditIssueService editIssueService;
     private final IssueLabels issueLabels;
     private final IssueTrashService issueTrashService;
-    private final ProjectIssueKeys projectIssueKeys;
 
     public IssueController(
             CreateIssueService createIssueService,
@@ -46,15 +45,13 @@ public class IssueController {
             ChangeIssueStatusService changeIssueStatusService,
             EditIssueService editIssueService,
             IssueLabels issueLabels,
-            IssueTrashService issueTrashService,
-            ProjectIssueKeys projectIssueKeys) {
+            IssueTrashService issueTrashService) {
         this.createIssueService = createIssueService;
         this.issueAccessService = issueAccessService;
         this.changeIssueStatusService = changeIssueStatusService;
         this.editIssueService = editIssueService;
         this.issueLabels = issueLabels;
         this.issueTrashService = issueTrashService;
-        this.projectIssueKeys = projectIssueKeys;
     }
 
     @PostMapping
@@ -73,9 +70,7 @@ public class IssueController {
     public ResponseEntity<IssueResponse> get(@PathVariable UUID id) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
 
-        Issue issue = issueAccessService.getForMember(id, caller.userId());
-
-        return ResponseEntity.ok(withLabels(issue));
+        return ResponseEntity.ok(withLabels(issueAccessService.viewForMember(id, caller.userId())));
     }
 
     @PatchMapping("/{id}/status")
@@ -95,7 +90,7 @@ public class IssueController {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
         editIssueService.updateDetails(id, caller.userId(), request.title(), request.description(),
                 request.priority(), request.expectedVersion());
-        return withLabels(issueAccessService.getForMember(id, caller.userId()));
+        return withLabels(issueAccessService.viewForMember(id, caller.userId()));
     }
 
     /** Assign or unassign (assigneeId null), version-checked (ROADMAP 2.4). */
@@ -103,7 +98,7 @@ public class IssueController {
     public IssueResponse assign(@PathVariable UUID id, @Valid @RequestBody AssignIssueRequest request) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
         editIssueService.assign(id, caller.userId(), request.assigneeId(), request.expectedVersion());
-        return withLabels(issueAccessService.getForMember(id, caller.userId()));
+        return withLabels(issueAccessService.viewForMember(id, caller.userId()));
     }
 
     /** Move to the trash: project managers, version-checked (ADR-017). */
@@ -118,11 +113,11 @@ public class IssueController {
     public IssueResponse restore(@PathVariable UUID id, @Valid @RequestBody RestoreIssueRequest request) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
         issueTrashService.restore(id, caller.userId(), request.expectedVersion());
-        return withLabels(issueAccessService.getForMember(id, caller.userId()));
+        return withLabels(issueAccessService.viewForMember(id, caller.userId()));
     }
 
-    private IssueResponse withLabels(Issue issue) {
-        return IssueResponse.from(issue, projectIssueKeys.keyOf(issue.projectId()),
-                issueLabels.of(List.of(issue.id())).get(issue.id()));
+    private IssueResponse withLabels(IssueView view) {
+        Issue issue = view.issue();
+        return IssueResponse.from(issue, view.projectKey(), issueLabels.of(List.of(issue.id())).get(issue.id()));
     }
 }

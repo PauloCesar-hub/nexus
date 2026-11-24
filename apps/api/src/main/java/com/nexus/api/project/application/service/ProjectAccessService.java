@@ -6,6 +6,7 @@ import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectVisibility;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
 import com.nexus.api.project.domain.repository.ProjectRepository;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +51,37 @@ public class ProjectAccessService {
             throw new ProjectAccessDeniedException();
         }
         return project;
+    }
+
+    /** {@link #getForMember} as a {@link ProjectRef}, for other contexts (ROADMAP 2.9). */
+    @Transactional(readOnly = true)
+    public ProjectRef refForMember(UUID projectId, UUID requestingUserId) {
+        return toRef(getForMember(projectId, requestingUserId));
+    }
+
+    /** {@link #requireManage} as a {@link ProjectRef}: 404 if invisible, 403 if not a manager. */
+    @Transactional(readOnly = true)
+    public ProjectRef refForManager(UUID projectId, UUID requestingUserId) {
+        return toRef(requireManage(projectId, requestingUserId));
+    }
+
+    /** {@link #requireWritable} as a {@link ProjectRef}: 404 if invisible, 409 if archived. */
+    @Transactional(readOnly = true)
+    public ProjectRef refForWrite(UUID projectId, UUID requestingUserId) {
+        return toRef(requireWritable(projectId, requestingUserId));
+    }
+
+    /**
+     * Non-throwing {@link #canSee} that also hands back the project's ref, so
+     * callers need no second read (ROADMAP 2.9). Empty = missing or invisible.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ProjectRef> visibleRef(UUID projectId, UUID userId) {
+        return projectRepository.findById(projectId).filter(p -> isVisibleTo(p, userId)).map(ProjectAccessService::toRef);
+    }
+
+    private static ProjectRef toRef(Project project) {
+        return new ProjectRef(project.id(), project.organizationId(), project.key().value(), project.isArchived());
     }
 
     /**

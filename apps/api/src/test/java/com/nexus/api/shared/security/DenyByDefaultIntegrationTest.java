@@ -44,7 +44,10 @@ class DenyByDefaultIntegrationTest extends AbstractPostgresIntegrationTest {
     /** Pinned on purpose: changing the public surface must fail this test first. */
     private static final Set<String> EXPECTED_PUBLIC_ROUTES = Set.of(
             "POST /auth/register",
-            "POST /auth/login");
+            "POST /auth/login",
+            "POST /auth/verify-email",        // ADR-019: reached from an e-mail link
+            "POST /auth/password/forgot",     // ADR-019: always 202, no enumeration
+            "POST /auth/password/reset");     // ADR-019: single-use token
 
     @Autowired
     private MockMvc mockMvc;

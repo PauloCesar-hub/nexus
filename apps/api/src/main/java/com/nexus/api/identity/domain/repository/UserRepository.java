@@ -25,4 +25,11 @@ public interface UserRepository {
     boolean existsByEmail(Email email);
 
     User save(User user);
+
+    void markEmailVerified(UUID userId);
+
+    /** Sets the new hash and password_changed_at; bumps the version. */
+    void changePasswordHash(UUID userId, String newHash);
+
+    void deactivate(UUID userId);
 }

@@ -3,6 +3,7 @@ package com.nexus.api.support;
 import org.junit.jupiter.api.Tag;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -39,8 +40,21 @@ public abstract class AbstractPostgresIntegrationTest {
                     .withUsername("nexus")
                     .withPassword("nexus_test");
 
+    /**
+     * SMTP sink for account e-mails (ADR-019), same singleton pattern. Tests
+     * read what was "sent" through {@link Mailpit}.
+     */
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> mailpit = new GenericContainer<>("axllent/mailpit:v1.34.0")
+            .withExposedPorts(1025, 8025);
+
     static {
         postgres.start();
+        mailpit.start();
+    }
+
+    protected static Mailpit mailpit() {
+        return new Mailpit("http://" + mailpit.getHost() + ":" + mailpit.getMappedPort(8025));
     }
 
     @DynamicPropertySource
@@ -48,5 +62,7 @@ public abstract class AbstractPostgresIntegrationTest {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.mail.host", mailpit::getHost);
+        registry.add("spring.mail.port", () -> mailpit.getMappedPort(1025));
     }
 }

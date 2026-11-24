@@ -1,10 +1,8 @@
 package com.nexus.api.issue.application.query;
 
-import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.project.application.service.ProjectAccessService;
 import com.nexus.api.shared.application.pagination.Pagination;
-import com.nexus.api.shared.application.pagination.Slice;
 import com.nexus.api.shared.domain.pagination.Keyset;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -23,12 +21,12 @@ public class ListTrashQuery {
     }
 
     @Transactional(readOnly = true)
-    public Slice<Issue> list(UUID projectId, UUID callerId, Integer requestedLimit, String cursor) {
-        projectAccessService.requireManage(projectId, callerId);
+    public ProjectIssuePage list(UUID projectId, UUID callerId, Integer requestedLimit, String cursor) {
+        String projectKey = projectAccessService.refForManager(projectId, callerId).key();
         int limit = Pagination.limit(requestedLimit);
         String fingerprint = Pagination.fingerprint("trash", projectId);
         Keyset after = Pagination.decode(cursor, fingerprint);
-        return Pagination.slice(issueRepository.findTrashPage(projectId, after, limit + 1), limit,
-                i -> new Keyset(i.deletedAt(), i.id()), fingerprint);
+        return new ProjectIssuePage(projectKey, Pagination.slice(issueRepository.findTrashPage(projectId, after,
+                limit + 1), limit, i -> new Keyset(i.deletedAt(), i.id()), fingerprint));
     }
 }

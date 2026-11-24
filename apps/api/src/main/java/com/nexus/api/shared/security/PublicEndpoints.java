@@ -22,6 +22,9 @@ final class PublicEndpoints {
     private static final Set<String> EXACT = Set.of(
             "POST /auth/register",
             "POST /auth/login",
+            "POST /auth/verify-email",
+            "POST /auth/password/forgot",
+            "POST /auth/password/reset",
             "GET /actuator/health");
 
     /** Health groups for orchestrator probes, e.g. /actuator/health/liveness. */

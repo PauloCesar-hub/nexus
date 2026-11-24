@@ -2,6 +2,7 @@ package com.nexus.api.issue.application.query;
 
 import com.nexus.api.issue.application.service.IssueAccessDeniedException;
 import com.nexus.api.issue.application.service.IssueAccessService;
+import com.nexus.api.issue.application.service.IssueView;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
@@ -38,7 +39,7 @@ public class IssueByKeyQuery {
     }
 
     @Transactional(readOnly = true)
-    public Issue find(UUID organizationId, String rawKey, UUID callerId) {
+    public IssueView find(UUID organizationId, String rawKey, UUID callerId) {
         Matcher m = KEY.matcher(rawKey == null ? "" : rawKey.trim().toUpperCase(Locale.ROOT));
         if (!m.matches()) {
             throw new DomainValidationException("Issue key must look like NEXUS-123.");
@@ -50,6 +51,6 @@ public class IssueByKeyQuery {
                 .orElseThrow(IssueAccessDeniedException::new);
         Issue issue = issueRepository.findByProjectIdAndNumber(projectId, Integer.parseInt(m.group(2)))
                 .orElseThrow(IssueAccessDeniedException::new);
-        return issueAccessService.getForMember(issue.id(), callerId);   // visibility + trash, same 404
+        return issueAccessService.viewForMember(issue.id(), callerId);   // visibility + trash, same 404
     }
 }

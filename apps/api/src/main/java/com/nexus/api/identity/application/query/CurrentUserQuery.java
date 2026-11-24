@@ -31,6 +31,6 @@ public class CurrentUserQuery {
         User user = userRepository.findById(userId)
                 .filter(User::isActive)
                 .orElseThrow(UnauthenticatedException::new);
-        return new CurrentUser(user.id(), user.email().value(), user.displayName());
+        return new CurrentUser(user.id(), user.email().value(), user.displayName(), user.isEmailVerified());
     }
 }

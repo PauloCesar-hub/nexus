@@ -28,4 +28,7 @@ public interface OrganizationMemberRepository {
      * depend on the application layer (architecture rule R2).
      */
     boolean hasPermission(UUID organizationId, UUID userId, String permissionCode);
+
+    /** Ids of the organizations where the user holds that role, ordered by id (stable lock order). */
+    List<UUID> findOrganizationIdsByUserAndRole(UUID userId, UUID roleId);
 }

@@ -63,4 +63,9 @@ public class OrganizationMemberRepositoryAdapter implements OrganizationMemberRe
     public OrganizationMember save(OrganizationMember member) {
         return jpaRepository.save(member);
     }
+
+    @Override
+    public List<UUID> findOrganizationIdsByUserAndRole(UUID userId, UUID roleId) {
+        return jpaRepository.findOrganizationIdsByUserAndRole(userId, roleId);
+    }
 }
