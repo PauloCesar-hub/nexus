@@ -1,5 +1,6 @@
 package com.nexus.api.organization.application.event;
 
+import com.nexus.api.shared.application.event.IntegrationEvent;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,5 +13,5 @@ import java.util.UUID;
  * another context's domain. Consume only AFTER_COMMIT (ADR-008).
  */
 public record MemberRemovedFromOrganization(UUID organizationId, UUID userId, String role, UUID removedBy,
-                                            Instant occurredAt) {
+                                            Instant occurredAt) implements IntegrationEvent {
 }

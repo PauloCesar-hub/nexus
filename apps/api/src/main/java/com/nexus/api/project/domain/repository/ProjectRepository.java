@@ -11,6 +11,9 @@ public interface ProjectRepository {
 
     Optional<Project> findById(UUID id);
 
+    /** Locks the active project until commit to serialize content writes with archiving. */
+    boolean lockActive(UUID id);
+
     boolean existsByOrganizationIdAndKey(UUID organizationId, ProjectKey key);
 
     Project save(Project project);

@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexus.api.issue.application.command.ChangeIssueStatusCommand;
-import com.nexus.api.issue.domain.event.IssueStatusChanged;
+import com.nexus.api.issue.application.event.IssueStatusChanged;
 import com.nexus.api.issue.domain.model.InvalidStatusTransitionException;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueStatus;

@@ -19,6 +19,8 @@ public interface ProjectMemberJpaRepository extends JpaRepository<ProjectMember,
             DELETE FROM project_members pm
             USING projects p
             WHERE pm.project_id = p.id AND p.organization_id = :organizationId AND pm.user_id = :userId
+              AND pm.created_at <= :before
             """)
-    int deleteAllForUserInOrganization(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId);
+    int deleteAllForUserInOrganization(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId,
+                                       @Param("before") java.time.Instant before);
 }

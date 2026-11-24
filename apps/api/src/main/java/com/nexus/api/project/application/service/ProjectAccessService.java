@@ -9,6 +9,7 @@ import com.nexus.api.project.domain.repository.ProjectRepository;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -66,7 +67,7 @@ public class ProjectAccessService {
     }
 
     /** {@link #requireWritable} as a {@link ProjectRef}: 404 if invisible, 409 if archived. */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.MANDATORY)
     public ProjectRef refForWrite(UUID projectId, UUID requestingUserId) {
         return toRef(requireWritable(projectId, requestingUserId));
     }
@@ -78,6 +79,15 @@ public class ProjectAccessService {
     @Transactional(readOnly = true)
     public Optional<ProjectRef> visibleRef(UUID projectId, UUID userId) {
         return projectRepository.findById(projectId).filter(p -> isVisibleTo(p, userId)).map(ProjectAccessService::toRef);
+    }
+
+    /**
+     * Does the project belong to that organization? For system consumers that
+     * must stay inside one tenant (ADR-022) - no visibility check, no tenant entered.
+     */
+    @Transactional(readOnly = true)
+    public boolean isInOrganization(UUID projectId, UUID organizationId) {
+        return projectRepository.findById(projectId).map(p -> p.organizationId().equals(organizationId)).orElse(false);
     }
 
     private static ProjectRef toRef(Project project) {
@@ -133,7 +143,7 @@ public class ProjectAccessService {
      * write - issues, comments, labels (ADR-017). Access governance (members,
      * visibility, archive/restore itself) stays possible while archived.
      */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.MANDATORY)
     public Project requireWritable(UUID projectId, UUID requestingUserId) {
         Project project = getForMember(projectId, requestingUserId);
         requireActive(project.id());
@@ -141,9 +151,9 @@ public class ProjectAccessService {
     }
 
     /** @throws ProjectArchivedException if the project is archived (caller already checked visibility). */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.MANDATORY)
     public void requireActive(UUID projectId) {
-        if (projectRepository.findById(projectId).map(Project::isArchived).orElse(false)) {
+        if (!projectRepository.lockActive(projectId)) {
             throw new ProjectArchivedException();
         }
     }

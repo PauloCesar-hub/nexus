@@ -2,6 +2,7 @@ package com.nexus.api.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nexus.api.identity.infrastructure.persistence.UserTokenJpaRepository;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import com.nexus.api.support.Mailpit;
 import java.net.URI;
@@ -10,6 +11,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -25,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -198,6 +202,30 @@ class AccountLifecycleIntegrationTest extends AbstractPostgresIntegrationTest {
                 null).statusCode()).isEqualTo(400);
     }
 
+    @Test
+    void passwordChangeAndResetCannotBothUseTheOldCredential() throws Exception {
+        String email = register();
+        String bearer = login(email, PASSWORD);
+        assertThat(call("POST", "/auth/password/forgot", Map.of("email", email), null).statusCode()).isEqualTo(202);
+        String token = mail.await(email, "Reset your password").token();
+
+        CyclicBarrier startLine = new CyclicBarrier(2);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            var change = pool.submit(() -> {
+                startLine.await(10, TimeUnit.SECONDS);
+                return call("POST", "/me/password",
+                        Map.of("currentPassword", PASSWORD, "newPassword", "changed-password"), bearer).statusCode();
+            });
+            var reset = pool.submit(() -> {
+                startLine.await(10, TimeUnit.SECONDS);
+                return call("POST", "/auth/password/reset",
+                        Map.of("token", token, "newPassword", "reset-password"), null).statusCode();
+            });
+            assertThat(List.of(change.get(20, TimeUnit.SECONDS), reset.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(204, 400);
+        }
+    }
+
     // --- deactivation
 
     @Test
@@ -217,6 +245,42 @@ class AccountLifecycleIntegrationTest extends AbstractPostgresIntegrationTest {
                 .statusCode()).isEqualTo(201);
         assertThat(call("POST", "/me/deactivate", Map.of("currentPassword", PASSWORD), bearer).statusCode())
                 .isEqualTo(204);
+
+        String remainingOwner = login(coOwner, PASSWORD);
+        HttpResponse<String> last = call("POST", "/me/deactivate", Map.of("currentPassword", PASSWORD), remainingOwner);
+        assertThat(last.statusCode()).isEqualTo(409);
+        assertThat(json(last).get("error").asString()).isEqualTo("sole_owner");
+    }
+
+    @Test
+    void concurrentDeactivationLeavesOneActiveOwner() throws Exception {
+        String first = register();
+        String second = register();
+        String firstBearer = login(first, PASSWORD);
+        String secondBearer = login(second, PASSWORD);
+        String org = json(call("POST", "/organizations", Map.of("name", "Owners",
+                "slug", "owners-" + UUID.randomUUID()), firstBearer)).get("id").asString();
+        assertThat(call("POST", "/organizations/" + org + "/members",
+                Map.of("email", second, "role", "OWNER"), firstBearer).statusCode()).isEqualTo(201);
+
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            List<Future<Integer>> requests = new ArrayList<>();
+            for (String bearer : List.of(firstBearer, secondBearer)) {
+                requests.add(pool.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return call("POST", "/me/deactivate", Map.of("currentPassword", PASSWORD), bearer).statusCode();
+                }));
+            }
+            assertThat(List.of(requests.get(0).get(20, TimeUnit.SECONDS), requests.get(1).get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(204, 409);
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM organization_members m
+                JOIN users u ON u.id = m.user_id
+                JOIN roles r ON r.id = m.role_id
+                WHERE m.organization_id = ? AND u.is_active AND r.name = 'OWNER'
+                """, Integer.class, UUID.fromString(org))).isEqualTo(1);
     }
 
     @Test
@@ -259,13 +323,63 @@ class AccountLifecycleIntegrationTest extends AbstractPostgresIntegrationTest {
         String email = register();
         mail.await(email, "Confirm your e-mail");
         String bearer = login(email, PASSWORD);
-        for (int i = 0; i < 3; i++) {
-            assertThat(call("POST", "/auth/password/forgot", Map.of("email", email), null).statusCode()).isEqualTo(202);
-            assertThat(call("POST", "/me/verify-email/resend", null, bearer).statusCode()).isEqualTo(202);
+        int clients = 3;
+        CyclicBarrier startLine = new CyclicBarrier(clients);
+        try (ExecutorService pool = Executors.newFixedThreadPool(clients)) {
+            List<Future<Integer>> requests = new ArrayList<>();
+            for (int i = 0; i < clients; i++) {
+                requests.add(pool.submit(() -> {
+                    startLine.await(10, TimeUnit.SECONDS);
+                    return call("POST", "/auth/password/forgot", Map.of("email", email), null).statusCode();
+                }));
+            }
+            for (Future<Integer> request : requests) {
+                assertThat(request.get(20, TimeUnit.SECONDS)).isEqualTo(202);
+                assertThat(call("POST", "/me/verify-email/resend", null, bearer).statusCode()).isEqualTo(202);
+            }
         }
         mail.await(email, "Reset your password");
         Mailpit.settle();
         assertThat(mail.count(email)).isEqualTo(2);   // the registration mail + ONE reset mail, no resends
+    }
+
+    @Test
+    void deactivationRejectsAnExistingTokenOnOrganizationRoutes() throws Exception {
+        String owner = login(register(), PASSWORD);
+        String memberEmail = register();
+        String member = login(memberEmail, PASSWORD);
+        String org = json(call("POST", "/organizations", Map.of("name", "Organization",
+                "slug", "org-" + UUID.randomUUID()), owner)).get("id").asString();
+        assertThat(call("POST", "/organizations/" + org + "/members",
+                Map.of("email", memberEmail, "role", "MEMBER"), owner).statusCode()).isEqualTo(201);
+        String path = "/organizations/" + org;
+        assertThat(call("GET", path, null, member).statusCode()).isEqualTo(200);
+
+        assertThat(call("POST", "/me/deactivate", Map.of("currentPassword", PASSWORD), member).statusCode())
+                .isEqualTo(204);
+        HttpResponse<String> denied = call("GET", path, null, member);
+        assertThat(denied.statusCode()).isEqualTo(401);
+        assertThat(json(denied).get("error").asString()).isEqualTo("invalid_token");
+    }
+
+    @Test
+    void cooldownQueryUsesTheIssuanceIndexWithHistoricalTokens() throws Exception {
+        String email = register();
+        UUID user = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email);
+        String salt = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO user_tokens (id, user_id, purpose, token_hash, created_at, expires_at, used_at)
+                SELECT gen_random_uuid(), ?, 'PASSWORD_RESET', md5(? || n) || md5(n || ?),
+                       now() - interval '2 days', now() - interval '1 day', now() - interval '1 day'
+                FROM generate_series(1, 20000) AS n
+                """, user, salt, salt);
+        jdbc.execute("ANALYZE user_tokens");
+        Map<String, ?> parameters = Map.of("userId", user, "purpose", "PASSWORD_RESET",
+                "since", Timestamp.from(Instant.now().minusSeconds(60)));
+        List<String> plan = new NamedParameterJdbcTemplate(jdbc).queryForList(
+                "EXPLAIN (ANALYZE, BUFFERS) " + UserTokenJpaRepository.ISSUED_SINCE, parameters, String.class);
+
+        assertThat(String.join("\n", plan)).contains("idx_user_tokens_issuance").doesNotContain("Seq Scan");
     }
 
     // --- helpers

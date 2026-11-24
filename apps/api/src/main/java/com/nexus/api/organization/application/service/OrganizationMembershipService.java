@@ -2,14 +2,15 @@ package com.nexus.api.organization.application.service;
 
 import com.nexus.api.identity.application.query.UserDirectory;
 import com.nexus.api.organization.application.event.MemberRemovedFromOrganization;
-import com.nexus.api.organization.domain.event.MemberJoinedOrganization;
-import com.nexus.api.organization.domain.event.MemberRoleChanged;
+import com.nexus.api.organization.application.event.MemberJoinedOrganization;
+import com.nexus.api.organization.application.event.MemberRoleChanged;
 import com.nexus.api.organization.domain.model.OrganizationMember;
 import com.nexus.api.organization.domain.model.Role;
 import com.nexus.api.organization.domain.repository.OrganizationMemberRepository;
 import com.nexus.api.organization.domain.repository.OrganizationRepository;
 import com.nexus.api.organization.domain.repository.RoleRepository;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -58,13 +59,20 @@ public class OrganizationMembershipService {
     @Transactional
     public OrganizationMember add(UUID organizationId, UUID callerId, String email, String roleName) {
         OrganizationRole role = OrganizationRole.parse(roleName);
+        Optional<UUID> lockedOwner = Optional.empty();
+        if (role == OrganizationRole.OWNER) {
+            accessService.requirePermission(organizationId, callerId, OrganizationPermission.OWNER_MANAGE);
+            lockedOwner = userDirectory.findActiveUserIdByEmail(email).filter(userDirectory::lockActiveUser);
+        }
         lockAsMember(organizationId, callerId);
         accessService.requirePermission(organizationId, callerId, OrganizationPermission.MEMBER_MANAGE);
         if (role == OrganizationRole.OWNER) {
             accessService.requirePermission(organizationId, callerId, OrganizationPermission.OWNER_MANAGE);
         }
 
-        UUID userId = userDirectory.findActiveUserIdByEmail(email).orElseThrow(UserToAddNotFoundException::new);
+        Optional<UUID> candidate = role == OrganizationRole.OWNER
+                ? lockedOwner : userDirectory.findActiveUserIdByEmail(email);
+        UUID userId = candidate.orElseThrow(UserToAddNotFoundException::new);
         if (memberRepository.existsByOrganizationIdAndUserId(organizationId, userId)) {
             throw new AlreadyMemberException();
         }
@@ -78,6 +86,11 @@ public class OrganizationMembershipService {
     @Transactional
     public OrganizationMember changeRole(UUID organizationId, UUID callerId, UUID targetUserId, String roleName) {
         OrganizationRole newRole = OrganizationRole.parse(roleName);
+        boolean activeOwner = false;
+        if (newRole == OrganizationRole.OWNER) {
+            accessService.getForMember(organizationId, callerId);
+            activeOwner = userDirectory.lockActiveUser(targetUserId);
+        }
         lockAsMember(organizationId, callerId);
         accessService.requirePermission(organizationId, callerId, OrganizationPermission.MEMBER_MANAGE);
 
@@ -90,8 +103,11 @@ public class OrganizationMembershipService {
         if (oldRole == OrganizationRole.OWNER || newRole == OrganizationRole.OWNER) {
             accessService.requirePermission(organizationId, callerId, OrganizationPermission.OWNER_MANAGE);
         }
+        if (newRole == OrganizationRole.OWNER && !activeOwner) {
+            throw new MemberNotFoundException();
+        }
         if (oldRole == OrganizationRole.OWNER) {
-            requireAnotherOwner(organizationId);
+            requireAnotherOwner(organizationId, targetUserId);
         }
 
         target.changeRole(role(newRole).id());
@@ -117,7 +133,7 @@ public class OrganizationMembershipService {
             if (!leaving) {
                 accessService.requirePermission(organizationId, callerId, OrganizationPermission.OWNER_MANAGE);
             }
-            requireAnotherOwner(organizationId);
+            requireAnotherOwner(organizationId, targetUserId);
         }
 
         memberRepository.delete(target);
@@ -134,8 +150,8 @@ public class OrganizationMembershipService {
     }
 
     /** Must run under the organization lock. */
-    private void requireAnotherOwner(UUID organizationId) {
-        if (memberRepository.countByOrganizationIdAndRoleId(organizationId, role(OrganizationRole.OWNER).id()) <= 1) {
+    private void requireAnotherOwner(UUID organizationId, UUID targetUserId) {
+        if (!memberRepository.hasOtherActiveMemberWithRole(organizationId, role(OrganizationRole.OWNER).id(), targetUserId)) {
             throw new LastOwnerException();
         }
     }

@@ -81,13 +81,9 @@ It returns a boolean rather than throwing across `@Transactional` beans (see
 CLAUDE.md).
 
 ## Known gaps (accepted for now)
-- **Access tokens are not revoked.** After a password change or deactivation,
-  JWTs already issued stay valid for up to 60 minutes on endpoints that do not
-  reload the user. `GET /me` does reload and answers 401. This is fixed with
-  refresh tokens and revocation.
-- **A deactivated OWNER still counts as an OWNER** for the last-OWNER rule.
-  Example: the co-owner who remains could leave, leaving the organization with
-  only a deactivated owner.
+- **Password changes revoke refresh sessions.** Already issued access tokens
+  for active accounts expire on their own. Deactivation rejects subsequent
+  uses of access tokens through the active-account check. See ADR-020.
 - **Small timing difference on `forgot`.** A known address does two writes
   (invalidate, insert) that an unknown one does not. That is milliseconds, not
   the SMTP round trip. Rate limiting (Phase 3) is the real mitigation.

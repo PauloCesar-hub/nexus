@@ -206,8 +206,8 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
         // Equal counts = no N+1. The absolute budget is explicit so a NEW query is a
         // conscious decision: project (access - also yields the key, ROADMAP 2.9),
         // org membership, project membership (PRIVATE), issue page, labels batch
-        // (ADR-016). Was 6 while the key needed a second project read.
-        assertThat(large).as("statements for 5 vs 50 rows").isEqualTo(small).isLessThanOrEqualTo(5);
+        // (ADR-016), plus the indexed account status check for a local JWT.
+        assertThat(large).as("statements for 5 vs 50 rows").isEqualTo(small).isLessThanOrEqualTo(6);
     }
 
     @Test

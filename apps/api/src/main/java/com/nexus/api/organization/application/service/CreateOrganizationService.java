@@ -1,8 +1,9 @@
 package com.nexus.api.organization.application.service;
 
+import com.nexus.api.identity.application.query.UserDirectory;
 import com.nexus.api.organization.application.command.CreateOrganizationCommand;
-import com.nexus.api.organization.domain.event.MemberJoinedOrganization;
-import com.nexus.api.organization.domain.event.OrganizationCreated;
+import com.nexus.api.organization.application.event.MemberJoinedOrganization;
+import com.nexus.api.organization.application.event.OrganizationCreated;
 import com.nexus.api.organization.domain.model.Organization;
 import com.nexus.api.organization.domain.model.OrganizationMember;
 import com.nexus.api.organization.domain.model.Role;
@@ -10,6 +11,7 @@ import com.nexus.api.organization.domain.repository.OrganizationMemberRepository
 import com.nexus.api.organization.domain.repository.OrganizationRepository;
 import com.nexus.api.organization.domain.repository.RoleRepository;
 import com.nexus.api.organization.domain.valueobject.Slug;
+import com.nexus.api.shared.security.UnauthenticatedException;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -31,16 +33,19 @@ public class CreateOrganizationService {
     private final OrganizationMemberRepository organizationMemberRepository;
     private final RoleRepository roleRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final UserDirectory userDirectory;
 
     public CreateOrganizationService(
             OrganizationRepository organizationRepository,
             OrganizationMemberRepository organizationMemberRepository,
             RoleRepository roleRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            UserDirectory userDirectory) {
         this.organizationRepository = organizationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
         this.roleRepository = roleRepository;
         this.eventPublisher = eventPublisher;
+        this.userDirectory = userDirectory;
     }
 
     @Transactional
@@ -49,6 +54,10 @@ public class CreateOrganizationService {
 
         if (organizationRepository.existsBySlug(slug)) {
             throw new SlugAlreadyInUseException(slug.value());
+        }
+
+        if (!userDirectory.lockActiveUser(command.creatorUserId())) {
+            throw new UnauthenticatedException();
         }
 
         Organization organization = Organization.create(command.name(), slug);

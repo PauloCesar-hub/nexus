@@ -1,6 +1,9 @@
 package com.nexus.api.shared.application.mail;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -34,9 +37,13 @@ public class TransactionalMailer {
     private final MailSender mailSender;
     private final Executor executor;
 
-    public TransactionalMailer(MailSender mailSender, @Qualifier("applicationTaskExecutor") Executor executor) {
+    private final Counter queueRejections;
+
+    public TransactionalMailer(MailSender mailSender, @Qualifier("applicationTaskExecutor") Executor executor,
+                               MeterRegistry registry) {
         this.mailSender = mailSender;
         this.executor = executor;
+        this.queueRejections = registry.counter("nexus.mail.queue.rejections");
     }
 
     public void sendAfterCommit(MailMessage message) {
@@ -46,7 +53,12 @@ public class TransactionalMailer {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                executor.execute(() -> deliver(message));
+                try {
+                    executor.execute(() -> deliver(message));
+                } catch (RejectedExecutionException rejected) {
+                    queueRejections.increment();
+                    log.warn("mail delivery could not be queued: {}", message);
+                }
             }
         });
     }

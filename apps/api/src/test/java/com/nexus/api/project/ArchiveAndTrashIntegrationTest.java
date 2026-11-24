@@ -1,18 +1,23 @@
 package com.nexus.api.project;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.nexus.api.project.application.service.ProjectAccessService;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +30,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -41,6 +47,12 @@ class ArchiveAndTrashIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private ProjectAccessService projectAccess;
 
     private User owner;
     private User member;
@@ -71,6 +83,23 @@ class ArchiveAndTrashIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(json(call(get("/projects/" + project), null, member)).get("archived").asBoolean()).isTrue();
         status(call(get("/issues/" + issue), null, member), 200);
         status(call(get("/projects/" + project + "/issues"), null, member), 200);
+    }
+
+    @Test
+    void activeContentTransactionPreventsArchivingUntilItCompletes() {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            transactions.executeWithoutResult(content -> {
+                projectAccess.requireActive(project);
+                var archive = executor.submit(() -> transactions.executeWithoutResult(archiving -> {
+                    jdbc.execute("SET LOCAL lock_timeout = '250ms'");
+                    jdbc.update("UPDATE projects SET archived_at = now() WHERE id = ?", project);
+                }));
+
+                assertThatThrownBy(() -> archive.get(10, TimeUnit.SECONDS))
+                        .rootCause().isInstanceOfSatisfying(SQLException.class,
+                                error -> assertThat(error.getSQLState()).isEqualTo("55P03"));
+            });
+        }
     }
 
     @Test
