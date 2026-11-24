@@ -1,6 +1,6 @@
 package com.nexus.api.issue.application.service;
 
-import com.nexus.api.issue.domain.event.IssueTrashChanged;
+import com.nexus.api.issue.application.event.IssueTrashChanged;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.project.application.service.ProjectAccessService;

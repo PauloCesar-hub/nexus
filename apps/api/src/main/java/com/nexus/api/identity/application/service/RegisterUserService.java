@@ -1,7 +1,7 @@
 package com.nexus.api.identity.application.service;
 
 import com.nexus.api.identity.application.command.RegisterUserCommand;
-import com.nexus.api.identity.domain.event.UserRegistered;
+import com.nexus.api.identity.application.event.UserRegistered;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Registers a new user. See {@code identity.domain.event.UserRegistered}
+ * Registers a new user. See {@code identity.application.event.UserRegistered}
  * for why the event is published in-process here rather than collected on
  * the aggregate.
  */

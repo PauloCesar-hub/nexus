@@ -1,7 +1,7 @@
 package com.nexus.api.organization.application.service;
 
-import com.nexus.api.organization.domain.event.MemberJoinedOrganization;
-import com.nexus.api.organization.domain.event.OrganizationCreated;
+import com.nexus.api.organization.application.event.MemberJoinedOrganization;
+import com.nexus.api.organization.application.event.OrganizationCreated;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;

@@ -1,6 +1,6 @@
 package com.nexus.api.issue.application.service;
 
-import com.nexus.api.issue.domain.event.AssigneeRemovedOnAccessLoss;
+import com.nexus.api.issue.application.event.AssigneeRemovedOnAccessLoss;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.organization.application.event.MemberRemovedFromOrganization;
 import com.nexus.api.project.application.event.ProjectMembershipChanged;

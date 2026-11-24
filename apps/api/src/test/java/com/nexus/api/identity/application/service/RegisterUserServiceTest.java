@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nexus.api.identity.application.command.RegisterUserCommand;
-import com.nexus.api.identity.domain.event.UserRegistered;
+import com.nexus.api.identity.application.event.UserRegistered;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;

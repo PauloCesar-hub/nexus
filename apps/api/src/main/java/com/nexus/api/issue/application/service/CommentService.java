@@ -1,6 +1,6 @@
 package com.nexus.api.issue.application.service;
 
-import com.nexus.api.issue.domain.event.CommentAdded;
+import com.nexus.api.issue.application.event.CommentAdded;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueComment;
 import com.nexus.api.issue.domain.repository.CommentRepository;
