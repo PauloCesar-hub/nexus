@@ -25,6 +25,11 @@ public interface UserRepository {
     /** Locks the account until commit if the version read during authentication is still current. */
     boolean lockActiveVersion(UUID id, long version);
 
+    /** Locks an active account until commit. Acquire before account tokens or memberships. */
+    boolean lockActive(UUID id);
+
+    boolean isActive(UUID id);
+
     boolean existsByEmail(Email email);
 
     User save(User user);

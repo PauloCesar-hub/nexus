@@ -52,6 +52,11 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
     }
 
     @Override
+    public boolean lockActive(UUID id) {
+        return jpaRepository.lockActive(id).isPresent();
+    }
+
+    @Override
     public boolean existsByOrganizationIdAndKey(UUID organizationId, ProjectKey key) {
         return jpaRepository.existsByOrganizationIdAndKey(organizationId, key);
     }

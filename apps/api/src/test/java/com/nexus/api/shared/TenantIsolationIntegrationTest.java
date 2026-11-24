@@ -140,6 +140,18 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
                 json(patch("/issues/" + UUID.randomUUID() + "/status"), Map.of("status", "DONE", "expectedVersion", 999)));
     }
 
+    @Test
+    void archivingAnotherTenantsProjectIsRejectedAndPreservesItsState() throws Exception {
+        Map<String, Object> before = jdbc.queryForMap(
+                "SELECT archived_at, version FROM projects WHERE id = ?", alice.projectId);
+
+        assertIndistinguishable(post("/projects/" + alice.projectId + "/archive"),
+                post("/projects/" + UUID.randomUUID() + "/archive"));
+
+        assertThat(jdbc.queryForMap("SELECT archived_at, version FROM projects WHERE id = ?", alice.projectId))
+                .isEqualTo(before);
+    }
+
     // --- helpers
 
     /** Same status, same header names and values, same body - ignoring only the timestamp. */

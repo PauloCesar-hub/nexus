@@ -99,6 +99,10 @@ public class RefreshToken {
         return revokedAt != null;
     }
 
+    public boolean isFamilyExpired(Instant now) {
+        return !now.isBefore(familyExpiresAt);
+    }
+
     public boolean isExpired(Instant now) {
         return !now.isBefore(expiresAt);
     }

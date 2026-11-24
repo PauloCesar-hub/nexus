@@ -15,7 +15,7 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshToken, U
             SELECT u.id FROM users u
             JOIN refresh_tokens t ON t.user_id = u.id
             WHERE t.token_hash = :hash
-            FOR UPDATE OF u
+            FOR NO KEY UPDATE OF u
             """, nativeQuery = true)
     Optional<UUID> lockOwnerByHash(@Param("hash") String hash);
 

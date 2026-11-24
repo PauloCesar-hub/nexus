@@ -30,8 +30,8 @@ public class OrganizationMemberRepositoryAdapter implements OrganizationMemberRe
     }
 
     @Override
-    public long countByOrganizationIdAndRoleId(UUID organizationId, UUID roleId) {
-        return jpaRepository.countByOrganizationIdAndRoleId(organizationId, roleId);
+    public boolean hasOtherActiveMemberWithRole(UUID organizationId, UUID roleId, UUID excludedUserId) {
+        return jpaRepository.hasOtherActiveMemberWithRole(organizationId, roleId, excludedUserId);
     }
 
     @Override

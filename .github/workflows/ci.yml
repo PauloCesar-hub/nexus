@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       - name: Compile
         run: ./mvnw -B -q compile
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       - name: Checkstyle
         # Gating. Ruleset: apps/api/config/checkstyle/checkstyle.xml
@@ -52,7 +52,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       - name: Run unit tests
         run: ./mvnw -B -q test -Dgroups="!integration"
@@ -66,7 +66,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       - name: Run integration tests (Testcontainers)
         run: ./mvnw -B -q verify -Dgroups="integration"
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       # Restore/save split (not actions/cache): the NVD download takes
       # minutes, and the combined action only saves when the job SUCCEEDS -
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       - name: Package
         run: ./mvnw -B -q package -DskipTests

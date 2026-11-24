@@ -71,7 +71,12 @@ public class RefreshTokens {
             return Optional.empty();
         }
         RefreshToken token = found.get();
-        if (token.isRevoked() || token.isExpired(Instant.now())) {
+        Instant now = Instant.now();
+        if (token.isRevoked() || token.isFamilyExpired(now)) {
+            return Optional.empty();
+        }
+        // A rotated token remains evidence of reuse until its entire family expires.
+        if (!token.isRotated() && token.isExpired(now)) {
             return Optional.empty();
         }
         if (token.isRotated() || !repository.markRotated(token.id())) {

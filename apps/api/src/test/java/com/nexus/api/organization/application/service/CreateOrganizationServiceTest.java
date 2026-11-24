@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.nexus.api.identity.application.query.UserDirectory;
 import com.nexus.api.organization.application.command.CreateOrganizationCommand;
 import com.nexus.api.organization.domain.model.Organization;
 import com.nexus.api.organization.domain.model.OrganizationMember;
@@ -41,9 +42,13 @@ class CreateOrganizationServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private UserDirectory userDirectory;
+
     @Test
     void createsOrganizationAndJoinsCreatorAsOwner() throws Exception {
         UUID creatorId = UUID.randomUUID();
+        when(userDirectory.lockActiveUser(creatorId)).thenReturn(true);
         Role ownerRole = roleWithId(UUID.randomUUID(), "OWNER");
 
         when(organizationRepository.existsBySlug(Slug.of("acme"))).thenReturn(false);
@@ -53,7 +58,7 @@ class CreateOrganizationServiceTest {
                 .thenAnswer(inv -> inv.getArgument(0));
 
         var service = new CreateOrganizationService(
-                organizationRepository, organizationMemberRepository, roleRepository, eventPublisher);
+                organizationRepository, organizationMemberRepository, roleRepository, eventPublisher, userDirectory);
 
         var result = service.handle(new CreateOrganizationCommand("Acme Corp", "acme", creatorId));
 
@@ -69,7 +74,7 @@ class CreateOrganizationServiceTest {
         when(organizationRepository.existsBySlug(Slug.of("acme"))).thenReturn(true);
 
         var service = new CreateOrganizationService(
-                organizationRepository, organizationMemberRepository, roleRepository, eventPublisher);
+                organizationRepository, organizationMemberRepository, roleRepository, eventPublisher, userDirectory);
 
         assertThatThrownBy(() ->
                         service.handle(new CreateOrganizationCommand("Acme Corp", "acme", UUID.randomUUID())))
@@ -78,12 +83,13 @@ class CreateOrganizationServiceTest {
 
     @Test
     void failsFastIfOwnerRoleWasNeverSeeded() {
+        when(userDirectory.lockActiveUser(any())).thenReturn(true);
         when(organizationRepository.existsBySlug(Slug.of("acme"))).thenReturn(false);
         when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
         when(roleRepository.findByName("OWNER")).thenReturn(Optional.empty());
 
         var service = new CreateOrganizationService(
-                organizationRepository, organizationMemberRepository, roleRepository, eventPublisher);
+                organizationRepository, organizationMemberRepository, roleRepository, eventPublisher, userDirectory);
 
         assertThatThrownBy(() ->
                         service.handle(new CreateOrganizationCommand("Acme Corp", "acme", UUID.randomUUID())))

@@ -1,6 +1,7 @@
 package com.nexus.api.identity.infrastructure.security;
 
 import com.nexus.api.identity.application.service.ExternalSignIn;
+import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.InvalidTokenException;
 import com.nexus.api.shared.security.TokenValidator;
@@ -34,18 +35,25 @@ public class DelegatingTokenValidator implements TokenValidator {
     private final JwtTokenValidator ownTokens;
     private final OidcTokenValidator externalTokens;   // null when no provider is configured
     private final ExternalSignIn externalSignIn;
+    private final UserRepository users;
 
-    public DelegatingTokenValidator(JwtTokenValidator ownTokens, OidcProperties oidc, ExternalSignIn externalSignIn) {
+    public DelegatingTokenValidator(JwtTokenValidator ownTokens, OidcProperties oidc, ExternalSignIn externalSignIn,
+                                    UserRepository users) {
         this.ownTokens = ownTokens;
         this.externalTokens = oidc.enabled() ? new OidcTokenValidator(oidc) : null;
         this.externalSignIn = externalSignIn;
+        this.users = users;
     }
 
     @Override
     public AuthenticatedPrincipal validate(String rawToken) {
         String alg = algorithmOf(rawToken);
         if ("HS256".equals(alg)) {
-            return ownTokens.validate(rawToken);
+            AuthenticatedPrincipal principal = ownTokens.validate(rawToken);
+            if (!users.isActive(principal.userId())) {
+                throw new InvalidTokenException(null);
+            }
+            return principal;
         }
         if (externalTokens != null && ("RS256".equals(alg) || "ES256".equals(alg))) {
             try {

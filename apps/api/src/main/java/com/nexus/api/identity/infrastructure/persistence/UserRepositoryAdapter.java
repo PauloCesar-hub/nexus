@@ -43,6 +43,16 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public boolean lockActive(UUID id) {
+        return jpaRepository.lockActive(id).isPresent();
+    }
+
+    @Override
+    public boolean isActive(UUID id) {
+        return jpaRepository.existsByIdAndActiveTrue(id);
+    }
+
+    @Override
     public boolean existsByEmail(Email email) {
         return jpaRepository.existsByEmail(email);
     }

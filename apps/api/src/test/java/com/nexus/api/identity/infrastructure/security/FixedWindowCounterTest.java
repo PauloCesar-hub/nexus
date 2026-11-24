@@ -38,6 +38,18 @@ class FixedWindowCounterTest {
     }
 
     @Test
+    void cleanupUsesEachKeysOwnExpiration() {
+        FixedWindowCounter counter = new FixedWindowCounter(2);
+        Duration hour = Duration.ofHours(1);
+        counter.acquire("register", 1, hour, T0);
+        counter.acquire("old-login", 1, MINUTE, T0);
+
+        Instant later = T0.plusSeconds(61);
+        assertThat(counter.acquire("new-login", 1, MINUTE, later)).isEmpty();
+        assertThat(counter.acquire("register", 1, hour, later)).hasValue(3539);
+    }
+
+    @Test
     void memoryIsBoundedExpiredKeysAreEvictedAndANewKeyFailsOpenWhenFull() {
         FixedWindowCounter counter = new FixedWindowCounter(2);
         counter.acquire("a", 1, MINUTE, T0);

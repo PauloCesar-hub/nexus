@@ -16,7 +16,7 @@ public interface OrganizationMemberRepository {
 
     void delete(OrganizationMember member);
 
-    long countByOrganizationIdAndRoleId(UUID organizationId, UUID roleId);
+    boolean hasOtherActiveMemberWithRole(UUID organizationId, UUID roleId, UUID excludedUserId);
 
     /** Keyset page (ADR-012) of an organization's members, oldest first. */
     List<OrganizationMember> findPage(UUID organizationId, Keyset after, int fetchSize);

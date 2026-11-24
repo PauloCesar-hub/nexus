@@ -14,7 +14,14 @@ public interface OrganizationMemberJpaRepository extends JpaRepository<Organizat
 
     Optional<OrganizationMember> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
-    long countByOrganizationIdAndRoleId(UUID organizationId, UUID roleId);
+    @Query(nativeQuery = true, value = """
+            SELECT EXISTS (
+                SELECT 1 FROM organization_members m JOIN users u ON u.id = m.user_id
+                WHERE m.organization_id = :organizationId AND m.role_id = :roleId
+                  AND m.user_id <> :excludedUserId AND u.is_active)
+            """)
+    boolean hasOtherActiveMemberWithRole(@Param("organizationId") UUID organizationId, @Param("roleId") UUID roleId,
+                                         @Param("excludedUserId") UUID excludedUserId);
 
     /** One round trip: member -> role -> permission (ADR-013). Uses uq_org_members_org_user + PKs. */
     @Query(nativeQuery = true, value = """

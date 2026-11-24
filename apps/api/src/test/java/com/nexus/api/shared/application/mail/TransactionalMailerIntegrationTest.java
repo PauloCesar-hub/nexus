@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import com.nexus.api.support.Mailpit;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,6 +41,23 @@ class TransactionalMailerIntegrationTest extends AbstractPostgresIntegrationTest
         });
         Mailpit.settle();
         assertThat(mail.count(to)).isZero();
+    }
+
+    @Test
+    void queueRejectionDoesNotEscapeACommittedTransaction() {
+        var registry = new SimpleMeterRegistry();
+        try {
+            TransactionalMailer saturated = new TransactionalMailer(
+                    message -> { throw new AssertionError("mail must remain asynchronous"); },
+                    task -> { throw new RejectedExecutionException("queue full"); }, registry);
+
+            transactions.executeWithoutResult(status ->
+                    saturated.sendAfterCommit(new MailMessage("reject@example.com", "rejected", "secret")));
+
+            assertThat(registry.get("nexus.mail.queue.rejections").counter().count()).isEqualTo(1);
+        } finally {
+            registry.close();
+        }
     }
 
     @Test
