@@ -7,6 +7,7 @@ import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 
 /**
@@ -21,7 +22,7 @@ final class OidcTokenValidator {
     OidcTokenValidator(OidcProperties properties) {
         this.parser = Jwts.parser()
                 .keyLocator(new JwksKeyLocator(URI.create(properties.jwksUri()),
-                        Duration.ofSeconds(properties.jwksRefreshCooldownSeconds())))
+                        Duration.ofSeconds(properties.jwksRefreshCooldownSeconds()), Clock.systemUTC()))
                 .requireIssuer(properties.issuer())
                 .requireAudience(properties.audience())
                 .clockSkewSeconds(properties.clockSkewSeconds())

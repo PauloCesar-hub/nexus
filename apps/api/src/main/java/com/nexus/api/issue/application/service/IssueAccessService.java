@@ -6,6 +6,7 @@ import com.nexus.api.project.application.service.ProjectAccessService;
 import com.nexus.api.project.application.service.ProjectRef;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -42,7 +43,7 @@ public class IssueAccessService {
     }
 
     /** Visible (404) and its project is not archived (409 project_archived): every issue CONTENT write. */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.MANDATORY)
     public Issue getForWrite(UUID issueId, UUID requestingUserId) {
         Issue issue = getForMember(issueId, requestingUserId);
         projectAccessService.requireActive(issue.projectId());

@@ -42,7 +42,8 @@ short access tokens plus a revocable refresh token.
   hold the same token, and we cannot tell which one is legitimate. So the
   **whole family is revoked**, the legitimate client's current token included
   (OAuth 2.0 Security BCP). It is logged as a WARN with family and user ids,
-  never the token.
+  never the token. An already-rotated token remains evidence of reuse until
+  the family expires, even after that individual token's expiration.
 - **Concurrent refresh with the same token** gets the same strict treatment.
   - Exactly one request wins.
   - The others look like reuse, so the family is revoked, the winner's new
@@ -71,12 +72,11 @@ short access tokens plus a revocable refresh token.
   prints neither secret.
 
 ## Consequences and known gaps
-- **Access tokens still cannot be revoked.** After a password change or
-  deactivation, an already-issued access token works for up to **15 minutes**
-  (was 60) on endpoints that do not reload the user. A `jti` denylist or a
-  `password_changed_at` check per request would close it, at the cost of a
-  lookup per request. That is deferred until there is a reason, for example
-  an admin "kill session".
+- **Account deactivation.** Local JWT authentication checks that the account
+  is active on each authenticated request. Previously issued access tokens
+  for a deactivated account are rejected after the change commits.
+- **Password changes and logout.** Access tokens of an active account remain
+  valid until expiry. Refresh-session revocation takes effect immediately.
 - **Old rows are never purged.** Expired and revoked rows stay in the table.
   A cleanup job belongs to Phase 7 (scheduled jobs).
 - **No session list.** There is no "list my sessions" or "log out

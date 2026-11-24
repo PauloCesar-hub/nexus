@@ -22,7 +22,12 @@ public interface UserJpaRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmail(Email email);
 
-    @Query(value = "SELECT id FROM users WHERE id = :id AND version = :version AND is_active FOR UPDATE",
+    boolean existsByIdAndActiveTrue(UUID id);
+
+    @Query(value = "SELECT id FROM users WHERE id = :id AND is_active FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<UUID> lockActive(@Param("id") UUID id);
+
+    @Query(value = "SELECT id FROM users WHERE id = :id AND version = :version AND is_active FOR NO KEY UPDATE",
             nativeQuery = true)
     Optional<UUID> lockActiveVersion(@Param("id") UUID id, @Param("version") long version);
 

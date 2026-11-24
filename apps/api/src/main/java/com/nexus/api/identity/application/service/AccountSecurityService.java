@@ -14,9 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  * password, deactivate (ROADMAP 2.8, ADR-019). A stolen access token alone
  * must not be enough to lock the owner out.
  *
- * <p>Both revoke every refresh token of the user (ADR-020). Access tokens
- * already issued stay valid until they expire (<= 15 min) - except on
- * endpoints that reload the user, like {@code GET /me}.
+ * <p>Both revoke every refresh token of the user (ADR-020). Deactivation
+ * also rejects subsequent uses of access tokens through the active-account check.
  */
 @Service
 public class AccountSecurityService {
@@ -42,7 +41,7 @@ public class AccountSecurityService {
     @Transactional
     public void changePassword(UUID userId, String rawCurrentPassword, String rawNewPassword) {
         User user = activeUser(userId);
-        requireCurrentPassword(user, rawCurrentPassword);
+        validateAndLockAccount(user, rawCurrentPassword);
         PlainPassword newPassword = PlainPassword.forRegistration(rawNewPassword);
         userRepository.changePasswordHash(userId, passwordHasher.hash(newPassword.value()));
         tokens.invalidatePending(userId, TokenPurpose.PASSWORD_RESET);   // an old reset link must not undo this
@@ -53,7 +52,7 @@ public class AccountSecurityService {
     @Transactional
     public void deactivate(UUID userId, String rawCurrentPassword) {
         User user = activeUser(userId);
-        requireCurrentPassword(user, rawCurrentPassword);
+        validateAndLockAccount(user, rawCurrentPassword);
         if (deactivationGuard.blocksDeactivation(userId)) {
             throw new SoleOwnerException();
         }
@@ -67,9 +66,10 @@ public class AccountSecurityService {
         return userRepository.findById(userId).filter(User::isActive).orElseThrow(UnauthenticatedException::new);
     }
 
-    private void requireCurrentPassword(User user, String rawCurrentPassword) {
+    private void validateAndLockAccount(User user, String rawCurrentPassword) {
         PlainPassword current = PlainPassword.forLogin(rawCurrentPassword);
-        if (current.exceedsHashingLimit() || !passwordHasher.matches(current.value(), user.passwordHash())) {
+        if (current.exceedsHashingLimit() || !passwordHasher.matches(current.value(), user.passwordHash())
+                || !userRepository.lockActiveVersion(user.id(), user.version())) {
             throw new InvalidCurrentPasswordException();
         }
     }

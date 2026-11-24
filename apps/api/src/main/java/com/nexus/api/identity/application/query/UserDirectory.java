@@ -10,10 +10,11 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The identity context's published read API for OTHER contexts (architecture
+ * The identity context's published account API for OTHER contexts (architecture
  * rule R6: cross-context calls go through the application layer). Exposes
  * summaries, never the {@code User} aggregate.
  */
@@ -30,6 +31,11 @@ public class UserDirectory {
     @Transactional(readOnly = true)
     public Optional<UUID> findActiveUserIdByEmail(String rawEmail) {
         return userRepository.findByEmail(Email.of(rawEmail)).filter(User::isActive).map(User::id);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockActiveUser(UUID userId) {
+        return userRepository.lockActive(userId);
     }
 
     /** One query for any number of ids - callers listing users must not loop (N+1). */

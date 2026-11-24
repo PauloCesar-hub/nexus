@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.Key;
 import java.security.PublicKey;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -32,17 +33,24 @@ final class JwksKeyLocator extends LocatorAdapter<Key> {
 
     private static final Logger log = LoggerFactory.getLogger(JwksKeyLocator.class);
     private static final Set<String> ALGORITHMS = Set.of("RS256", "ES256");
+    private static final Duration REFRESH_AGE = Duration.ofMinutes(5);
+    private static final Duration MAX_AGE = Duration.ofMinutes(15);
+
+    private record KeySet(Map<String, PublicKey> keys, Instant fetchedAt) {
+    }
 
     private final URI jwksUri;
     private final Duration cooldown;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    private volatile Map<String, PublicKey> keys = Map.of();
-    private Instant lastFetch = Instant.EPOCH;
+    private final Clock clock;
+    private volatile KeySet cache = new KeySet(Map.of(), Instant.MIN);
+    private Instant lastFetch = Instant.MIN;
 
-    JwksKeyLocator(URI jwksUri, Duration cooldown) {
+    JwksKeyLocator(URI jwksUri, Duration cooldown, Clock clock) {
         this.jwksUri = jwksUri;
         this.cooldown = cooldown;
+        this.clock = clock;
     }
 
     @Override
@@ -54,20 +62,25 @@ final class JwksKeyLocator extends LocatorAdapter<Key> {
         if (kid == null || kid.isBlank()) {
             throw new UnsupportedJwtException("external tokens must name their key (kid)");
         }
-        PublicKey key = keys.get(kid);
-        if (key == null) {
-            refreshIfAllowed();
-            key = keys.get(kid);
+        KeySet snapshot = cache;
+        if (!snapshot.keys().containsKey(kid) || !clock.instant().isBefore(snapshot.fetchedAt().plus(REFRESH_AGE))) {
+            refreshIfAllowed(kid);
+            snapshot = cache;
         }
+        if (!clock.instant().isBefore(snapshot.fetchedAt().plus(MAX_AGE))) {
+            throw new UnsupportedJwtException("signing key cache expired");
+        }
+        PublicKey key = snapshot.keys().get(kid);
         if (key == null) {
             throw new UnsupportedJwtException("unknown signing key");
         }
         return key;
     }
 
-    private synchronized void refreshIfAllowed() {
-        Instant now = Instant.now();
-        if (now.isBefore(lastFetch.plus(cooldown))) {
+    private synchronized void refreshIfAllowed(String kid) {
+        Instant now = clock.instant();
+        if (now.isBefore(lastFetch.plus(cooldown))
+                || (cache.keys().containsKey(kid) && now.isBefore(cache.fetchedAt().plus(REFRESH_AGE)))) {
             return;
         }
         lastFetch = now;
@@ -86,7 +99,7 @@ final class JwksKeyLocator extends LocatorAdapter<Key> {
                     fresh.put(jwk.getId(), publicKey);
                 }
             }
-            keys = Map.copyOf(fresh);
+            cache = new KeySet(Map.copyOf(fresh), clock.instant());
             log.info("JWKS loaded: {} public keys", fresh.size());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

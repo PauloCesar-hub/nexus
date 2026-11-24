@@ -9,6 +9,7 @@ import com.nexus.api.project.domain.repository.ProjectRepository;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -66,7 +67,7 @@ public class ProjectAccessService {
     }
 
     /** {@link #requireWritable} as a {@link ProjectRef}: 404 if invisible, 409 if archived. */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.MANDATORY)
     public ProjectRef refForWrite(UUID projectId, UUID requestingUserId) {
         return toRef(requireWritable(projectId, requestingUserId));
     }
@@ -133,7 +134,7 @@ public class ProjectAccessService {
      * write - issues, comments, labels (ADR-017). Access governance (members,
      * visibility, archive/restore itself) stays possible while archived.
      */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.MANDATORY)
     public Project requireWritable(UUID projectId, UUID requestingUserId) {
         Project project = getForMember(projectId, requestingUserId);
         requireActive(project.id());
@@ -141,9 +142,9 @@ public class ProjectAccessService {
     }
 
     /** @throws ProjectArchivedException if the project is archived (caller already checked visibility). */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.MANDATORY)
     public void requireActive(UUID projectId) {
-        if (projectRepository.findById(projectId).map(Project::isArchived).orElse(false)) {
+        if (!projectRepository.lockActive(projectId)) {
             throw new ProjectArchivedException();
         }
     }

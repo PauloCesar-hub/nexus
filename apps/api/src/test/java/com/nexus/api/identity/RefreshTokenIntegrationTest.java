@@ -86,6 +86,17 @@ class RefreshTokenIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void reuseOfExpiredRotatedTokenRevokesLiveSuccessor() throws Exception {
+        String original = login(register()).get("refreshToken").asString();
+        String successor = json(refresh(original), 200).get("refreshToken").asString();
+        jdbc.update("UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE token_hash = ?",
+                sha256(original));
+
+        assertThat(refresh(original).statusCode()).isEqualTo(401);
+        assertThat(refresh(successor).statusCode()).isEqualTo(401);
+    }
+
+    @Test
     void concurrentLogoutAndRotationLeaveNoLiveRefreshTokenInTheFamily() throws Exception {
         String first = login(register()).get("refreshToken").asString();
         String current = json(refresh(first), 200).get("refreshToken").asString();

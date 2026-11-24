@@ -41,9 +41,8 @@ public class PasswordResetService {
     @Transactional
     public void requestReset(String rawEmail) {
         parse(rawEmail).flatMap(userRepository::findByEmail).filter(User::isActive)
-                // Cooldown (ADR-023): repeated requests must not turn into a mail bomb.
-                .filter(user -> !tokens.recentlyIssued(user.id(), TokenPurpose.PASSWORD_RESET))
-                .ifPresent(user -> emails.passwordReset(user, tokens.issue(user.id(), TokenPurpose.PASSWORD_RESET)));
+                .ifPresent(user -> tokens.issueIfDue(user.id(), TokenPurpose.PASSWORD_RESET)
+                        .ifPresent(token -> emails.passwordReset(user, token)));
     }
 
     /**

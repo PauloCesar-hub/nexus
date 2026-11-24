@@ -44,7 +44,7 @@ public class SoleOwnerDeactivationGuard implements AccountDeactivationGuard {
                 .id();
         for (UUID organizationId : memberRepository.findOrganizationIdsByUserAndRole(userId, ownerRoleId)) {
             organizationRepository.lockById(organizationId);
-            if (memberRepository.countByOrganizationIdAndRoleId(organizationId, ownerRoleId) <= 1) {
+            if (!memberRepository.hasOtherActiveMemberWithRole(organizationId, ownerRoleId, userId)) {
                 return true;
             }
         }
