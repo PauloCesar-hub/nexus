@@ -89,3 +89,5 @@ as the template for structure.
 what was actually learned while building each piece — the outbox pattern,
 idempotency, Kubernetes, observability, distributed systems tradeoffs. Write
 in it as topics get implemented, not retroactively.
+
+- License: [Proprietary — all rights reserved](LICENSE).
