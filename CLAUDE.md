@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-016).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-017).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -66,7 +66,11 @@ if you change a rule here, change the test.
   `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
   EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
 - String case conversion of input: always `Locale.ROOT`.
-- Schema is owned by Flyway (`db/migration`, next: `V8__`). Hibernate is
+- User text (comments, descriptions) is stored verbatim and returned as
+  plain text; the API never renders HTML - clients escape (ADR-016).
+- Set-like relations (labels on issues) use idempotent writes
+  (`ON CONFLICT DO NOTHING`), not versions.
+- Schema is owned by Flyway (`db/migration`, next: `V9__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
