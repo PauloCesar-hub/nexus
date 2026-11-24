@@ -99,7 +99,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V19__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V20__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:

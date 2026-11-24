@@ -61,13 +61,13 @@ public class ProjectMembershipService {
     @Transactional
     public ProjectMember add(UUID projectId, UUID callerId, String email) {
         Project project = projectAccessService.requireManage(projectId, callerId);
-        UUID userId = userDirectory.findActiveUserIdByEmail(email)
-                .filter(id -> organizationAccessService.isMember(project.organizationId(), id))
+        UUID userId = userDirectory.findActiveUserIdByEmail(email).orElseThrow(ProjectUserNotFoundException::new);
+        UUID membershipId = organizationAccessService.lockMembershipId(project.organizationId(), userId)
                 .orElseThrow(ProjectUserNotFoundException::new);
         if (memberRepository.existsByProjectIdAndUserId(projectId, userId)) {
             throw new AlreadyProjectMemberException();
         }
-        ProjectMember member = memberRepository.save(ProjectMember.join(projectId, userId));
+        ProjectMember member = memberRepository.save(ProjectMember.join(projectId, userId, membershipId));
         eventPublisher.publishEvent(new ProjectMembershipChanged(projectId, userId, true, callerId, Instant.now()));
         return member;
     }

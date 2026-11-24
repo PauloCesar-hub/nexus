@@ -38,18 +38,14 @@ lose the publish. The standard answer is the **transactional outbox**.
 ### Relaying
 `OutboxRelay` is `@Scheduled`, polls every 500 ms, and is switched with
 `nexus.outbox.relay.enabled`.
-- **One transaction per event.**
-  1. Claim the oldest due row with `FOR UPDATE SKIP LOCKED`, so several
-     instances never block each other or take the same row.
-  2. Run every `IntegrationEventConsumer` of its type **inside** that
-     transaction.
-  3. Mark the row published.
-  - For effects in this database, a successful delivery and its effects
-    commit together, so they happen once.
-  - A consumer failure rolls all of it back.
-- **Retry.** After a failure, a new transaction sets `attempts + 1`,
-  `last_error` (the exception **class** only; messages may contain data) and
-  `available_at = now + 2^(attempts-1) s`, capped at 5 minutes.
+- **Claim and delivery.** The relay reserves an event using
+  `FOR UPDATE SKIP LOCKED`, increments its attempt counter, and sets a
+  one-minute lease. Consumer writes and the publication marker then commit
+  in a separate transaction while holding the event lock.
+- **Retry.** A failing delivery rolls back the consumer changes. The
+  reservation stays in force until the retry is recorded or the lease
+  expires. Only the current attempt can update its outcome. The retry delay
+  is `2^(attempts-1)` seconds, capped at five minutes.
 - **Dead rows.** After 10 attempts the row is **dead**: kept, logged at ERROR,
   never retried automatically. This is the outbox's dead-letter state. A
   payload that cannot be read (unknown type, broken JSON) is dead at once:
@@ -68,9 +64,8 @@ lose the publish. The standard answer is the **transactional outbox**.
 - **Retention.** Published rows are purged after 7 days. Dead rows are kept.
 
 ### Consumers moved to the outbox
-- `AssigneeReconciliation` and `OrganizationDepartureListener` no longer use
-  `AFTER_COMMIT` + `REQUIRES_NEW`. They are `IntegrationEventConsumer`s, so
-  their effects are now guaranteed: retried until they succeed.
+- `AssigneeReconciliation` runs as an `IntegrationEventConsumer` and
+  participates in the relay's retry policy.
 - **Bug found and fixed (cross-tenant).**
   - Leaving organization A made `AssigneeReconciliation` re-check the
     person's assignments in **every** organization.
@@ -78,14 +73,10 @@ lose the publish. The standard answer is the **transactional outbox**.
     tenant, which ADR-022 forbids, so the cleanup could never succeed.
   - It now stays inside A (`ProjectAccessService.isInOrganization`).
   - Regression test: `CrossTenantReconciliationIntegrationTest`.
-- **Late delivery made real.** The departure cleanup now deletes only the
-  project memberships created **at or before the departure**.
-  - If the person re-joins and is added to a project before the cleanup
-    arrives, that new membership is kept.
-  - Known window, normally under a second: between a departure and its
-    cleanup, the old memberships still exist. They grant nothing while the
-    person is outside the organization. If the person re-joins inside the
-    window, the old memberships are removed when the cleanup arrives.
+- **Project access revocation.** Project grants reference the organization
+  membership that authorized them. PostgreSQL removes those grants in the
+  same transaction as the organization departure, including when the relay
+  is paused. Grants made after a rejoin reference the new membership.
 
 ### What stays in the request transaction
 The audit trail (ADR-024) still records `BEFORE_COMMIT`. It must commit with
@@ -94,8 +85,8 @@ independently.
 
 ## Consequences
 - **Cost.** One extra INSERT per integration event in the business
-  transaction (on top of the audit row). Then the relay does one small
-  transaction per event.
+  transaction (on top of the audit row). The relay uses one reservation
+  transaction and one delivery transaction per event.
 - **Tests.** Integration tests run with the relay **disabled**
   (`src/test/resources/application.properties`) and call
   `OutboxRelay.drainAll()` where they expect a reaction, which makes them
@@ -108,7 +99,7 @@ independently.
   Metrics and an alert on dead rows belong to Phase 9.
 
 ## Verification
-- `OutboxIntegrationTest` (7 tests) covers:
+- `OutboxIntegrationTest` covers:
   - the row is written with the change, carrying tenant and caller;
   - a rolled-back change leaves no row;
   - delivery happens exactly once, with the context replayed and cleared

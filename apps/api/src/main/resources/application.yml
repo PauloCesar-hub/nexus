@@ -9,6 +9,7 @@ spring:
     hikari:
       pool-name: nexus-hikari
       maximum-pool-size: 10
+      connection-timeout: ${NEXUS_DB_CONNECTION_TIMEOUT_MS:3000}
       minimum-idle: 2
 
   jpa:
@@ -67,6 +68,9 @@ management:
       show-details: when-authorized
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db
   health:
     readinessstate:
       enabled: true
@@ -104,7 +108,7 @@ nexus:
   security:
     jwt:
       # DEV ONLY. This default is committed to source control on purpose so
-      # `./mvnw spring-boot:run` works out of the box locally - it must
+      # the explicit dev profile works out of the box locally - it must
       # never be used outside local dev. Override via the NEXUS_JWT_SECRET
       # env var in every other environment. Needs to be >= 32 bytes for
       # HS256 (JwtTokenIssuer fails fast at startup otherwise).

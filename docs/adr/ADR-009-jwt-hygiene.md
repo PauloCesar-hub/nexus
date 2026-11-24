@@ -36,8 +36,8 @@ Findings:
   `identity.application.query.CurrentUserQuery`; a valid token of a deleted or
   deactivated user gets 401 there.
 - `JwtSecretGuard` refuses to start when the secret starts with `dev-only-`
-  unless no profile, or only `dev`/`test`, is active. The `docker` profile is
-  deliberately NOT exempt: it runs the deployable image.
+  unless at least one profile is explicitly selected and all active profiles
+  are `dev` or `test`. Deployments supply a private signing secret.
 - Settings (`issuer`, `audience`, `clock-skew-seconds`) have defaults in
   `JwtProperties`; only the secret must be provided.
 

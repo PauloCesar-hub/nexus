@@ -10,6 +10,8 @@ public interface OrganizationMemberRepository {
 
     boolean existsByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
+    Optional<UUID> lockMembershipId(UUID organizationId, UUID userId);
+
     Optional<OrganizationMember> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
     OrganizationMember save(OrganizationMember member);

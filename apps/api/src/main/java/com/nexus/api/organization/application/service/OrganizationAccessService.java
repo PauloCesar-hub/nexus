@@ -4,8 +4,10 @@ import com.nexus.api.organization.domain.model.Organization;
 import com.nexus.api.organization.domain.repository.OrganizationMemberRepository;
 import com.nexus.api.organization.domain.repository.OrganizationRepository;
 import com.nexus.api.shared.security.TenantContext;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -87,6 +89,12 @@ public class OrganizationAccessService {
     @Transactional(readOnly = true)
     public boolean isMember(UUID organizationId, UUID userId) {
         return granted(organizationId, organizationMemberRepository.existsByOrganizationIdAndUserId(organizationId, userId));
+    }
+
+    /** Locks the membership generation against removal until the project grant commits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UUID> lockMembershipId(UUID organizationId, UUID userId) {
+        return organizationMemberRepository.lockMembershipId(organizationId, userId);
     }
 
     /**

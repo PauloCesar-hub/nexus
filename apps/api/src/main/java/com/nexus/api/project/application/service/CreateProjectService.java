@@ -1,5 +1,6 @@
 package com.nexus.api.project.application.service;
 
+import com.nexus.api.organization.application.service.OrganizationAccessDeniedException;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
 import com.nexus.api.organization.application.service.OrganizationPermission;
 import com.nexus.api.project.application.command.CreateProjectCommand;
@@ -66,7 +67,9 @@ public class CreateProjectService {
         Project project = Project.create(command.organizationId(), command.name(), key, command.description(), visibility);
         Project saved = projectRepository.save(project);
 
-        projectMemberRepository.save(ProjectMember.join(saved.id(), command.creatorUserId()));
+        UUID membershipId = organizationAccessService.lockMembershipId(command.organizationId(), command.creatorUserId())
+                .orElseThrow(OrganizationAccessDeniedException::new);
+        projectMemberRepository.save(ProjectMember.join(saved.id(), command.creatorUserId(), membershipId));
 
         eventPublisher.publishEvent(new ProjectCreated(
                 saved.organizationId(), saved.id(), saved.name(), saved.key().value(), Instant.now()));
