@@ -140,4 +140,5 @@ logging:
     org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
   pattern:
     # trace_id / span_id in every log line (project brief, section 21)
-    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-}]"
+    # + user_id / tenant_id (ADR-022): who did it, in which organization.
+    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-}] [u=%X{user_id:-} t=%X{tenant_id:-}]"
