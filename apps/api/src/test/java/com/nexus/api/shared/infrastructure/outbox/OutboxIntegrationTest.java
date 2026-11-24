@@ -219,6 +219,7 @@ class OutboxIntegrationTest extends AbstractPostgresIntegrationTest {
                         .getBeanProvider(com.nexus.api.shared.infrastructure.messaging.EventBroker.class),
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
                         .getBeanProvider(com.nexus.api.shared.infrastructure.messaging.EventSubscription.class),
+                new com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents(jdbc),
                 true, 1, 10, Duration.ofDays(7));
         try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
             var inFlight = worker.submit(first::drain);
@@ -234,6 +235,21 @@ class OutboxIntegrationTest extends AbstractPostgresIntegrationTest {
         int attempts = jdbc.queryForObject("SELECT attempts FROM outbox_events WHERE id = ?", Integer.class, eventId);
         assertThat(deliveries).isEqualTo(1);
         assertThat(attempts).isEqualTo(1);
+    }
+
+    @Test
+    void aRedeliveredEventIsSkippedByConsumersThatAlreadyProcessedIt() throws Exception {
+        UUID eventId = eventOf(createIssue("COUNT-dup"));
+        relay.drainAll();
+        // Deliberate duplicate (ADR-028): the same row delivered again, e.g. after a lease expired.
+        jdbc.update("UPDATE outbox_events SET published_at = NULL, available_at = now() WHERE id = ?", eventId);
+        relay.drainAll();
+
+        assertThat(probe.deliveries.get(eventId)).as("effects happen once").hasValue(1);
+        assertThat(jdbc.queryForObject("SELECT published_at IS NOT NULL FROM outbox_events WHERE id = ?", Boolean.class,
+                eventId)).as("the duplicate still completes").isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_events WHERE event_id = ? AND consumer = ?",
+                Integer.class, eventId, "ProbeConsumer")).isEqualTo(1);
     }
 
     @Test

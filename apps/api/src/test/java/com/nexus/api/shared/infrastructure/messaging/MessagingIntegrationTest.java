@@ -187,6 +187,18 @@ class MessagingIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void theSameMessageDeliveredTwiceHasItsEffectOnce() throws Exception {
+        UUID eventId = eventOf(createIssue("MQ-OK-duplicate"));
+        relay.drainAll();
+        Message original = rabbit.receive(TAP, 5_000);
+        await(() -> probe.deliveries.containsKey(eventId));
+        // Deliberate duplicate (ADR-028): the very same message published again.
+        rabbit.send(EventTopology.EXCHANGE, "issue.IssueCreated", original);
+        Thread.sleep(1_500);
+        assertThat(probe.deliveries.get(eventId)).hasValue(1);
+    }
+
+    @Test
     void aFailingConsumerIsRetriedThroughTheRetryQueueUntilItSucceeds() throws Exception {
         UUID eventId = eventOf(createIssue("MQ-FLAKY-retry"));
         relay.drainAll();

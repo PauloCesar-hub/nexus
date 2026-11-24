@@ -1,5 +1,6 @@
 package com.nexus.api.shared.infrastructure.messaging;
 
+import com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents;
 import com.nexus.api.shared.infrastructure.outbox.IntegrationEventTypes;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +66,7 @@ public class MessagingConfig {
     @Bean
     SmartLifecycle subscriptionContainers(List<EventSubscription> subscriptions, ConnectionFactory connectionFactory,
                                           IntegrationEventTypes types, TransactionTemplate transactions,
+                                          ProcessedEvents processedEvents,
                                           @Value("${spring.rabbitmq.listener.simple.auto-startup:true}") boolean autoStart) {
         List<SimpleMessageListenerContainer> containers = new ArrayList<>();
         for (EventSubscription s : subscriptions) {
@@ -73,7 +75,7 @@ public class MessagingConfig {
             container.setAcknowledgeMode(AcknowledgeMode.MANUAL);
             container.setPrefetchCount(10);
             container.setDefaultRequeueRejected(false);
-            container.setMessageListener(new SubscriptionListener(s, types, transactions));
+            container.setMessageListener(new SubscriptionListener(s, types, transactions, processedEvents));
             container.afterPropertiesSet();
             containers.add(container);
         }

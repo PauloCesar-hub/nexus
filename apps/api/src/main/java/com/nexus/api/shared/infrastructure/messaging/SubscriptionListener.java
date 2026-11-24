@@ -1,6 +1,7 @@
 package com.nexus.api.shared.infrastructure.messaging;
 
 import com.nexus.api.shared.application.event.IntegrationEvent;
+import com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents;
 import com.nexus.api.shared.infrastructure.outbox.IntegrationEventTypes;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
@@ -42,11 +43,14 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
     private final EventSubscription subscription;
     private final IntegrationEventTypes types;
     private final TransactionTemplate transactions;
+    private final ProcessedEvents processedEvents;
 
-    SubscriptionListener(EventSubscription subscription, IntegrationEventTypes types, TransactionTemplate transactions) {
+    SubscriptionListener(EventSubscription subscription, IntegrationEventTypes types, TransactionTemplate transactions,
+                         ProcessedEvents processedEvents) {
         this.subscription = subscription;
         this.types = types;
         this.transactions = transactions;
+        this.processedEvents = processedEvents;
     }
 
     @Override
@@ -71,7 +75,9 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
         }
         try {
             enterContext(message, eventId);
-            transactions.executeWithoutResult(status -> subscription.consumer().consume(event, eventId));
+            // Duplicate deliveries (crash before ack, outbox re-publish) are skipped here (ADR-028).
+            transactions.executeWithoutResult(status ->
+                    processedEvents.consumeOnce(subscription.consumer(), event, eventId));
             channel.basicAck(tag, false);
         } catch (RuntimeException failure) {
             boolean exhausted = attempt >= subscription.maxAttempts();
