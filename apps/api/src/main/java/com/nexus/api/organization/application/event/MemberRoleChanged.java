@@ -1,4 +1,4 @@
-package com.nexus.api.organization.domain.event;
+package com.nexus.api.organization.application.event;
 
 import java.time.Instant;
 import java.util.UUID;

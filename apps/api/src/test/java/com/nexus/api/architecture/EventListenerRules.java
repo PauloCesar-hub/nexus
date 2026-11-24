@@ -76,12 +76,24 @@ final class EventListenerRules {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 TransactionPhase phase = method.getAnnotationOfType(TransactionalEventListener.class).phase();
+                if (phase == TransactionPhase.BEFORE_COMMIT && isAuditTrail(method)) {
+                    return;   // ADR-024: the audit record must commit WITH the action, or not at all
+                }
                 if (phase != TransactionPhase.AFTER_COMMIT) {
                     events.add(SimpleConditionEvent.violated(method,
                             method.getFullName() + " uses phase " + phase + "; must be AFTER_COMMIT"));
                 }
             }
         };
+    }
+
+    /**
+     * The ONE exception (ADR-024): the audit context's recorder writes in the
+     * business transaction on purpose - "no audit, no action" - so a failed
+     * audit write rolls the action back, and the request holds one connection.
+     */
+    private static boolean isAuditTrail(JavaMethod method) {
+        return method.getOwner().getPackageName().contains(".audit.application.");
     }
 
     /** Domain events and cross-context integration events (ADR-014) alike. */

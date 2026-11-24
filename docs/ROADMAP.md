@@ -287,19 +287,18 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 4 - Audit log (brief section 12)
 
-- [ ] **4.1** `audit` bounded context over the existing `audit_events`
-      table. Event envelope: `eventId, tenantId, actorId, type, timestamp,
-      resourceId, metadata`. Types listed in the brief (USER_CREATED,
-      ISSUE_CREATED/UPDATED/ASSIGNED, PROJECT_CREATED, ROLE_CHANGED,
-      DEPLOYMENT_*, INCIDENT_CREATED).
-- [ ] **4.2** Write path from domain events (after Phase 5 it consumes from
-      the broker; before that, AFTER_COMMIT listener). Append-only: revoke
-      UPDATE/DELETE on the table, consider hash-chaining.
-- [ ] **4.3** Read API `GET /audit-events` (tenant-scoped, paginated,
-      filterable) + tenant-escape tests. Add index for
-      `(tenant_id, occurred_at)`.
-- [ ] **4.4** Note: `UserRegistered` has no tenant (user exists before any
-      org) - decide what `tenant_id` means for it (nullable? system tenant?).
+- [x] **4.1-4.4** *(done 2026-11-24, ADR-024)*: `audit` context over
+      `audit_events`; 16 event types recorded from integration events (moved
+      to `<context>.application.event`) **in the business transaction**
+      (BEFORE_COMMIT - "no audit, no action", the one exception to ADR-008);
+      tenant from the event or `TenantContext`; metadata ids/enums only (no
+      user text, no e-mails); append-only by trigger (UPDATE/DELETE/TRUNCATE
+      refused; hash-chaining deferred, see ADR); `USER_REGISTERED` has a NULL
+      tenant (platform event); `GET /organizations/{id}/audit-events` with
+      `audit.read` (OWNER/ADMIN), keyset + filters + EXPLAIN-checked index.
+      Mutation 8/8.
+- [ ] **4.5** Audit what has no event yet: label CRUD, comment edit/delete,
+      password change/reset, deactivation, login/logout (security events).
 
 ## Phase 5 - Event-driven core (brief sections 13-15)
 

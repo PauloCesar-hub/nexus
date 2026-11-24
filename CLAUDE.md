@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-024).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-025).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -75,7 +75,14 @@ if you change a rule here, change the test.
   the SHA-256, consume with a conditional UPDATE.
 - Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
   enforced by `architecture.EventListenerArchitectureTest` (ADR-008). A
-  listener that writes must call services with `REQUIRES_NEW`.
+  listener that writes must call services with `REQUIRES_NEW`. ONE exception:
+  `audit.application` records BEFORE_COMMIT, in the business transaction
+  ("no audit, no action", ADR-024).
+- Audit (ADR-024): every state-changing action publishes an integration event
+  (`<context>.application.event`) and `AuditRecorder` maps it. New action =
+  new event + mapping + test. Metadata: ids and enums ONLY - never user text
+  or e-mails. `audit_events` is append-only (trigger); never write tests that
+  UPDATE/DELETE it.
 - Invariants spanning several rows (e.g. "at least one OWNER") are checked
   under a row lock of the aggregate root (`lockById`, SELECT ... FOR UPDATE),
   and permissions are re-checked under that lock (ADR-013).
@@ -87,7 +94,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V16__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V17__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:

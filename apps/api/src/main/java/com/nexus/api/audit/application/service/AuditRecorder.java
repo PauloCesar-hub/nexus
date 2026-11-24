@@ -1,0 +1,199 @@
+package com.nexus.api.audit.application.service;
+
+import com.nexus.api.audit.domain.model.AuditEvent;
+import com.nexus.api.audit.domain.model.AuditEventType;
+import com.nexus.api.audit.domain.repository.AuditEventRepository;
+import com.nexus.api.identity.application.event.UserRegistered;
+import com.nexus.api.issue.application.event.AssigneeRemovedOnAccessLoss;
+import com.nexus.api.issue.application.event.CommentAdded;
+import com.nexus.api.issue.application.event.IssueAssigned;
+import com.nexus.api.issue.application.event.IssueCreated;
+import com.nexus.api.issue.application.event.IssueStatusChanged;
+import com.nexus.api.issue.application.event.IssueTrashChanged;
+import com.nexus.api.issue.application.event.IssueUpdated;
+import com.nexus.api.organization.application.event.MemberJoinedOrganization;
+import com.nexus.api.organization.application.event.MemberRemovedFromOrganization;
+import com.nexus.api.organization.application.event.MemberRoleChanged;
+import com.nexus.api.organization.application.event.OrganizationCreated;
+import com.nexus.api.project.application.event.ProjectArchiveChanged;
+import com.nexus.api.project.application.event.ProjectCreated;
+import com.nexus.api.project.application.event.ProjectMembershipChanged;
+import com.nexus.api.project.application.event.ProjectVisibilityChanged;
+import com.nexus.api.shared.security.AuthenticatedPrincipal;
+import com.nexus.api.shared.security.CurrentPrincipalHolder;
+import com.nexus.api.shared.security.TenantContext;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Turns integration events into audit records (ROADMAP 4.1/4.2, ADR-024).
+ *
+ * <p><b>BEFORE_COMMIT, in the business transaction</b> - the one sanctioned
+ * exception to ADR-008 ({@code EventListenerRules} allows it only in
+ * {@code audit.application}): the action and its record commit together or
+ * not at all. No crash window loses a record, a failed audit write fails the
+ * action ("no audit, no action"), and the request keeps ONE pool connection
+ * (AFTER_COMMIT + REQUIRES_NEW would need two - ADR-023).
+ *
+ * <p><b>Tenant</b> (ADR-022): the event's organization when it carries one,
+ * else the request's {@link TenantContext}; both present and different, or a
+ * tenant-scoped event with neither, is a bug and fails the action.
+ * <b>Actor</b>: the authenticated caller; for registration (anonymous) the
+ * new user. <b>Metadata</b>: ids and enum values only - never titles,
+ * comment bodies, names or e-mails.
+ */
+@Component
+public class AuditRecorder {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final AuditEventRepository repository;
+
+    public AuditRecorder(AuditEventRepository repository) {
+        this.repository = repository;
+    }
+
+    // --- identity (platform level: no tenant, ROADMAP 4.4)
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(UserRegistered e) {
+        repository.append(AuditEvent.record(null, e.userId(), AuditEventType.USER_REGISTERED, e.userId(), "{}",
+                e.occurredAt()));
+    }
+
+    // --- organization
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(OrganizationCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.ORGANIZATION_CREATED, e.organizationId(),
+                meta("slug", e.slug()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(MemberJoinedOrganization e) {
+        tenantScoped(e.organizationId(), AuditEventType.MEMBER_ADDED, e.userId(), meta("roleId", e.roleId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(MemberRoleChanged e) {
+        tenantScoped(e.organizationId(), AuditEventType.ROLE_CHANGED, e.userId(),
+                meta("from", e.oldRole(), "to", e.newRole()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(MemberRemovedFromOrganization e) {
+        tenantScoped(e.organizationId(), AuditEventType.MEMBER_REMOVED, e.userId(), meta("role", e.role()),
+                e.occurredAt());
+    }
+
+    // --- project
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(ProjectCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.PROJECT_CREATED, e.projectId(), meta("key", e.key()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(ProjectVisibilityChanged e) {
+        tenantScoped(e.organizationId(), AuditEventType.PROJECT_VISIBILITY_CHANGED, e.projectId(),
+                meta("from", e.oldVisibility(), "to", e.newVisibility()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(ProjectMembershipChanged e) {
+        tenantScoped(null, e.added() ? AuditEventType.PROJECT_MEMBER_ADDED : AuditEventType.PROJECT_MEMBER_REMOVED,
+                e.projectId(), meta("userId", e.userId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(ProjectArchiveChanged e) {
+        tenantScoped(null, e.archived() ? AuditEventType.PROJECT_ARCHIVED : AuditEventType.PROJECT_RESTORED,
+                e.projectId(), meta(), e.occurredAt());
+    }
+
+    // --- issue
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IssueCreated e) {
+        tenantScoped(null, AuditEventType.ISSUE_CREATED, e.issueId(), meta("projectId", e.projectId()),
+                e.occurredAt());   // the title is user text: deliberately not recorded
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IssueUpdated e) {
+        tenantScoped(null, AuditEventType.ISSUE_UPDATED, e.issueId(), meta("fields", e.changedFields()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IssueAssigned e) {
+        tenantScoped(null, AuditEventType.ISSUE_ASSIGNED, e.issueId(),
+                meta("from", e.oldAssignee(), "to", e.newAssignee()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IssueStatusChanged e) {
+        tenantScoped(null, AuditEventType.ISSUE_STATUS_CHANGED, e.issueId(),
+                meta("from", e.oldStatus(), "to", e.newStatus()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IssueTrashChanged e) {
+        tenantScoped(null, e.trashed() ? AuditEventType.ISSUE_TRASHED : AuditEventType.ISSUE_RESTORED, e.issueId(),
+                meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AssigneeRemovedOnAccessLoss e) {
+        tenantScoped(null, AuditEventType.ISSUE_UNASSIGNED_ON_ACCESS_LOSS, e.projectId(),
+                meta("userId", e.userId(), "issueCount", e.issueCount()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(CommentAdded e) {
+        tenantScoped(null, AuditEventType.COMMENT_ADDED, e.issueId(), meta("commentId", e.commentId()),
+                e.occurredAt());   // the body is user text: deliberately not recorded
+    }
+
+    // --- helpers
+
+    private void tenantScoped(UUID eventTenant, AuditEventType type, UUID resourceId, Map<String, Object> metadata,
+                              Instant occurredAt) {
+        repository.append(AuditEvent.record(tenant(eventTenant, type), actor(), type, resourceId,
+                JSON.writeValueAsString(metadata), occurredAt));
+    }
+
+    static UUID tenant(UUID fromEvent, AuditEventType type) {
+        Optional<UUID> fromRequest = TenantContext.current();
+        if (fromEvent != null) {
+            if (fromRequest.isPresent() && !fromRequest.get().equals(fromEvent)) {
+                throw new IllegalStateException(type + " for tenant " + fromEvent + " inside a request of tenant "
+                        + fromRequest.get() + " (ADR-022/024)");
+            }
+            return fromEvent;
+        }
+        return fromRequest.orElseThrow(() -> new IllegalStateException(
+                type + " is tenant-scoped but no tenant is known for this request (ADR-024)"));
+    }
+
+    private static UUID actor() {
+        return CurrentPrincipalHolder.get().map(AuthenticatedPrincipal::userId).orElse(null);
+    }
+
+    private static Map<String, Object> meta(Object... keyValues) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i < keyValues.length; i += 2) {
+            map.put((String) keyValues[i], keyValues[i + 1]);
+        }
+        return map;
+    }
+}

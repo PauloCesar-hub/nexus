@@ -2,8 +2,8 @@ package com.nexus.api.organization.application.service;
 
 import com.nexus.api.identity.application.query.UserDirectory;
 import com.nexus.api.organization.application.event.MemberRemovedFromOrganization;
-import com.nexus.api.organization.domain.event.MemberJoinedOrganization;
-import com.nexus.api.organization.domain.event.MemberRoleChanged;
+import com.nexus.api.organization.application.event.MemberJoinedOrganization;
+import com.nexus.api.organization.application.event.MemberRoleChanged;
 import com.nexus.api.organization.domain.model.OrganizationMember;
 import com.nexus.api.organization.domain.model.Role;
 import com.nexus.api.organization.domain.repository.OrganizationMemberRepository;
