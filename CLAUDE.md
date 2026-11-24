@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-022).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-023).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -106,6 +106,11 @@ if you change a rule here, change the test.
 
 ## Security conventions (do not weaken)
 
+- Tenant (ADR-022): never from the client (no header/claim). It is the
+  organization of the addressed resource, entered via `TenantContext` by
+  `OrganizationAccessService` only when access is GRANTED; one per request.
+  Request-scoped state (principal, tenant, MDC) is cleared in
+  `JwtAuthenticationFilter`'s finally - keep new thread-locals there too.
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
 - Can see it but the role may not do it = **403 `forbidden`** (ADR-013).

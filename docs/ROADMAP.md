@@ -271,11 +271,12 @@ The schema already has most of these tables; no code uses them yet.
       verified e-mail required, NO auto-link to an existing local account.
       Keycloak 26.4.2 in docker compose with a PKCE-S256-only public client.
       Mutation 7/7; manual end-to-end PKCE run against real Keycloak.)*
-- [ ] **3.3 Tenant context in the token / request:** the pipeline in the
-      brief is Authentication -> Identity -> Tenant -> Authorization ->
-      Resource. Decide how a request names its tenant (path vs. header vs.
-      token claim), resolve it once, and put `tenant_id` in
-      `CurrentPrincipalHolder`/MDC for logging and audit.
+- [x] **3.3 Tenant context** *(done 2026-11-24, ADR-022: the tenant is the
+      organization of the addressed resource, recorded by
+      `OrganizationAccessService` when it GRANTS access - never a header or
+      claim; one tenant per request (a second one fails loudly);
+      `tenant_id` + `user_id` in the MDC and every log line; cleared in the
+      filter's finally. Mutation 6/6.)*
 - [ ] **3.4 Rate limit login/register** (see Phase 7) and lockout policy.
 
 ## Phase 4 - Audit log (brief section 12)
