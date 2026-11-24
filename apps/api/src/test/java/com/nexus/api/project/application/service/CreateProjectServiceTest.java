@@ -18,6 +18,7 @@ import com.nexus.api.project.domain.model.ProjectMember;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
 import com.nexus.api.project.domain.repository.ProjectRepository;
 import com.nexus.api.project.domain.valueobject.ProjectKey;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +50,8 @@ class CreateProjectServiceTest {
         when(projectRepository.existsByOrganizationIdAndKey(orgId, ProjectKey.of("NEXUS"))).thenReturn(false);
         when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
         when(projectMemberRepository.save(any(ProjectMember.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        when(organizationAccessService.lockMembershipId(orgId, creatorId)).thenReturn(Optional.of(UUID.randomUUID()));
 
         var service = new CreateProjectService(
                 projectRepository, projectMemberRepository, organizationAccessService, eventPublisher);

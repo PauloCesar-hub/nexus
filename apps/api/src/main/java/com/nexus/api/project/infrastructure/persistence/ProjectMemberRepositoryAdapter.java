@@ -62,9 +62,4 @@ public class ProjectMemberRepositoryAdapter implements ProjectMemberRepository {
                 .setParameter("projectId", projectId);
         return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }
-
-    @Override
-    public int deleteAllForUserInOrganization(UUID organizationId, UUID userId, java.time.Instant before) {
-        return jpaRepository.deleteAllForUserInOrganization(organizationId, userId, before);
-    }
 }

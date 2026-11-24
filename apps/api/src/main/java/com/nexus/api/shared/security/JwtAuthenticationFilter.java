@@ -8,10 +8,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.slf4j.MDC;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -83,7 +85,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 } catch (InvalidTokenException invalid) {
                     write(response, HttpStatus.UNAUTHORIZED, "invalid_token",
                             "The provided access token is invalid or expired.");
-                    return; // reject here - do not let an invalid token reach any controller
+                    return;
+                } catch (DataAccessResourceFailureException | CannotCreateTransactionException unavailable) {
+                    write(response, HttpStatus.SERVICE_UNAVAILABLE, "database_unavailable",
+                            "Service temporarily unavailable.");
+                    return;
                 }
             }
 

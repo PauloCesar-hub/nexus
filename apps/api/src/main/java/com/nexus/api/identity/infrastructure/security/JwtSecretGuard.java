@@ -13,11 +13,8 @@ import org.springframework.stereotype.Component;
  * <p>"Development secret" = any value starting with {@value #DEV_SECRET_PREFIX}
  * (the default in {@code application.yml}), so no literal is duplicated here.
  *
- * <p>Allowed only when NO profile is active (plain {@code ./mvnw
- * spring-boot:run}) or when every active profile is {@code dev} or
- * {@code test}. Deliberately NOT allowed for {@code docker}: that profile runs
- * the deployable image, which must get {@code NEXUS_JWT_SECRET} from the
- * environment like any real deployment.
+ * <p>Allowed only with explicit dev or test profiles. Other environments
+ * supply their own secret, including deployments with no active profile.
  */
 @Component
 public class JwtSecretGuard {
@@ -34,7 +31,8 @@ public class JwtSecretGuard {
         if (secret == null || !secret.startsWith(DEV_SECRET_PREFIX)) {
             return;
         }
-        boolean devOnly = Arrays.stream(activeProfiles).allMatch(PROFILES_ALLOWING_DEV_SECRET::contains);
+        boolean devOnly = activeProfiles.length > 0
+                && Arrays.stream(activeProfiles).allMatch(PROFILES_ALLOWING_DEV_SECRET::contains);
         if (!devOnly) {
             throw new IllegalStateException("Refusing to start: the development JWT secret is in use with profiles "
                     + Arrays.toString(activeProfiles) + ". Set NEXUS_JWT_SECRET (>= 32 random bytes).");
