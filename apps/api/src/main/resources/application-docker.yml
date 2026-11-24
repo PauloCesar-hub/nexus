@@ -5,6 +5,9 @@ spring:
     host: mailpit
   rabbitmq:
     host: rabbitmq
+  data:
+    redis:
+      host: redis
 
 # OTLP export intentionally not configured: docker-compose has no
 # otel-collector service yet (ROADMAP Phase 9). When it is added, restore:
@@ -19,3 +22,7 @@ nexus:
       issuer: ${NEXUS_OIDC_ISSUER:http://localhost:8180/realms/nexus}
       jwks-uri: ${NEXUS_OIDC_JWKS_URI:http://keycloak:8080/realms/nexus/protocol/openid-connect/certs}
       allow-http-jwks: true
+
+  # Several processes (api + worker) in compose: realtime must fan out (ADR-032).
+  realtime:
+    fanout: redis

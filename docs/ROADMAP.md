@@ -349,10 +349,12 @@ The schema already has most of these tables; no code uses them yet.
       only if visible, `/user/queue/notifications`; access re-checked on
       every outgoing message; token expiry stops delivery; ids-only payloads
       after commit. Single instance until 6.2.)*
-- [ ] **6.2 Multi-instance fan-out** via Redis Pub/Sub; run two API
-      instances locally and prove a client on instance 2 gets an event from
-      instance 1. (Note `CurrentPrincipalHolder` is a `ThreadLocal`; WebSocket
-      handlers need their own principal propagation.)
+- [x] **6.2 Multi-instance fan-out** *(done 2026-11-24, ADR-032: Redis
+      Pub/Sub channel `nexus:realtime`; every api instance subscribes and
+      delivers to its own sessions; `nexus.realtime.fanout` = local/redis
+      (docker profile: redis). Proven with two real instances in one test.
+      Principal propagation for WebSocket was solved in 6.1 (session ->
+      user registry).)*
 - [ ] **6.3 Cache-aside** (not bare `@Cacheable`): TTL, invalidation on
       write, **stampede protection**, negative caching, hit/miss metrics;
       measure before/after.

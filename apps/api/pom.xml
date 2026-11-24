@@ -79,13 +79,13 @@
       <artifactId>flyway-database-postgresql</artifactId>
     </dependency>
 
-    <!--
-      Redis: intentionally NOT a dependency yet (ADR-006). No code path uses
-      it; the starter only added a health indicator that took the whole
-      /actuator/health DOWN when Redis was unreachable, plus lettuce/netty CVE
-      surface. Re-add with the first feature that needs it (cache, refresh
-      tokens, pub/sub) and decide its health-group membership then.
-    -->
+    <!-- Redis Pub/Sub for realtime fan-out across instances (ROADMAP 6.2, ADR-032). Back
+         under ADR-006's rule: it enters with its first code path and tests, and stays out
+         of /actuator/health (management.health.redis.enabled=false). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-redis</artifactId>
+    </dependency>
 
     <!-- Observability: Actuator + Micrometer + Prometheus registry -->
     <dependency>

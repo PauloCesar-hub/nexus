@@ -59,6 +59,19 @@ public abstract class AbstractPostgresIntegrationTest {
         return new Mailpit("http://" + mailpit.getHost() + ":" + mailpit.getMappedPort(8025));
     }
 
+    /**
+     * The shared containers' connection properties, for tests that start a SECOND
+     * application instance themselves (ROADMAP 6.2: two instances, one database).
+     */
+    protected static java.util.Map<String, Object> infrastructureProperties() {
+        return java.util.Map.of(
+                "spring.datasource.url", postgres.getJdbcUrl(),
+                "spring.datasource.username", postgres.getUsername(),
+                "spring.datasource.password", postgres.getPassword(),
+                "spring.mail.host", mailpit.getHost(),
+                "spring.mail.port", mailpit.getMappedPort(1025));
+    }
+
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
