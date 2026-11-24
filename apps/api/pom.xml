@@ -45,6 +45,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-mail</artifactId>
     </dependency>
+    <!-- Realtime gateway (ROADMAP 6.1, ADR-031): STOMP over WebSocket. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-websocket</artifactId>
+    </dependency>
     <!-- Event broker (ROADMAP 5.2, ADR-027): classic AMQP 0-9-1 client (spring-rabbit). Boot 4 also has
          spring-boot-starter-amqp, which is the AMQP 1.0 client - not used. -->
     <dependency>

@@ -16,6 +16,7 @@ class PublicEndpointsTest {
             "POST, /auth/password/reset",
             "POST, /auth/refresh",
             "POST, /auth/logout",
+            "GET,  /ws",
             "GET,  /actuator/health",
             "GET,  /actuator/health/liveness",
             "GET,  /actuator/health/readiness"

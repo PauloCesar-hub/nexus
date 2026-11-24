@@ -344,8 +344,11 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 6 - Realtime (section 16) and Cache (section 17)
 
-- [ ] **6.1 WebSocket gateway** for issue/project events, authenticated
-      (token on handshake), tenant-scoped subscriptions.
+- [x] **6.1 WebSocket gateway** *(done 2026-11-24, ADR-031: STOMP at `/ws`,
+      token in the CONNECT frame (never the URL), `/topic/projects/{id}`
+      only if visible, `/user/queue/notifications`; access re-checked on
+      every outgoing message; token expiry stops delivery; ids-only payloads
+      after commit. Single instance until 6.2.)*
 - [ ] **6.2 Multi-instance fan-out** via Redis Pub/Sub; run two API
       instances locally and prove a client on instance 2 gets an event from
       instance 1. (Note `CurrentPrincipalHolder` is a `ThreadLocal`; WebSocket
