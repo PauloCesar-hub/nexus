@@ -8,11 +8,10 @@ public interface RefreshTokenRepository {
 
     RefreshToken save(RefreshToken token);
 
-    /**
-     * SELECT ... FOR UPDATE: a concurrent refresh with the same token waits here
-     * and then sees the committed rotation, so it is detected as reuse.
-     */
-    Optional<RefreshToken> lockByHash(String tokenHash);
+    /** Locks the account row before reading or changing any of its refresh tokens. */
+    boolean lockOwnerByHash(String tokenHash);
+
+    Optional<RefreshToken> findByHash(String tokenHash);
 
     /** True only for the caller that flips rotated_at from null on a live token. */
     boolean markRotated(UUID tokenId);

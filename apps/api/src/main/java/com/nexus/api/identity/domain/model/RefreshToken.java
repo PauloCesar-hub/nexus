@@ -11,7 +11,7 @@ import java.util.UUID;
 /**
  * One member of a refresh-token family (ADR-020). Holds only the SHA-256 of
  * the secret. State changes (rotate, revoke) are conditional UPDATEs in the
- * repository, under a row lock - never load-modify-save.
+ * repository, under the owning user row lock - never load-modify-save.
  */
 @Entity
 @Table(name = "refresh_tokens")

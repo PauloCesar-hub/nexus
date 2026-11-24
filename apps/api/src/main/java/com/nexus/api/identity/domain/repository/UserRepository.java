@@ -22,6 +22,9 @@ public interface UserRepository {
 
     Optional<User> findByEmail(Email email);
 
+    /** Locks the account until commit if the version read during authentication is still current. */
+    boolean lockActiveVersion(UUID id, long version);
+
     boolean existsByEmail(Email email);
 
     User save(User user);

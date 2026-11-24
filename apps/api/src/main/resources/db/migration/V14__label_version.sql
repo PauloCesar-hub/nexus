@@ -1,0 +1,1 @@
+ALTER TABLE issue_labels ADD COLUMN version BIGINT NOT NULL DEFAULT 0;

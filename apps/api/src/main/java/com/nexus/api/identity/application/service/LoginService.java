@@ -76,7 +76,12 @@ public class LoginService {
                 .filter(u -> passwordMatches && !password.exceedsHashingLimit())
                 .orElseThrow(InvalidCredentialsException::new);
 
-        // Only after every check passed: failure paths stay write-free and equally timed.
+        // Recheck under the account lock before issuing a session. Password changes and
+        // deactivation update the same row before revoking sessions.
+        if (!userRepository.lockActiveVersion(user.id(), user.version())) {
+            throw new InvalidCredentialsException();
+        }
+
         return AuthenticatedSession.of(user, tokenIssuer.issueAccessToken(user), refreshTokens.startFamily(user.id()));
     }
 

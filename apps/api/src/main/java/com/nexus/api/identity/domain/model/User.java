@@ -90,6 +90,19 @@ public class User {
         return new User(UUID.randomUUID(), email, passwordHash, displayName, Instant.now());
     }
 
+    /**
+     * A user created on first sign-in through an external OIDC provider
+     * (ADR-021). The provider vouched for the address, so it starts verified.
+     * {@code unusableHash} hashes a secret nobody knows: password login is
+     * impossible (and still costs one BCrypt comparison) until the person sets
+     * a password through the reset flow.
+     */
+    public static User provisionExternal(Email email, String unusableHash, String displayName) {
+        User user = register(email, unusableHash, displayName);
+        user.emailVerifiedAt = user.createdAt;
+        return user;
+    }
+
     public UUID id() {
         return id;
     }

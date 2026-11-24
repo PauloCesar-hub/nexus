@@ -10,4 +10,9 @@ public record RegisterRequest(
         // limit, allowed characters) live in the domain: PlainPassword, ADR-007.
         @NotBlank @Size(max = 256) String password,
         @NotBlank @Size(max = 150) String displayName) {
+
+    @Override
+    public String toString() {
+        return "RegisterRequest[***]";
+    }
 }

@@ -22,8 +22,13 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
     }
 
     @Override
-    public Optional<RefreshToken> lockByHash(String tokenHash) {
-        return jpaRepository.lockByHash(tokenHash);
+    public boolean lockOwnerByHash(String tokenHash) {
+        return jpaRepository.lockOwnerByHash(tokenHash).isPresent();
+    }
+
+    @Override
+    public Optional<RefreshToken> findByHash(String tokenHash) {
+        return jpaRepository.findByTokenHash(tokenHash);
     }
 
     @Override
