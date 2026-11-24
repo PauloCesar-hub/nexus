@@ -139,6 +139,11 @@ nexus:
     # local = this process only (fine for one combined instance);
     # redis = Pub/Sub to every api instance - REQUIRED with split roles or replicas.
     fanout: ${NEXUS_REALTIME_FANOUT:local}
+  # ADR-033: in-process cache-aside. Invalidation across instances follows the
+  # same rule as realtime: more than one process -> redis.
+  cache:
+    enabled: ${NEXUS_CACHE_ENABLED:true}
+    invalidation: ${NEXUS_CACHE_INVALIDATION:${nexus.realtime.fanout}}
   mail:
     from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
   # Where the (future) web app lives: links in e-mails point there.
