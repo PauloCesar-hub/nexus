@@ -41,6 +41,7 @@ class LoginServiceTest {
         User user = User.register(Email.of("paulo@example.com"), "hashed-value", "Paulo");
         when(userRepository.findByEmail(Email.of("paulo@example.com"))).thenReturn(Optional.of(user));
         when(passwordHasher.matches("s3cret123", "hashed-value")).thenReturn(true);
+        when(userRepository.lockActiveVersion(user.id(), user.version())).thenReturn(true);
         when(tokenIssuer.issueAccessToken(user))
                 .thenReturn(new TokenIssuer.IssuedToken("jwt-token", Instant.now().plusSeconds(3600)));
         when(refreshTokens.startFamily(user.id()))
@@ -53,6 +54,21 @@ class LoginServiceTest {
         assertThat(session.refreshToken()).isEqualTo("refresh-token");
         assertThat(session.userId()).isEqualTo(user.id());
         assertThat(session.toString()).doesNotContain("jwt-token").doesNotContain("refresh-token");
+    }
+
+    @Test
+    void rejectsSessionWhenAccountChangesAfterPasswordValidation() {
+        Email email = Email.of("paulo@example.com");
+        User user = User.register(email, "old-hash", "Paulo");
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+        when(passwordHasher.matches("old-password", "old-hash")).thenReturn(true);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+
+        assertThatThrownBy(() -> service.handle(new LoginCommand(email.value(), "old-password")))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(userRepository).lockActiveVersion(user.id(), user.version());
+        verify(tokenIssuer, never()).issueAccessToken(any());
+        verify(refreshTokens, never()).startFamily(any());
     }
 
     @Test
@@ -154,6 +170,7 @@ class LoginServiceTest {
         User user = User.register(Email.of("cafe@example.com"), "hashed", "Cafe");
         when(userRepository.findByEmail(Email.of("cafe@example.com"))).thenReturn(Optional.of(user));
         when(passwordHasher.matches("caf\u00e9-senha", "hashed")).thenReturn(true);
+        when(userRepository.lockActiveVersion(user.id(), user.version())).thenReturn(true);
         when(tokenIssuer.issueAccessToken(user)).thenReturn(new TokenIssuer.IssuedToken("t", Instant.now()));
         when(refreshTokens.startFamily(user.id())).thenReturn(new RefreshTokens.Issued("r", Instant.now()));
         var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);

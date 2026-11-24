@@ -13,6 +13,7 @@ import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import java.util.Map;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -69,6 +70,13 @@ public class IssueExceptionHandler {
     public ResponseEntity<Map<String, Object>> onLabelNotFound(LabelNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "label_not_found", ex.getMessage()));
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> onConcurrentUpdate(OptimisticLockingFailureException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ProblemResponse.of(HttpStatus.CONFLICT, "concurrent_update",
+                        "The resource changed during this request. Reload it before retrying."));
     }
 
     @ExceptionHandler(LabelNameTakenException.class)

@@ -33,7 +33,8 @@ short access tokens plus a revocable refresh token.
 
 ### Families, rotation, reuse
 - A login starts a **family**. Each `POST /auth/refresh {refreshToken}`:
-  1. locks the token row (`SELECT ... FOR UPDATE`);
+  1. locks the owning user row, then reads the token in a new statement;
+     login, account changes, and refresh operations serialize on that user row;
   2. marks it rotated with a conditional UPDATE (`rotated_at IS NULL AND
      revoked_at IS NULL`);
   3. issues its successor in the same family, plus a new access token.

@@ -22,6 +22,10 @@ public interface UserJpaRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmail(Email email);
 
+    @Query(value = "SELECT id FROM users WHERE id = :id AND version = :version AND is_active FOR UPDATE",
+            nativeQuery = true)
+    Optional<UUID> lockActiveVersion(@Param("id") UUID id, @Param("version") long version);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE User u SET u.emailVerifiedAt = :now, u.updatedAt = :now, u.version = u.version + 1 "
             + "WHERE u.id = :id AND u.emailVerifiedAt IS NULL")

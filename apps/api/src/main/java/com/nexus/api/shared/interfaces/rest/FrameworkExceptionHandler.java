@@ -90,7 +90,7 @@ public class FrameworkExceptionHandler extends ResponseEntityExceptionHandler {
         if (status.is5xxServerError()) {
             log.error("Framework exception mapped to {}", status.value(), ex);
         } else {
-            log.debug("Client error {}: {}", status.value(), ex.toString());
+            log.debug("Client error {}: {}", status.value(), ex.getClass().getSimpleName());
         }
         String[] errorAndMessage = describe(ex, status);
         return new ResponseEntity<>(ProblemResponse.of(status, errorAndMessage[0], errorAndMessage[1]), headers, status);

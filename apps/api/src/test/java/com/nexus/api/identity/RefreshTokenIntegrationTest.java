@@ -85,6 +85,30 @@ class RefreshTokenIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(refresh(otherDevice.get("refreshToken").asString()).statusCode()).isEqualTo(200);
     }
 
+    @Test
+    void concurrentLogoutAndRotationLeaveNoLiveRefreshTokenInTheFamily() throws Exception {
+        String first = login(register()).get("refreshToken").asString();
+        String current = json(refresh(first), 200).get("refreshToken").asString();
+        CyclicBarrier startLine = new CyclicBarrier(2);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            var rotation = pool.submit(() -> {
+                startLine.await(10, TimeUnit.SECONDS);
+                return refresh(current);
+            });
+            var logout = pool.submit(() -> {
+                startLine.await(10, TimeUnit.SECONDS);
+                return call("POST", "/auth/logout", Map.of("refreshToken", first), null);
+            });
+            assertThat(logout.get(30, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+            assertThat(rotation.get(30, TimeUnit.SECONDS).statusCode()).isIn(200, 401);
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM refresh_tokens
+                WHERE family_id = (SELECT family_id FROM refresh_tokens WHERE token_hash = ?)
+                  AND revoked_at IS NULL
+                """, Integer.class, sha256(first))).isZero();
+    }
+
     @RepeatedTest(3)
     void concurrentRefreshesWithOneTokenLetExactlyOneThrough() throws Exception {
         String token = login(register()).get("refreshToken").asString();

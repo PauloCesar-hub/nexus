@@ -265,9 +265,12 @@ The schema already has most of these tables; no code uses them yet.
       password change/reset and deactivation revoke all sessions; access
       token 60 -> 15 min. Concurrent refresh: exactly one wins, family
       revoked. Mutation 8/8.)*
-- [ ] **3.2 OAuth2 / OIDC / PKCE:** Authorization Code + PKCE flow; decide
-      between acting as a Resource Server only (external IdP such as
-      Keycloak) vs. building the authorization server. ADR.
+- [x] **3.2 OAuth2 / OIDC / PKCE** *(done 2026-11-24, ADR-021: Resource
+      Server for one external IdP - RS256/ES256 via JWKS, iss+aud pinned,
+      JWKS refetch cooldown; JIT provisioning keyed by (issuer, subject),
+      verified e-mail required, NO auto-link to an existing local account.
+      Keycloak 26.4.2 in docker compose with a PKCE-S256-only public client.
+      Mutation 7/7; manual end-to-end PKCE run against real Keycloak.)*
 - [ ] **3.3 Tenant context in the token / request:** the pipeline in the
       brief is Authentication -> Identity -> Tenant -> Authorization ->
       Resource. Decide how a request names its tenant (path vs. header vs.

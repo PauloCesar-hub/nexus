@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-021).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-022).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -25,7 +25,8 @@ verification, password reset/change, deactivation - ADR-019), Organization,
 Project, Issue (with version-checked status change, ADR-002). Tenant chain:
 Issue -> Project -> Organization via `*AccessService.getForMember`.
 Sessions: 15-min JWT + rotating refresh tokens (`/auth/refresh`,
-`/auth/logout`, ADR-020).
+`/auth/logout`, ADR-020). Also an OIDC Resource Server for one external IdP
+(Keycloak in docker compose, ADR-021).
 
 ## Architecture rules
 
@@ -82,7 +83,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V13__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V14__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
@@ -120,6 +121,10 @@ if you change a rule here, change the test.
   (membership check first, then permission); reads use `getForMember`.
 - JWTs carry only sub/iss/aud/jti/iat/exp - never personal data; HS256
   pinned (ADR-009). Need email/name? Load the user.
+- External IdP tokens (ADR-021): routed by `alg` in `DelegatingTokenValidator`;
+  each branch pins its algorithm and key type. People are keyed by
+  (issuer, subject); NEVER link an external identity to an existing local
+  account by e-mail alone (takeover).
 - Refresh tokens (ADR-020): rotate on every use; reuse of a rotated token
   revokes the whole family; anything that changes credentials or disables
   the account calls `RefreshTokens.revokeAll`. Failures inside the refresh
@@ -169,7 +174,7 @@ consideration. Consciously check or consciously reject each box.
 ## Commands
 
 ```bash
-docker compose up -d                       # postgres + redis + mailpit (UI :8025)
+docker compose up -d                       # postgres, redis, mailpit (:8025), keycloak (:8180)
 bash scripts/bootstrap.sh                  # one-time: generate maven-wrapper.jar
 cd apps/api && ./mvnw verify               # all tests (needs Docker)
 cd apps/api && ./mvnw spring-boot:run      # no profile: dev JWT secret allowed

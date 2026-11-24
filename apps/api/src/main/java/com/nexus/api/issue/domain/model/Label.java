@@ -5,6 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -33,6 +34,9 @@ public class Label {
 
     @Column(name = "color", nullable = false, length = 7)
     private String color;
+
+    @Version
+    private Long version;
 
     protected Label() {
         // required by JPA

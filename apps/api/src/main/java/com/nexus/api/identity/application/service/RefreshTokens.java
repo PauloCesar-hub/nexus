@@ -61,7 +61,7 @@ public class RefreshTokens {
         if (!OpaqueTokens.wellFormed(raw)) {
             return Optional.empty();
         }
-        Optional<RefreshToken> found = repository.lockByHash(OpaqueTokens.sha256(raw));
+        Optional<RefreshToken> found = findAfterLockingAccount(raw);
         if (found.isEmpty()) {
             return Optional.empty();
         }
@@ -84,8 +84,17 @@ public class RefreshTokens {
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeFamilyOf(String raw) {
         if (OpaqueTokens.wellFormed(raw)) {
-            repository.lockByHash(OpaqueTokens.sha256(raw)).ifPresent(t -> repository.revokeFamily(t.familyId()));
+            findAfterLockingAccount(raw).ifPresent(t -> repository.revokeFamily(t.familyId()));
         }
+    }
+
+    private Optional<RefreshToken> findAfterLockingAccount(String raw) {
+        String hash = OpaqueTokens.sha256(raw);
+        if (!repository.lockOwnerByHash(hash)) {
+            return Optional.empty();
+        }
+        // A separate statement observes rotations committed while the account lock was pending.
+        return repository.findByHash(hash);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
