@@ -145,7 +145,7 @@ class ProjectVisibilityIntegrationTest extends AbstractPostgresIntegrationTest {
                 .getStatus()).isEqualTo(201);
         addToProject(owner, after, member).andStatus(201);   // granted AFTER the re-join, BEFORE delivery
 
-        outboxRelay.drainAll();   // the departure cleanup arrives late
+        outboxRelay.drainAll();   // the departure event arrives late
 
         assertThat(call(get("/projects/" + before), null, member).getStatus())
                 .as("membership from before the departure: removed").isEqualTo(404);
@@ -162,11 +162,16 @@ class ProjectVisibilityIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(call(delete("/organizations/" + org + "/members/" + member.id), null, owner).getStatus()).isEqualTo(204);
         assertThat(call(post("/organizations/" + org + "/members"), Map.of("email", member.email, "role", "MEMBER"), owner)
                 .getStatus()).isEqualTo(201);
-        outboxRelay.drainAll();   // delivered AFTER the re-join: the late case the outbox makes real (ADR-025)
-
-        assertThat(call(get("/projects/" + secret), null, member).getStatus()).as("access after re-joining").isEqualTo(404);
+        assertThat(call(get("/projects/" + secret), null, member).getStatus())
+                .as("access after rejoining while the relay is paused").isEqualTo(404);
+        assertThat(json(call(get("/organizations/" + org + "/projects"), null, member))
+                .get("items").findValuesAsString("id")).doesNotContain(secret.toString());
+        addToProject(owner, secret, member).andStatus(201);
+        outboxRelay.drainAll();
+        assertThat(call(get("/projects/" + secret), null, member).getStatus())
+                .as("new project membership survives delivery of the earlier departure").isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM project_members WHERE project_id = ? AND user_id = ?",
-                Integer.class, secret, member.id)).isZero();
+                Integer.class, secret, member.id)).isEqualTo(1);
     }
 
     @Test

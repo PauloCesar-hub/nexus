@@ -12,13 +12,13 @@ class JwtSecretGuardTest {
     private static final String REAL_SECRET = "k3Jx9vQ2mW7pL4nR8tY1zA6sD0fG5hJ2kL9xC3vB7nM";
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "dev", "test", "dev,test"})
+    @ValueSource(strings = {"dev", "test", "dev,test"})
     void devSecretIsToleratedOnlyOnDeveloperMachinesAndTests(String profiles) {
         assertThatCode(() -> JwtSecretGuard.check(DEV_SECRET, split(profiles))).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"prod", "staging", "docker", "dev,prod", "test,docker"})
+    @ValueSource(strings = {"", "prod", "staging", "docker", "dev,prod", "test,docker"})
     void devSecretRefusesToStartAnywhereElse(String profiles) {
         assertThatThrownBy(() -> JwtSecretGuard.check(DEV_SECRET, split(profiles)))
                 .isInstanceOf(IllegalStateException.class)

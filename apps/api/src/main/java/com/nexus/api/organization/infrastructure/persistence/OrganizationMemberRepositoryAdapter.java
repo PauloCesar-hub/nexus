@@ -55,6 +55,11 @@ public class OrganizationMemberRepositoryAdapter implements OrganizationMemberRe
     }
 
     @Override
+    public Optional<UUID> lockMembershipId(UUID organizationId, UUID userId) {
+        return jpaRepository.lockMembershipId(organizationId, userId);
+    }
+
+    @Override
     public Optional<OrganizationMember> findByOrganizationIdAndUserId(UUID organizationId, UUID userId) {
         return jpaRepository.findByOrganizationIdAndUserId(organizationId, userId);
     }

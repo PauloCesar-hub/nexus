@@ -315,19 +315,32 @@ The schema already has most of these tables; no code uses them yet.
       guarantee - consumers decide from current state; 7-day retention.
       Reconciliation and departure cleanup moved to the outbox; fixed a
       cross-tenant reconciliation bug on the way.)*
-- [ ] **5.2 RabbitMQ:** add to `docker-compose.yml`; topic exchange, routing
-      keys per event type, durable queues, manual acks, publisher confirms,
-      retry with backoff, **DLQ**, poison-message handling. Compare with Kafka
-      in a dedicated ADR/learning note as the brief promises.
-- [ ] **5.3 Idempotency:** `eventId`, `processed_events` table, consumers
-      safe under duplicate delivery; **deliberately test duplicates** (publish
-      the same event twice, assert one notification/audit row). Also
-      `Idempotency-Key` for mutating HTTP endpoints.
-- [ ] **5.4 Notification bounded context** (consumer): in-app notifications
-      for IssueCreated / assignment / status change; email later.
-- [ ] **5.5 Workers:** decide whether consumers run in the API process or a
-      separate Spring profile/deployable (first candidate for "selective
-      extraction", per ADR-001).
+- [x] **5.2 RabbitMQ** *(done 2026-11-24, ADR-027 +
+      `docs/learning/rabbitmq-vs-kafka.md`: RabbitMQ 4.1.4 in compose; the
+      outbox relay publishes to topic exchange `nexus.events`
+      (`<context>.<Event>`), persistent, publisher confirms; broker outage =
+      transient (attempt given back, never dead), bounded RPC waits;
+      `EventSubscription` = durable queue + TTL retry queue + DLQ, manual
+      ack, poison to DLQ; a consumer is local OR remote, never both; broker
+      health does not affect API health.)*
+- [x] **5.3 Idempotency** *(done 2026-11-24, ADR-028: `processed_events`
+      written in the consumer's transaction - relay and broker listeners go
+      through `ProcessedEvents.consumeOnce`, duplicates skipped; deliberate
+      duplicate tests on both paths. `Idempotency-Key` on authenticated
+      POST/PUT/PATCH/DELETE: per user, replay with `Idempotent-Replayed`,
+      422 on reuse, 409 while in progress, 5xx releases the key, public auth
+      routes excluded.)*
+- [x] **5.4 Notification bounded context** *(done 2026-11-24, ADR-029:
+      `notifications` (ids only); assignee / assignee+creator / explicit
+      project members, never the actor, access checked at delivery; fed by
+      RabbitMQ queue `nexus.notifications` or locally by the relay when
+      messaging is off; `/me/notifications` keyset + unread count + read /
+      read-all; departure deletes that org's notifications. Email later.)*
+- [x] **5.5 Workers** *(done 2026-11-24, ADR-030: one artifact, role chosen
+      at startup - `nexus.runtime.roles` = `api`, `worker` or both (default).
+      Worker-only instances answer only health probes; api-only instances
+      never relay or consume. Compose profile `app` runs `api` + `worker`
+      from the same image; `--scale worker=N`.)*
 
 ## Phase 6 - Realtime (section 16) and Cache (section 17)
 

@@ -65,7 +65,55 @@ services:
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
 
+  # Event broker (ROADMAP 5.2, ADR-027). AMQP on 5672, management UI on
+  # http://localhost:15672 (nexus / nexus_local_dev). DEV ONLY credentials.
+  rabbitmq:
+    image: rabbitmq:4.1.4-management-alpine
+    container_name: nexus-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: nexus
+      RABBITMQ_DEFAULT_PASS: nexus_local_dev
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - nexus_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # The application itself (ADR-030), opt-in: `docker compose --profile app up -d`.
+  # The SAME image runs twice: `api` serves HTTP, `worker` relays the outbox and
+  # consumes RabbitMQ. Scale them independently (`--scale worker=2`).
+  # Set NEXUS_JWT_SECRET in your shell first (>= 32 random bytes, ADR-009).
+  api:
+    profiles: ["app"]
+    build: ./apps/api
+    environment: &app-env
+      SPRING_PROFILES_ACTIVE: docker
+      NEXUS_JWT_SECRET: ${NEXUS_JWT_SECRET:-}   # empty = the API refuses to boot (ADR-009)
+      NEXUS_RUNTIME_ROLES: api
+    ports:
+      - "8080:8080"
+    depends_on: &app-deps
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  worker:
+    profiles: ["app"]
+    build: ./apps/api
+    environment:
+      <<: *app-env
+      NEXUS_RUNTIME_ROLES: worker
+    depends_on: *app-deps
+
 volumes:
+  nexus_rabbitmq_data:
   nexus_postgres_data:
   nexus_redis_data:
 

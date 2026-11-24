@@ -2,16 +2,26 @@ package com.nexus.api.shared.infrastructure.outbox;
 
 import com.nexus.api.shared.application.event.IntegrationEvent;
 import com.nexus.api.shared.application.event.IntegrationEventConsumer;
+import com.nexus.api.shared.config.RuntimeRoles;
+import com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents;
+import com.nexus.api.shared.infrastructure.messaging.BrokerUnavailableException;
+import com.nexus.api.shared.infrastructure.messaging.EventBroker;
+import com.nexus.api.shared.infrastructure.messaging.EventSubscription;
+import com.nexus.api.shared.infrastructure.messaging.OutboundEvent;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import com.nexus.api.shared.security.TenantContext;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,15 +32,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Delivers outbox rows to {@link IntegrationEventConsumer}s (ROADMAP 5.1, ADR-025).
  *
  * <ul>
- *   <li><b>One transaction per event</b>: claim one due row with
- *       {@code FOR UPDATE SKIP LOCKED} (instances never block each other), run
- *       every consumer of its type inside that transaction, mark it published.
- *       A consumer failure rolls all of it back.</li>
- *   <li><b>Retry</b>: then, in a new transaction, {@code attempts + 1} and
- *       {@code available_at} pushed back exponentially (1 s ... 5 min). After
- *       {@code max-attempts} the row is <b>dead</b> - kept, logged at ERROR,
- *       never retried automatically. A payload that cannot be read is dead at
- *       once (poison message).</li>
+ *   <li><b>Claim</b>: atomically reserve a due event and increment its attempt
+ *       before calling consumers. The reservation expires if the process stops.</li>
+ *   <li><b>Delivery</b>: lock the reserved attempt; consumer writes and
+ *       publication commit together. On failure, record retry or dead state
+ *       for that attempt. Other relays respect the reservation while rollback
+ *       and retry bookkeeping take place.</li>
  *   <li><b>Context replay</b>: the original request's tenant and caller are
  *       set while consumers run, so their own access checks and audit records
  *       (ADR-022/024) behave as in the request; cleared afterwards.</li>
@@ -43,18 +50,24 @@ public class OutboxRelay {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
     private static final Duration MAX_BACKOFF = Duration.ofMinutes(5);
+    private static final Duration CLAIM_LEASE = Duration.ofMinutes(1);
+    private static final Duration BROKER_RETRY = Duration.ofSeconds(15);
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final IntegrationEventTypes types;
     private final List<IntegrationEventConsumer> consumers;
+    private final ObjectProvider<EventBroker> broker;
+    private final ProcessedEvents processedEvents;
     private final boolean enabled;
     private final int batchSize;
     private final int maxAttempts;
     private final Duration retention;
 
     public OutboxRelay(JdbcTemplate jdbc, TransactionTemplate transactions, IntegrationEventTypes types,
-                       List<IntegrationEventConsumer> consumers,
+                       List<IntegrationEventConsumer> consumers, ObjectProvider<EventBroker> broker,
+                       ObjectProvider<EventSubscription> subscriptions,
+                       ProcessedEvents processedEvents, RuntimeRoles roles,
                        @Value("${nexus.outbox.relay.enabled:true}") boolean enabled,
                        @Value("${nexus.outbox.relay.batch-size:100}") int batchSize,
                        @Value("${nexus.outbox.relay.max-attempts:10}") int maxAttempts,
@@ -62,8 +75,15 @@ public class OutboxRelay {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.types = types;
-        this.consumers = List.copyOf(consumers);
-        this.enabled = enabled;
+        // A consumer is LOCAL (fed by this relay) or REMOTE (fed by a broker subscription),
+        // never both: otherwise it runs twice, and a remote consumer's failure would block
+        // the outbox row - the event would never reach the broker (ADR-027, found by test).
+        Set<IntegrationEventConsumer> remote = subscriptions.stream().map(EventSubscription::consumer)
+                .collect(Collectors.toSet());
+        this.consumers = consumers.stream().filter(c -> !remote.contains(c)).toList();
+        this.broker = broker;
+        this.processedEvents = processedEvents;
+        this.enabled = enabled && roles.worker();   // only worker instances relay (ADR-030)
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
         this.retention = retention;
@@ -100,6 +120,7 @@ public class OutboxRelay {
     public void scheduledPurge() {
         if (enabled) {
             purgeDelivered();
+            processedEvents.purgeOlderThanDays(30);
         }
     }
 
@@ -115,55 +136,83 @@ public class OutboxRelay {
         }
     }
 
-    private record Claimed(UUID id, String type, String payload, UUID tenantId, UUID actorId, int attempts) {
+    private record Claimed(UUID id, String type, String payload, UUID tenantId, UUID actorId, int attempt,
+                           boolean exhausted, Instant occurredAt) {
     }
 
-    /** True if a row was claimed (delivered, scheduled for retry, or declared dead). */
+    /** True if a row was reserved, even when processing must be retried. */
     private boolean deliverOne() {
-        Claimed[] failed = new Claimed[1];
-        RuntimeException[] error = new RuntimeException[1];
-        Boolean claimed;
-        try {
-            claimed = transactions.execute(status -> {
-            List<Claimed> rows = jdbc.query("SELECT id, event_type, payload::text, tenant_id, actor_id, attempts "
-                    + "FROM outbox_events WHERE published_at IS NULL AND dead_at IS NULL AND available_at <= now() "
-                    + "ORDER BY available_at, created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED",
-                    (rs, i) -> new Claimed(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
-                            rs.getObject(4, UUID.class), rs.getObject(5, UUID.class), rs.getInt(6)));
-            if (rows.isEmpty()) {
-                return false;
-            }
-            Claimed row = rows.get(0);
-            IntegrationEvent event;
-            try {
-                event = read(row);
-            } catch (RuntimeException poison) {
-                jdbc.update("UPDATE outbox_events SET dead_at = now(), attempts = attempts + 1, last_error = ? "
-                        + "WHERE id = ?", "poison: " + poison.getClass().getSimpleName(), row.id());
-                log.error("outbox: event {} ({}) is unreadable - dead", row.id(), row.type());
-                return true;
-            }
-            try {
-                // Context stays set until AFTER commit: BEFORE_COMMIT writers (audit, outbox) of
-                // events the consumers publish run AT commit and need the tenant (found by test).
-                enterContext(row);
-                dispatch(event, row.id());
-                jdbc.update("UPDATE outbox_events SET published_at = now(), attempts = attempts + 1 WHERE id = ?",
-                        row.id());
-            } catch (RuntimeException consumerFailure) {
-                failed[0] = row;
-                error[0] = consumerFailure;
-                status.setRollbackOnly();
-            }
+        Claimed row = transactions.execute(status -> claim());
+        if (row == null) {
+            return false;
+        }
+        if (row.exhausted()) {
+            log.error("outbox: event {} ({}) exhausted its reservation attempts", row.id(), row.type());
             return true;
-            });
+        }
+
+        try {
+            transactions.executeWithoutResult(status -> deliver(row));
+        } catch (RuntimeException consumerFailure) {
+            recordFailure(row, consumerFailure);
         } finally {
             clearContext();
         }
-        if (failed[0] != null) {
-            recordFailure(failed[0], error[0]);
+        return true;
+    }
+
+    private Claimed claim() {
+        return jdbc.query("""
+                WITH claim AS (
+                    SELECT id FROM outbox_events
+                    WHERE published_at IS NULL AND dead_at IS NULL AND available_at <= now()
+                    ORDER BY available_at, created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+                )
+                UPDATE outbox_events e
+                SET attempts = CASE WHEN e.attempts < ? THEN e.attempts + 1 ELSE e.attempts END,
+                    available_at = now() + make_interval(secs => ?),
+                    dead_at = CASE WHEN e.attempts >= ? THEN now() END
+                FROM claim WHERE e.id = claim.id
+                RETURNING e.id, e.event_type, e.payload::text, e.tenant_id, e.actor_id, e.attempts,
+                          e.dead_at IS NOT NULL, e.occurred_at
+                """,
+                (rs, i) -> new Claimed(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+                        rs.getObject(4, UUID.class), rs.getObject(5, UUID.class), rs.getInt(6), rs.getBoolean(7),
+                        rs.getTimestamp(8).toInstant()),
+                maxAttempts, CLAIM_LEASE.toSeconds(), maxAttempts).stream().findFirst().orElse(null);
+    }
+
+    private void deliver(Claimed row) {
+        // Keep the row locked during consumer work. An expired reservation that
+        // has already been claimed again cannot execute with its stale attempt.
+        List<UUID> reserved = jdbc.queryForList("""
+                SELECT id FROM outbox_events WHERE id = ? AND attempts = ?
+                AND published_at IS NULL AND dead_at IS NULL FOR UPDATE
+                """, UUID.class, row.id(), row.attempt());
+        if (reserved.isEmpty()) {
+            return;
         }
-        return Boolean.TRUE.equals(claimed);
+        IntegrationEvent event;
+        try {
+            event = read(row);
+        } catch (RuntimeException poison) {
+            jdbc.update("UPDATE outbox_events SET dead_at = now(), last_error = ? WHERE id = ?",
+                    "poison: " + poison.getClass().getSimpleName(), row.id());
+            log.error("outbox: event {} ({}) is unreadable - dead", row.id(), row.type());
+            return;
+        }
+        enterContext(row);
+        dispatch(event, row.id());
+        // Broker last, still inside the transaction (ADR-027): if it does not CONFIRM, the
+        // row stays unpublished and the local consumers' work rolls back with it - they are
+        // idempotent and run again on the retry. Confirmed but commit lost = a duplicate on
+        // the broker, never a loss; subscribers deduplicate on the message-id (5.3).
+        EventBroker target = broker.getIfAvailable();
+        if (target != null) {
+            target.publish(new OutboundEvent(row.id(), row.type(), types.routingKeyOf(row.type()), row.payload(),
+                    row.tenantId(), row.actorId(), row.occurredAt()));
+        }
+        jdbc.update("UPDATE outbox_events SET published_at = now() WHERE id = ?", row.id());
     }
 
     private IntegrationEvent read(Claimed row) {
@@ -175,19 +224,34 @@ public class OutboxRelay {
     private void dispatch(IntegrationEvent event, UUID eventId) {
         for (IntegrationEventConsumer consumer : consumers) {
             if (consumer.consumes().contains(event.getClass())) {
-                consumer.consume(event, eventId);
+                processedEvents.consumeOnce(consumer, event, eventId);   // a re-delivery is a no-op (ADR-028)
             }
         }
     }
 
     private void recordFailure(Claimed row, RuntimeException error) {
-        int attempts = row.attempts() + 1;
+        if (error instanceof BrokerUnavailableException) {
+            // Transient by definition: give the attempt back, wait, never declare dead for it.
+            // A broker outage must delay events, not kill them after max-attempts (ADR-027).
+            transactions.executeWithoutResult(status -> jdbc.update(
+                    "UPDATE outbox_events SET attempts = attempts - 1, last_error = ?, "
+                            + "available_at = now() + make_interval(secs => ?) "
+                            + "WHERE id = ? AND attempts = ? AND published_at IS NULL AND dead_at IS NULL",
+                    "BrokerUnavailableException", BROKER_RETRY.toSeconds(), row.id(), row.attempt()));
+            log.warn("outbox: broker unavailable, event {} ({}) retried in {}", row.id(), row.type(), BROKER_RETRY);
+            return;
+        }
+        int attempts = row.attempt();
         boolean dead = attempts >= maxAttempts;
         long backoffSeconds = Math.min(MAX_BACKOFF.toSeconds(), 1L << Math.min(attempts - 1, 20));
-        transactions.executeWithoutResult(status -> jdbc.update("UPDATE outbox_events SET attempts = ?, last_error = ?, "
-                        + "available_at = now() + make_interval(secs => ?), dead_at = CASE WHEN ? THEN now() END "
-                        + "WHERE id = ? AND published_at IS NULL",
-                attempts, error.getClass().getSimpleName(), backoffSeconds, dead, row.id()));
+        Integer updated = transactions.execute(status -> jdbc.update(
+                "UPDATE outbox_events SET last_error = ?, available_at = now() + make_interval(secs => ?), "
+                        + "dead_at = CASE WHEN ? THEN now() END "
+                        + "WHERE id = ? AND attempts = ? AND published_at IS NULL AND dead_at IS NULL",
+                error.getClass().getSimpleName(), backoffSeconds, dead, row.id(), attempts));
+        if (updated == null || updated == 0) {
+            return;
+        }
         if (dead) {
             log.error("outbox: event {} ({}) failed {} times - dead, needs attention", row.id(), row.type(), attempts,
                     error);

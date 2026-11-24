@@ -1,6 +1,5 @@
 package com.nexus.api.shared.security;
 
-import tools.jackson.databind.ObjectMapper;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -8,11 +7,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.slf4j.MDC;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Deny-by-default authentication gate (ADR-005). For every request, in order:
@@ -45,6 +49,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * by the Organization context.
  */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)   // before IdempotencyKeyFilter (+20), which needs the principal
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -83,7 +88,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 } catch (InvalidTokenException invalid) {
                     write(response, HttpStatus.UNAUTHORIZED, "invalid_token",
                             "The provided access token is invalid or expired.");
-                    return; // reject here - do not let an invalid token reach any controller
+                    return;
+                } catch (DataAccessResourceFailureException | CannotCreateTransactionException unavailable) {
+                    write(response, HttpStatus.SERVICE_UNAVAILABLE, "database_unavailable",
+                            "Service temporarily unavailable.");
+                    return;
                 }
             }
 

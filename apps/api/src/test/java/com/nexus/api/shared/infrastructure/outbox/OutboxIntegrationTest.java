@@ -10,11 +10,13 @@ import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import com.nexus.api.shared.security.TenantContext;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,6 +33,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -65,6 +70,7 @@ class OutboxIntegrationTest extends AbstractPostgresIntegrationTest {
             lastTenant = TenantContext.current().orElse(null);
             lastActor = CurrentPrincipalHolder.get().map(AuthenticatedPrincipal::userId).orElse(null);
             if (created.title().startsWith("FAIL-")) {
+                deliveries.computeIfAbsent(eventId, ignored -> new AtomicInteger()).incrementAndGet();
                 // A partial effect BEFORE failing: it must be rolled back with the delivery.
                 jdbc.update("UPDATE issues SET title = 'PARTIAL-EFFECT' WHERE id = ?", created.issueId());
                 throw new IllegalStateException("probe failure");
@@ -97,6 +103,12 @@ class OutboxIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private ProbeConsumer probe;
+
+    @Autowired
+    private IntegrationEventTypes types;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private String owner;
     private UUID ownerId;
@@ -176,6 +188,69 @@ class OutboxIntegrationTest extends AbstractPostgresIntegrationTest {
                 Boolean.class, eventId)).isTrue();
         jdbc.update("UPDATE outbox_events SET available_at = now() WHERE id = ?", eventId);
         assertThat(relay.drainAll()).as("dead rows are never retried automatically").isZero();
+    }
+
+    @Test
+    void aFailedDeliveryKeepsItsReservationUntilBackoffIsRecorded() throws Exception {
+        relay.drainAll();
+        UUID eventId = eventOf(createIssue("FAIL-multi-relay"));
+        var gap = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var transactionCount = new AtomicInteger();
+        var delayed = new TransactionTemplate(transactionManager) {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                if (transactionCount.incrementAndGet() == 3) {
+                    gap.countDown();
+                    try {
+                        if (!resume.await(10, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("probe timed out waiting for other relay");
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                }
+                return super.execute(action);
+            }
+        };
+        var first = new OutboxRelay(jdbc, delayed, types, List.of(probe),
+                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(com.nexus.api.shared.infrastructure.messaging.EventBroker.class),
+                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(com.nexus.api.shared.infrastructure.messaging.EventSubscription.class),
+                new com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents(jdbc),
+                new com.nexus.api.shared.config.RuntimeRoles("api,worker"),
+                true, 1, 10, Duration.ofDays(7));
+        try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
+            var inFlight = worker.submit(first::drain);
+            try {
+                assertThat(gap.await(10, TimeUnit.SECONDS)).isTrue();
+                relay.drain();
+            } finally {
+                resume.countDown();
+            }
+            inFlight.get(15, TimeUnit.SECONDS);
+        }
+        int deliveries = probe.deliveries.get(eventId).get();
+        int attempts = jdbc.queryForObject("SELECT attempts FROM outbox_events WHERE id = ?", Integer.class, eventId);
+        assertThat(deliveries).isEqualTo(1);
+        assertThat(attempts).isEqualTo(1);
+    }
+
+    @Test
+    void aRedeliveredEventIsSkippedByConsumersThatAlreadyProcessedIt() throws Exception {
+        UUID eventId = eventOf(createIssue("COUNT-dup"));
+        relay.drainAll();
+        // Deliberate duplicate (ADR-028): the same row delivered again, e.g. after a lease expired.
+        jdbc.update("UPDATE outbox_events SET published_at = NULL, available_at = now() WHERE id = ?", eventId);
+        relay.drainAll();
+
+        assertThat(probe.deliveries.get(eventId)).as("effects happen once").hasValue(1);
+        assertThat(jdbc.queryForObject("SELECT published_at IS NOT NULL FROM outbox_events WHERE id = ?", Boolean.class,
+                eventId)).as("the duplicate still completes").isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_events WHERE event_id = ? AND consumer = ?",
+                Integer.class, eventId, "ProbeConsumer")).isEqualTo(1);
     }
 
     @Test

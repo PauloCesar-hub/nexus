@@ -64,7 +64,7 @@ public class ProjectMemberRepositoryAdapter implements ProjectMemberRepository {
     }
 
     @Override
-    public int deleteAllForUserInOrganization(UUID organizationId, UUID userId, java.time.Instant before) {
-        return jpaRepository.deleteAllForUserInOrganization(organizationId, userId, before);
+    public List<UUID> userIdsOf(UUID projectId) {
+        return jpaRepository.userIdsOf(projectId);
     }
 }

@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -124,6 +125,21 @@ class JwtAuthenticationFilterTest {
         assertThat(response.getContentAsString()).contains("invalid_token");
         verify(chain, never()).doFilter(request, response);
         assertThat(CurrentPrincipalHolder.get()).isEmpty();
+    }
+
+    @Test
+    void databaseFailureDuringAuthenticationReturnsServiceUnavailable() throws Exception {
+        when(tokenValidator.validate("good-token")).thenThrow(new DataAccessResourceFailureException("private detail"));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/me");
+        request.addHeader("Authorization", "Bearer good-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentAsString()).contains("database_unavailable").doesNotContain("private detail");
+        verifyNoInteractions(chain);
     }
 
     @Test

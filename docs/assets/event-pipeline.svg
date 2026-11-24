@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330" role="img" aria-label="Event pipeline: one database transaction writes the change, the audit row and the outbox row; a polling relay delivers to in-process consumers and to RabbitMQ">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070b14"/>
+      <stop offset="1" stop-color="#0c1221"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#38bdf8"/>
+    </marker>
+    <pattern id="grid2" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#16202f" stroke-width="0.6" opacity="0.6"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="330" fill="url(#bg2)"/>
+  <rect width="1200" height="330" fill="url(#grid2)"/>
+
+  <!-- stage 1: one transaction -->
+  <rect x="48" y="40" width="290" height="250" rx="14" fill="#0f172a" stroke="#1e293b"/>
+  <text x="70" y="70" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+        letter-spacing="1.6" fill="#38bdf8">ONE TRANSACTION</text>
+
+  <rect x="70" y="88" width="246" height="34" rx="7" fill="#f472b6" fill-opacity="0.09" stroke="#f472b6" stroke-opacity="0.45"/>
+  <text x="82" y="110" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#fbcfe8">issue change</text>
+
+  <rect x="70" y="130" width="246" height="34" rx="7" fill="#a78bfa" fill-opacity="0.09" stroke="#a78bfa" stroke-opacity="0.45"/>
+  <text x="82" y="152" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#ddd6fe">audit row · BEFORE_COMMIT</text>
+
+  <rect x="70" y="172" width="246" height="34" rx="7" fill="#38bdf8" fill-opacity="0.09" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="82" y="194" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#9fdcf7">outbox row · BEFORE_COMMIT</text>
+
+  <circle cx="193" cy="238" r="6" fill="#34d399"/>
+  <text x="193" y="266" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+        font-size="10.5" fill="#6b7b93">commit — all three, or none</text>
+
+  <!-- stage 2: relay -->
+  <path d="M348 165 H392" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowHot)"/>
+
+  <rect x="400" y="78" width="250" height="174" rx="14" fill="#0f172a" stroke="#1e293b"/>
+  <text x="422" y="108" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+        letter-spacing="1.6" fill="#38bdf8">OUTBOX RELAY</text>
+  <text x="422" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#93a4bd">poll every 500 ms</text>
+  <text x="422" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#93a4bd">claim: FOR UPDATE SKIP LOCKED</text>
+  <text x="422" y="178" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#93a4bd">replay tenant + caller</text>
+  <text x="422" y="200" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#93a4bd">retry 2^n · dead after 10</text>
+  <text x="422" y="222" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#93a4bd">at least once · unordered</text>
+
+  <!-- stage 3: destinations -->
+  <path d="M660 130 C 700 130, 700 96, 740 96" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#arrow)"/>
+  <path d="M660 200 C 700 200, 700 234, 740 234" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#arrow)"/>
+
+  <rect x="748" y="52" width="290" height="88" rx="12" fill="#0f172a" stroke="#1e293b"/>
+  <text x="768" y="78" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#a7f3d0">IntegrationEventConsumer</text>
+  <text x="768" y="100" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#6b7b93">in-process reaction, same transaction</text>
+  <text x="768" y="120" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#6b7b93">idempotent · decides from current state</text>
+
+  <rect x="748" y="190" width="290" height="88" rx="12" fill="#0f172a" stroke="#1e293b"/>
+  <text x="768" y="213" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#fde68a">RabbitMQ · nexus.events</text>
+  <text x="768" y="238" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#6b7b93">topic &lt;context&gt;.&lt;EventType&gt; · confirms</text>
+  <text x="768" y="258" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#6b7b93">queue → retry (TTL) → dlq</text>
+
+  <path d="M1046 234 H1090" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+  <text x="1100" y="238" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#475569">other</text>
+  <text x="1100" y="252" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#475569">instances</text>
+</svg>

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="NEXUS - Distributed Engineering and Operations Platform, a modular monolith with five bounded contexts">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#060911"/>
+      <stop offset="0.6" stop-color="#0a1020"/>
+      <stop offset="1" stop-color="#0e1526"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#1e293b" stroke-width="0.7" opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="340" fill="url(#bg)"/>
+  <rect width="1200" height="340" fill="url(#grid)"/>
+  <circle cx="405" cy="70" r="230" fill="url(#glow)"/>
+  <circle cx="1010" cy="300" r="240" fill="url(#glow2)"/>
+
+  <!-- wordmark -->
+  <text x="64" y="88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+        letter-spacing="3.2" fill="#38bdf8">API CORE · MODULAR MONOLITH</text>
+
+  <text x="60" y="160" font-family="ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+        font-size="74" font-weight="700" letter-spacing="11" fill="#e8eef7">NEXUS</text>
+
+  <text x="64" y="192" font-family="ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+        font-size="16" fill="#93a4bd">Distributed Engineering &amp; Operations Platform</text>
+
+  <text x="64" y="220" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5"
+        fill="#64748b">Java 25 · Spring Boot 4.2 · PostgreSQL 16 · RabbitMQ 4.1</text>
+
+  <rect x="64" y="240" width="196" height="2.5" rx="1.25" fill="url(#accent)"/>
+
+  <text x="64" y="272" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5"
+        fill="#475569">one process · one schema · strict tenant boundaries</text>
+
+  <!-- layered contexts -->
+  <g opacity="0.95">
+    <g>
+      <rect x="620" y="246" width="512" height="26" rx="7" fill="#38bdf8" fill-opacity="0.10"
+            stroke="#38bdf8" stroke-opacity="0.55"/>
+      <text x="638" y="264" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+            fill="#9fdcf7">identity</text>
+      <text x="1112" y="264" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+            font-size="10" fill="#38bdf8" opacity="0.75">auth · tokens · oidc</text>
+    </g>
+    <g>
+      <rect x="612" y="212" width="512" height="26" rx="7" fill="#34d399" fill-opacity="0.10"
+            stroke="#34d399" stroke-opacity="0.55"/>
+      <text x="630" y="230" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+            fill="#a7f3d0">organization</text>
+      <text x="1104" y="230" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+            font-size="10" fill="#34d399" opacity="0.75">members · rbac</text>
+    </g>
+    <g>
+      <rect x="604" y="178" width="512" height="26" rx="7" fill="#fbbf24" fill-opacity="0.10"
+            stroke="#fbbf24" stroke-opacity="0.55"/>
+      <text x="622" y="196" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+            fill="#fde68a">project</text>
+      <text x="1096" y="196" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+            font-size="10" fill="#fbbf24" opacity="0.75">visibility · archive</text>
+    </g>
+    <g>
+      <rect x="596" y="144" width="512" height="26" rx="7" fill="#f472b6" fill-opacity="0.10"
+            stroke="#f472b6" stroke-opacity="0.55"/>
+      <text x="614" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+            fill="#fbcfe8">issue</text>
+      <text x="1088" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+            font-size="10" fill="#f472b6" opacity="0.75">workflow · comments · labels</text>
+    </g>
+    <g>
+      <rect x="588" y="110" width="512" height="26" rx="7" fill="#a78bfa" fill-opacity="0.10"
+            stroke="#a78bfa" stroke-opacity="0.55"/>
+      <text x="606" y="128" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+            fill="#ddd6fe">audit</text>
+      <text x="1080" y="128" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+            font-size="10" fill="#a78bfa" opacity="0.75">append-only trail</text>
+    </g>
+  </g>
+
+  <!-- event spine label -->
+  <path d="M1100 276 V296 H620" stroke="#334155" stroke-width="1.2" fill="none"/>
+  <text x="860" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+        font-size="10" fill="#475569">contexts talk through application services only</text>
+</svg>
