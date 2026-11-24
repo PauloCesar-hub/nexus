@@ -21,6 +21,14 @@ import org.springframework.transaction.event.TransactionalEventListener;
  */
 class AuditCoverageArchitectureTest {
 
+    private static Class<?> load(String name) {
+        try {
+            return Class.forName(name);
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @Test
     void everyIntegrationEventHasAnAuditMapping() {
         Set<String> events = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
@@ -37,6 +45,11 @@ class AuditCoverageArchitectureTest {
                 .collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(events).as("integration events found").hasSizeGreaterThan(25);
+        for (String event : events) {
+            assertThat(com.nexus.api.shared.application.event.IntegrationEvent.class)
+                    .as("%s must implement IntegrationEvent to reach the outbox (ADR-025)", event)
+                    .isAssignableFrom(load(event));
+        }
         assertThat(mapped).as("events with no audit mapping").containsAll(events);
     }
 }

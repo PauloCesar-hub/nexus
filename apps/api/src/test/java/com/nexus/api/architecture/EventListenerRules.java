@@ -76,8 +76,8 @@ final class EventListenerRules {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 TransactionPhase phase = method.getAnnotationOfType(TransactionalEventListener.class).phase();
-                if (phase == TransactionPhase.BEFORE_COMMIT && isAuditTrail(method)) {
-                    return;   // ADR-024: the audit record must commit WITH the action, or not at all
+                if (phase == TransactionPhase.BEFORE_COMMIT && isSanctionedBeforeCommit(method)) {
+                    return;   // ADR-024/025: must commit WITH the action, or not at all
                 }
                 if (phase != TransactionPhase.AFTER_COMMIT) {
                     events.add(SimpleConditionEvent.violated(method,
@@ -88,12 +88,14 @@ final class EventListenerRules {
     }
 
     /**
-     * The ONE exception (ADR-024): the audit context's recorder writes in the
-     * business transaction on purpose - "no audit, no action" - so a failed
-     * audit write rolls the action back, and the request holds one connection.
+     * The TWO exceptions: the audit recorder (ADR-024) and the outbox writer
+     * (ADR-025) write in the business transaction on purpose - the record must
+     * exist if and only if the change committed - and keep one connection.
      */
-    private static boolean isAuditTrail(JavaMethod method) {
-        return method.getOwner().getPackageName().contains(".audit.application.");
+    private static boolean isSanctionedBeforeCommit(JavaMethod method) {
+        String pkg = method.getOwner().getPackageName();
+        return pkg.contains(".audit.application.")                    // ADR-024: audit record
+                || pkg.endsWith(".shared.infrastructure.outbox");     // ADR-025: outbox row
     }
 
     /** Domain events and cross-context integration events (ADR-014) alike. */

@@ -32,6 +32,9 @@ import tools.jackson.databind.ObjectMapper;
 class IssueEditingIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
+    private com.nexus.api.shared.infrastructure.outbox.OutboxRelay outboxRelay;
+
+    @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -143,6 +146,7 @@ class IssueEditingIntegrationTest extends AbstractPostgresIntegrationTest {
         status(assign(issue, member.id, 0, owner), 200);
 
         status(call(delete("/projects/" + secret + "/members/" + member.id), null, owner), 204);
+        outboxRelay.drainAll();   // reconciliation is an outbox consumer (ADR-025)
 
         assertThat(assigneeInDb(issue)).isNull();
         assertThat(version(issue)).isEqualTo(2);   // a concurrent editor holding v1 now gets a conflict
@@ -155,6 +159,7 @@ class IssueEditingIntegrationTest extends AbstractPostgresIntegrationTest {
         status(assign(issue, member.id, 0, owner), 200);
 
         status(call(patch("/projects/" + p + "/visibility"), Map.of("visibility", "PRIVATE"), owner), 200);
+        outboxRelay.drainAll();
 
         assertThat(assigneeInDb(issue)).isNull();
     }
@@ -165,6 +170,7 @@ class IssueEditingIntegrationTest extends AbstractPostgresIntegrationTest {
         status(assign(issue, member.id, 0, owner), 200);
 
         status(call(delete("/organizations/" + org + "/members/" + member.id), null, member), 204);
+        outboxRelay.drainAll();
 
         assertThat(assigneeInDb(issue)).isNull();
     }

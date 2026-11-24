@@ -41,6 +41,9 @@ import tools.jackson.databind.node.ObjectNode;
 class AuditTrailIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
+    private com.nexus.api.shared.infrastructure.outbox.OutboxRelay outboxRelay;
+
+    @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -77,6 +80,7 @@ class AuditTrailIntegrationTest extends AbstractPostgresIntegrationTest {
         ok(call(delete("/issues/" + issue + "?expectedVersion=2"), null, owner));
         ok(call(post("/issues/" + issue + "/restore"), Map.of("expectedVersion", 3), owner));
         ok(call(delete("/organizations/" + org + "/members/" + memberId), null, owner));
+        outboxRelay.drainAll();   // the unassignment is an outbox consumer (ADR-025)
 
         List<String> types = new ArrayList<>();
         for (JsonNode e : trail("")) {
