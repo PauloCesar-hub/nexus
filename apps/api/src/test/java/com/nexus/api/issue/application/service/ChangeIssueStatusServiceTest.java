@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.nexus.api.issue.application.command.ChangeIssueStatusCommand;
 import com.nexus.api.issue.domain.event.IssueStatusChanged;
+import com.nexus.api.issue.domain.model.InvalidStatusTransitionException;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.issue.domain.repository.IssueRepository;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class ChangeIssueStatusServiceTest {
@@ -41,6 +43,7 @@ class ChangeIssueStatusServiceTest {
     void changesStatusAndReturnsNextVersionWhenExpectedVersionMatches() {
         UUID issueId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
+        when(issueAccessService.getForMember(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
         when(issueRepository.updateStatusIfVersionMatches(issueId, IssueStatus.IN_PROGRESS, 5L)).thenReturn(true);
 
         var result = service().handle(new ChangeIssueStatusCommand(issueId, "in_progress", 5L, userId));
@@ -51,18 +54,49 @@ class ChangeIssueStatusServiceTest {
     }
 
     @Test
-    void reportsConflictWithTheRealCurrentVersionWhenExpectedVersionIsStale() {
+    void staleVersionIsAConflictBeforeTouchingTheRow() {
         UUID issueId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        when(issueRepository.updateStatusIfVersionMatches(issueId, IssueStatus.DONE, 5L)).thenReturn(false);
-        Issue current = Issue.create(UUID.randomUUID(), "T", null, null, userId);
-        when(issueRepository.findById(issueId)).thenReturn(Optional.of(current));
+        when(issueAccessService.getForMember(issueId, userId)).thenReturn(issueAt(6L, IssueStatus.BACKLOG));
 
-        assertThatThrownBy(() -> service().handle(new ChangeIssueStatusCommand(issueId, "DONE", 5L, userId)))
-                .isInstanceOf(IssueVersionConflictException.class);
+        assertThatThrownBy(() -> service().handle(new ChangeIssueStatusCommand(issueId, "TODO", 5L, userId)))
+                .isInstanceOfSatisfying(IssueVersionConflictException.class,
+                        ex -> assertThat(ex.currentVersion()).isEqualTo(6L));
+        verify(issueRepository, never()).updateStatusIfVersionMatches(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void reportsConflictWithTheRealCurrentVersionWhenSomeoneWinsBetweenReadAndWrite() {
+        UUID issueId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(issueAccessService.getForMember(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
+        when(issueRepository.updateStatusIfVersionMatches(issueId, IssueStatus.TODO, 5L)).thenReturn(false);
+        when(issueRepository.findById(issueId)).thenReturn(Optional.of(issueAt(6L, IssueStatus.IN_PROGRESS)));
+
+        assertThatThrownBy(() -> service().handle(new ChangeIssueStatusCommand(issueId, "TODO", 5L, userId)))
+                .isInstanceOfSatisfying(IssueVersionConflictException.class,
+                        ex -> assertThat(ex.currentVersion()).isEqualTo(6L));
         // any(Object.class) targets publishEvent(Object); plain any() would bind to
         // publishEvent(ApplicationEvent), which is never called, so never() would pass vacuously.
         verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void forbiddenTransitionIsRejectedBeforeTouchingTheRow() {
+        UUID issueId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(issueAccessService.getForMember(issueId, userId)).thenReturn(issueAt(5L, IssueStatus.BACKLOG));
+
+        assertThatThrownBy(() -> service().handle(new ChangeIssueStatusCommand(issueId, "DONE", 5L, userId)))
+                .isInstanceOf(InvalidStatusTransitionException.class);
+        verify(issueRepository, never()).updateStatusIfVersionMatches(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    private static Issue issueAt(long version, IssueStatus status) {
+        Issue issue = Issue.create(UUID.randomUUID(), "T", null, null, UUID.randomUUID());
+        ReflectionTestUtils.setField(issue, "version", version);
+        ReflectionTestUtils.setField(issue, "status", status);
+        return issue;
     }
 
     @Test

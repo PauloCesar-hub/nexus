@@ -223,10 +223,13 @@ The schema already has most of these tables; no code uses them yet.
       (ProjectAccessService) covers projects and issues; byte-identical 404;
       project members API; leaving the org drops project memberships
       (mutation-tested: without it, re-joining restored private access).)*
-- [ ] **2.4 Issue editing:** update title/description/priority (version-
-      checked), assign/unassign (`issue_assignees` vs. `issues.assignee_id`
-      - the schema has both; pick one and migrate), status transition rules
-      (state machine: which moves are legal?), `ISSUE_UPDATED`/`ISSUE_ASSIGNED`.
+- [x] **2.4 Issue editing:** *(done 2026-11-23, ADR-015 - owner chose A+A: fixed
+      workflow in IssueStatusTransitions (409 invalid_transition with allowed
+      targets), partial edit + assign, all version-checked; single assignee,
+      issue_assignees dropped (V7); assignees who lose project access are
+      unassigned (3 triggers). Found: exceptions across @Transactional beans
+      silently rolled back the unassignment - visibility rule is now one
+      exception-free boolean.)*
 - [ ] **2.5 Comments and labels:** `issue_comments`, `issue_labels`,
       `issue_label_assignments` have tables, no code.
 - [ ] **2.6 Soft delete / archive** policy for issues and projects (ADR).

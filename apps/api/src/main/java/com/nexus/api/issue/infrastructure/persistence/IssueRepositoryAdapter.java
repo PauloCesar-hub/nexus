@@ -1,6 +1,7 @@
 package com.nexus.api.issue.infrastructure.persistence;
 
 import com.nexus.api.issue.domain.model.Issue;
+import com.nexus.api.issue.domain.model.IssuePriority;
 import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.issue.domain.valueobject.IssueListFilter;
@@ -69,5 +70,32 @@ public class IssueRepositoryAdapter implements IssueRepository {
     @Override
     public boolean updateStatusIfVersionMatches(UUID id, IssueStatus newStatus, long expectedVersion) {
         return jpaRepository.updateStatusIfVersionMatches(id, newStatus, expectedVersion, Instant.now()) > 0;
+    }
+
+    @Override
+    public boolean updateDetailsIfVersionMatches(UUID id, String title, String description, IssuePriority priority,
+                                                 long expectedVersion) {
+        return jpaRepository.updateDetailsIfVersionMatches(id, title, description, priority, expectedVersion,
+                Instant.now()) > 0;
+    }
+
+    @Override
+    public boolean updateAssigneeIfVersionMatches(UUID id, UUID assigneeId, long expectedVersion) {
+        return jpaRepository.updateAssigneeIfVersionMatches(id, assigneeId, expectedVersion, Instant.now()) > 0;
+    }
+
+    @Override
+    public int unassignUserInProject(UUID projectId, UUID userId) {
+        return jpaRepository.unassignUserInProject(projectId, userId, Instant.now());
+    }
+
+    @Override
+    public List<UUID> projectIdsWithIssuesAssignedTo(UUID userId) {
+        return jpaRepository.projectIdsWithIssuesAssignedTo(userId);
+    }
+
+    @Override
+    public List<UUID> assigneesInProject(UUID projectId) {
+        return jpaRepository.assigneesInProject(projectId);
     }
 }
