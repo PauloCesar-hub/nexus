@@ -54,6 +54,9 @@ public class Issue {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "number", nullable = false, updatable = false)
+    private int number;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
@@ -68,9 +71,11 @@ public class Issue {
         // required by JPA
     }
 
-    private Issue(UUID id, UUID projectId, String title, String description, IssuePriority priority, UUID creatorId, Instant now) {
+    private Issue(UUID id, UUID projectId, int number, String title, String description, IssuePriority priority,
+                  UUID creatorId, Instant now) {
         this.id = id;
         this.projectId = projectId;
+        this.number = number;
         this.title = title;
         this.description = description;
         this.status = IssueStatus.BACKLOG;
@@ -80,7 +85,12 @@ public class Issue {
         this.updatedAt = now;
     }
 
-    public static Issue create(UUID projectId, String title, String description, IssuePriority priority, UUID creatorId) {
+    /** {@code number} comes from the project's counter (ADR-018); never chosen by a client. */
+    public static Issue create(UUID projectId, int number, String title, String description, IssuePriority priority,
+                               UUID creatorId) {
+        if (number < 1) {
+            throw new IllegalArgumentException("number must be positive");
+        }
         if (projectId == null) {
             throw new IllegalArgumentException("projectId must not be null");
         }
@@ -91,12 +101,16 @@ public class Issue {
             throw new DomainValidationException("Title must not be blank.");
         }
         IssuePriority effectivePriority = priority == null ? IssuePriority.MEDIUM : priority;
-        return new Issue(UUID.randomUUID(), projectId, title, description, effectivePriority, creatorId, Instant.now());
+        return new Issue(UUID.randomUUID(), projectId, number, title, description, effectivePriority, creatorId,
+                Instant.now());
     }
 
     public UUID id() { return id; }
 
     public UUID projectId() { return projectId; }
+
+    /** Per-project sequence number; the human key is {@code <PROJECT_KEY>-<number>} (ADR-018). */
+    public int number() { return number; }
 
     public String title() { return title; }
 

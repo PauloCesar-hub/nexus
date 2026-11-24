@@ -93,7 +93,7 @@ class ChangeIssueStatusServiceTest {
     }
 
     private static Issue issueAt(long version, IssueStatus status) {
-        Issue issue = Issue.create(UUID.randomUUID(), "T", null, null, UUID.randomUUID());
+        Issue issue = Issue.create(UUID.randomUUID(), 1, "T", null, null, UUID.randomUUID());
         ReflectionTestUtils.setField(issue, "version", version);
         ReflectionTestUtils.setField(issue, "status", status);
         return issue;

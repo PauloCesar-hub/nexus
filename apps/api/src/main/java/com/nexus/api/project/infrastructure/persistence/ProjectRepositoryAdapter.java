@@ -72,4 +72,18 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
             throw ex;
         }
     }
+
+    @Override
+    public int takeNextIssueNumber(UUID projectId) {
+        Object taken = entityManager.createNativeQuery("UPDATE projects SET next_issue_number = next_issue_number + 1 "
+                        + "WHERE id = :id RETURNING next_issue_number - 1")
+                .setParameter("id", projectId)
+                .getSingleResult();
+        return ((Number) taken).intValue();
+    }
+
+    @Override
+    public Optional<Project> findByOrganizationIdAndKey(UUID organizationId, ProjectKey key) {
+        return jpaRepository.findByOrganizationIdAndKey(organizationId, key);
+    }
 }

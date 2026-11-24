@@ -26,7 +26,7 @@ class IssueAccessServiceTest {
     @Test
     void returnsIssueWhenCallerCanAccessItsProject() {
         UUID memberId = UUID.randomUUID();
-        Issue issue = Issue.create(UUID.randomUUID(), "Title", null, null, memberId);
+        Issue issue = Issue.create(UUID.randomUUID(), 1, "Title", null, null, memberId);
         UUID issueId = UUID.randomUUID();
         when(issueRepository.findById(issueId)).thenReturn(Optional.of(issue));
         when(projectAccessService.canSee(issue.projectId(), memberId)).thenReturn(true);
@@ -52,7 +52,7 @@ class IssueAccessServiceTest {
         UUID projectId = UUID.randomUUID();
         UUID issueId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
-        Issue issue = Issue.create(projectId, "Title", null, null, UUID.randomUUID());
+        Issue issue = Issue.create(projectId, 1, "Title", null, null, UUID.randomUUID());
         when(issueRepository.findById(issueId)).thenReturn(Optional.of(issue));
         when(projectAccessService.canSee(projectId, outsiderId)).thenReturn(false);
 

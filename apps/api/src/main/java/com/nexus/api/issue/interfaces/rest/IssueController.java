@@ -9,6 +9,7 @@ import com.nexus.api.issue.application.service.EditIssueService;
 import com.nexus.api.issue.application.service.IssueAccessService;
 import com.nexus.api.issue.application.service.IssueTrashService;
 import com.nexus.api.issue.domain.model.Issue;
+import com.nexus.api.project.application.service.ProjectIssueKeys;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import jakarta.validation.Valid;
@@ -37,6 +38,7 @@ public class IssueController {
     private final EditIssueService editIssueService;
     private final IssueLabels issueLabels;
     private final IssueTrashService issueTrashService;
+    private final ProjectIssueKeys projectIssueKeys;
 
     public IssueController(
             CreateIssueService createIssueService,
@@ -44,13 +46,15 @@ public class IssueController {
             ChangeIssueStatusService changeIssueStatusService,
             EditIssueService editIssueService,
             IssueLabels issueLabels,
-            IssueTrashService issueTrashService) {
+            IssueTrashService issueTrashService,
+            ProjectIssueKeys projectIssueKeys) {
         this.createIssueService = createIssueService;
         this.issueAccessService = issueAccessService;
         this.changeIssueStatusService = changeIssueStatusService;
         this.editIssueService = editIssueService;
         this.issueLabels = issueLabels;
         this.issueTrashService = issueTrashService;
+        this.projectIssueKeys = projectIssueKeys;
     }
 
     @PostMapping
@@ -61,8 +65,8 @@ public class IssueController {
                 request.projectId(), request.title(), request.description(), request.priority(), caller.userId()));
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new CreateIssueResponse(
-                        result.id(), result.projectId(), result.title(), result.status(), result.priority(), result.version()));
+                .body(new CreateIssueResponse(result.id(), result.projectId(), result.number(), result.key(),
+                        result.title(), result.status(), result.priority(), result.version()));
     }
 
     @GetMapping("/{id}")
@@ -118,6 +122,7 @@ public class IssueController {
     }
 
     private IssueResponse withLabels(Issue issue) {
-        return IssueResponse.from(issue, issueLabels.of(List.of(issue.id())).get(issue.id()));
+        return IssueResponse.from(issue, projectIssueKeys.keyOf(issue.projectId()),
+                issueLabels.of(List.of(issue.id())).get(issue.id()));
     }
 }

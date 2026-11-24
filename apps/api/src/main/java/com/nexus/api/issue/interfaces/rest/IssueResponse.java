@@ -13,6 +13,8 @@ import java.util.UUID;
 public record IssueResponse(
         UUID id,
         UUID projectId,
+        int number,
+        String key,
         String title,
         String description,
         String status,
@@ -24,10 +26,13 @@ public record IssueResponse(
         long version,
         List<LabelResponse> labels) {
 
-    public static IssueResponse from(Issue issue, List<Label> labels) {
+    /** {@code projectKey}: the issue's project key, for the human key {@code KEY-number} (ADR-018). */
+    public static IssueResponse from(Issue issue, String projectKey, List<Label> labels) {
         return new IssueResponse(
                 issue.id(),
                 issue.projectId(),
+                issue.number(),
+                projectKey + "-" + issue.number(),
                 issue.title(),
                 issue.description(),
                 issue.status().name(),
