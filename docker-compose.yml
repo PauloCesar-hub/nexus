@@ -33,6 +33,16 @@ services:
       timeout: 5s
       retries: 10
 
+  # Local mail catcher (ADR-019): the API sends real SMTP to it; nothing leaves
+  # the machine. Web UI to read the mails: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    container_name: nexus-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   nexus_postgres_data:
   nexus_redis_data:

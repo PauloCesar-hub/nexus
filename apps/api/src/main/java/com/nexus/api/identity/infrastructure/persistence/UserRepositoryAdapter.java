@@ -5,6 +5,7 @@ import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
 import com.nexus.api.shared.infrastructure.persistence.UniqueConstraints;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -56,5 +57,20 @@ public class UserRepositoryAdapter implements UserRepository {
             }
             throw ex;
         }
+    }
+
+    @Override
+    public void markEmailVerified(UUID userId) {
+        jpaRepository.markEmailVerified(userId, Instant.now());
+    }
+
+    @Override
+    public void changePasswordHash(UUID userId, String newHash) {
+        jpaRepository.changePasswordHash(userId, newHash, Instant.now());
+    }
+
+    @Override
+    public void deactivate(UUID userId) {
+        jpaRepository.deactivate(userId, Instant.now());
     }
 }

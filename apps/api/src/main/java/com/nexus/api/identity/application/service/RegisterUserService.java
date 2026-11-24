@@ -23,14 +23,17 @@ public class RegisterUserService {
     private final UserRepository userRepository;
     private final PasswordHasher passwordHasher;
     private final ApplicationEventPublisher eventPublisher;
+    private final EmailVerificationService emailVerification;
 
     public RegisterUserService(
             UserRepository userRepository,
             PasswordHasher passwordHasher,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            EmailVerificationService emailVerification) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.eventPublisher = eventPublisher;
+        this.emailVerification = emailVerification;
     }
 
     @Transactional
@@ -47,6 +50,7 @@ public class RegisterUserService {
         String hashed = passwordHasher.hash(password.value());
         User user = User.register(email, hashed, command.displayName());
         User saved = userRepository.save(user);
+        emailVerification.start(saved);   // e-mail leaves only if this transaction commits (ADR-019)
 
         eventPublisher.publishEvent(
                 new UserRegistered(saved.id(), saved.email().value(), Instant.now()));

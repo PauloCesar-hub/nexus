@@ -1,6 +1,8 @@
 spring:
   datasource:
     url: jdbc:postgresql://postgres:5432/nexus
+  mail:
+    host: mailpit
 
 # OTLP export intentionally not configured: docker-compose has no
 # otel-collector service yet (ROADMAP Phase 9). When it is added, restore:
