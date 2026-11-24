@@ -4,6 +4,7 @@ import com.nexus.api.issue.application.command.ChangeIssueStatusCommand;
 import com.nexus.api.issue.domain.event.IssueStatusChanged;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueStatus;
+import com.nexus.api.issue.domain.model.IssueStatusTransitions;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import java.time.Instant;
 import java.util.UUID;
@@ -41,9 +42,18 @@ public class ChangeIssueStatusService {
     @Transactional
     public ChangedIssueStatus handle(ChangeIssueStatusCommand command) {
         // Tenant check first; throws IssueAccessDeniedException (404).
-        issueAccessService.getForMember(command.issueId(), command.requestingUserId());
+        Issue current = issueAccessService.getForWrite(command.issueId(), command.requestingUserId());
 
         IssueStatus newStatus = IssueStatus.parse(command.newStatus());
+
+        // The workflow rule must judge the status AT the version the client read
+        // (ADR-015). If that is not the current version, it is a conflict anyway;
+        // if it is, the conditional UPDATE below guarantees nobody changed it
+        // between this check and the write.
+        if (current.version() != command.expectedVersion()) {
+            throw new IssueVersionConflictException(current.version());
+        }
+        IssueStatusTransitions.check(current.status(), newStatus);
 
         boolean updated =
                 issueRepository.updateStatusIfVersionMatches(command.issueId(), newStatus, command.expectedVersion());
@@ -59,7 +69,8 @@ public class ChangeIssueStatusService {
             throw new IssueVersionConflictException(currentVersion);
         }
 
-        eventPublisher.publishEvent(new IssueStatusChanged(command.issueId(), newStatus.name(), Instant.now()));
+        eventPublisher.publishEvent(new IssueStatusChanged(command.issueId(), current.status().name(), newStatus.name(),
+                command.requestingUserId(), Instant.now()));
 
         return new ChangedIssueStatus(command.issueId(), newStatus.name(), command.expectedVersion() + 1);
     }

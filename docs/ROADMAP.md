@@ -223,17 +223,36 @@ The schema already has most of these tables; no code uses them yet.
       (ProjectAccessService) covers projects and issues; byte-identical 404;
       project members API; leaving the org drops project memberships
       (mutation-tested: without it, re-joining restored private access).)*
-- [ ] **2.4 Issue editing:** update title/description/priority (version-
-      checked), assign/unassign (`issue_assignees` vs. `issues.assignee_id`
-      - the schema has both; pick one and migrate), status transition rules
-      (state machine: which moves are legal?), `ISSUE_UPDATED`/`ISSUE_ASSIGNED`.
-- [ ] **2.5 Comments and labels:** `issue_comments`, `issue_labels`,
-      `issue_label_assignments` have tables, no code.
-- [ ] **2.6 Soft delete / archive** policy for issues and projects (ADR).
-- [ ] **2.7 Issue keys:** human keys like `NEXUS-123` per project (sequence
-      per project; beware races).
+- [x] **2.4 Issue editing:** *(done 2026-11-23, ADR-015 - owner chose A+A: fixed
+      workflow in IssueStatusTransitions (409 invalid_transition with allowed
+      targets), partial edit + assign, all version-checked; single assignee,
+      issue_assignees dropped (V7); assignees who lose project access are
+      unassigned (3 triggers). Found: exceptions across @Transactional beans
+      silently rolled back the unassignment - visibility rule is now one
+      exception-free boolean.)*
+- [x] **2.5 Comments and labels:** *(done 2026-11-23, ADR-016: comments
+      (author-only edit, version-checked; author or manager deletes; plain
+      text verbatim), project labels (case-insensitive unique names, #RRGGBB),
+      idempotent apply/remove (ON CONFLICT), labels in issue responses
+      batch-loaded. Mutation-tested: authorship, idempotency, N+1.)*
+- [x] **2.6 Soft delete / archive** *(done 2026-11-23, ADR-017 - owner chose A+A:
+      projects archived (read-only, hidden by default, restorable; all 13
+      content writes -> 409 project_archived, governance still allowed);
+      issues moved to a manager-only trash (version-checked, uniform 404,
+      restorable); purge deferred to Phase 12. Mutation-tested.)*
+- [x] **2.7 Issue keys:** *(done 2026-11-23, ADR-018: per-project counter taken
+      with UPDATE ... RETURNING in the insert's transaction (no gaps on
+      rollback); V10 backfill; keys in responses; lookup by key with uniform
+      404; project keys immutable. Mutation: naive max+1 -> 500s in 5/5
+      concurrent rounds.)*
 - [ ] **2.8 Identity extras:** email verification, password change/reset,
       account deactivation (login already honours `is_active`).
+- [ ] **2.9 Cross-context project summary.** Issue endpoints load the project
+      twice per request (access check, then key lookup for ADR-018) because the
+      issue context may not touch `Project` (rule R6). Expose a small
+      application-level `ProjectRef` (id, org, key, visibility, archived) from
+      the access check and drop the second read; then lower the listing
+      statement budget in `ListingIntegrationTest` from 6 to 5.
 
 ## Phase 3 - Identity done properly (brief section 9)
 

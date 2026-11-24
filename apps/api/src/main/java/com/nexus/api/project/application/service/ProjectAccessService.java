@@ -1,6 +1,5 @@
 package com.nexus.api.project.application.service;
 
-import com.nexus.api.organization.application.service.OrganizationAccessDeniedException;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
 import com.nexus.api.organization.application.service.OrganizationPermission;
 import com.nexus.api.project.domain.model.Project;
@@ -37,36 +36,37 @@ public class ProjectAccessService {
     }
 
     /**
-     * @throws ProjectAccessDeniedException if the project doesn't exist, or
-     *         exists but {@code requestingUserId} isn't a member of the
-     *         organization that owns it - both cases produce the exact same
+     * @throws ProjectAccessDeniedException if the project doesn't exist, or the
+     *         caller cannot see it (not in its organization, or PRIVATE and not
+     *         a project member without project.manage) - all the exact same
      *         exception, deliberately.
      */
     @Transactional(readOnly = true)
     public Project getForMember(UUID projectId, UUID requestingUserId) {
         Project project = projectRepository.findById(projectId).orElseThrow(ProjectAccessDeniedException::new);
-
-        try {
-            organizationAccessService.getForMember(project.organizationId(), requestingUserId);
-        } catch (OrganizationAccessDeniedException notAMemberOfThisProjectsOrg) {
-            // Deliberately re-thrown as a Project-specific exception rather
-            // than left as-is: from the caller's point of view this is a
-            // project access problem, and the REST layer for /projects
-            // shouldn't need to know or care that the check happened to be
-            // implemented in terms of Organization underneath.
+        if (!isVisibleTo(project, requestingUserId)) {
+            // Same exception (-> same 404) whether the caller is outside the
+            // organization or the project is PRIVATE to them (ADR-014).
             throw new ProjectAccessDeniedException();
         }
-
-        // ADR-014: a PRIVATE project is invisible - the same 404 as a nonexistent
-        // one - unless the caller is a project member or may manage all projects.
-        if (project.visibility() == ProjectVisibility.PRIVATE
-                && !projectMemberRepository.existsByProjectIdAndUserId(projectId, requestingUserId)
-                && !organizationAccessService.hasPermission(
-                        project.organizationId(), requestingUserId, OrganizationPermission.PROJECT_MANAGE)) {
-            throw new ProjectAccessDeniedException();
-        }
-
         return project;
+    }
+
+    /**
+     * THE visibility rule (ADR-014), as a plain boolean. Deliberately free of
+     * exceptions: catching an exception thrown by another {@code @Transactional}
+     * bean marks the surrounding transaction rollback-only, so a "false" answer
+     * obtained that way silently rolled back the caller's writes (found by
+     * IssueEditingIntegrationTest#leavingTheOrganizationUnassigns, ADR-015).
+     */
+    private boolean isVisibleTo(Project project, UUID userId) {
+        if (!organizationAccessService.isMember(project.organizationId(), userId)) {
+            return false;
+        }
+        return project.visibility() == ProjectVisibility.ORGANIZATION
+                || projectMemberRepository.existsByProjectIdAndUserId(project.id(), userId)
+                || organizationAccessService.hasPermission(
+                        project.organizationId(), userId, OrganizationPermission.PROJECT_MANAGE);
     }
 
     /**
@@ -79,5 +79,40 @@ public class ProjectAccessService {
         organizationAccessService.requirePermission(
                 project.organizationId(), requestingUserId, OrganizationPermission.PROJECT_MANAGE);
         return project;
+    }
+
+    /** Non-throwing visibility check, e.g. "may this user be assigned issues here?" (ADR-015). */
+    @Transactional(readOnly = true)
+    public boolean canSee(UUID projectId, UUID userId) {
+        return projectRepository.findById(projectId).map(project -> isVisibleTo(project, userId)).orElse(false);
+    }
+
+    /** Non-throwing: may this user manage the project (project.manage in its organization)? */
+    @Transactional(readOnly = true)
+    public boolean canManage(UUID projectId, UUID userId) {
+        return projectRepository.findById(projectId)
+                .map(p -> organizationAccessService.hasPermission(p.organizationId(), userId,
+                        OrganizationPermission.PROJECT_MANAGE))
+                .orElse(false);
+    }
+
+    /**
+     * Visible (404) and NOT archived (409 project_archived): for every CONTENT
+     * write - issues, comments, labels (ADR-017). Access governance (members,
+     * visibility, archive/restore itself) stays possible while archived.
+     */
+    @Transactional(readOnly = true)
+    public Project requireWritable(UUID projectId, UUID requestingUserId) {
+        Project project = getForMember(projectId, requestingUserId);
+        requireActive(project.id());
+        return project;
+    }
+
+    /** @throws ProjectArchivedException if the project is archived (caller already checked visibility). */
+    @Transactional(readOnly = true)
+    public void requireActive(UUID projectId) {
+        if (projectRepository.findById(projectId).map(Project::isArchived).orElse(false)) {
+            throw new ProjectArchivedException();
+        }
     }
 }

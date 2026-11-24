@@ -6,6 +6,7 @@ import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssuePriority;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.project.application.service.ProjectAccessService;
+import com.nexus.api.project.application.service.ProjectIssueKeys;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,14 +22,17 @@ public class CreateIssueService {
 
     private final IssueRepository issueRepository;
     private final ProjectAccessService projectAccessService;
+    private final ProjectIssueKeys projectIssueKeys;
     private final ApplicationEventPublisher eventPublisher;
 
     public CreateIssueService(
             IssueRepository issueRepository,
             ProjectAccessService projectAccessService,
+            ProjectIssueKeys projectIssueKeys,
             ApplicationEventPublisher eventPublisher) {
         this.issueRepository = issueRepository;
         this.projectAccessService = projectAccessService;
+        this.projectIssueKeys = projectIssueKeys;
         this.eventPublisher = eventPublisher;
     }
 
@@ -36,17 +40,22 @@ public class CreateIssueService {
     public CreatedIssue handle(CreateIssueCommand command) {
         // Throws ProjectAccessDeniedException (404) if the project doesn't
         // exist or the caller isn't in its organization.
-        projectAccessService.getForMember(command.projectId(), command.creatorUserId());
+        projectAccessService.requireWritable(command.projectId(), command.creatorUserId());
 
         IssuePriority priority = parsePriority(command.priority());
+        // Same transaction as the INSERT (ADR-018): if anything below fails -
+        // validation included - the rollback returns the number to the counter.
+        int number = projectIssueKeys.takeNextNumber(command.projectId());
 
         Issue saved = issueRepository.save(Issue.create(
-                command.projectId(), command.title(), command.description(), priority, command.creatorUserId()));
+                command.projectId(), number, command.title(), command.description(), priority,
+                command.creatorUserId()));
 
         eventPublisher.publishEvent(new IssueCreated(saved.projectId(), saved.id(), saved.title(), Instant.now()));
 
-        return new CreatedIssue(
-                saved.id(), saved.projectId(), saved.title(), saved.status().name(), saved.priority().name(), saved.version());
+        String key = projectIssueKeys.keyOf(saved.projectId()) + "-" + saved.number();
+        return new CreatedIssue(saved.id(), saved.projectId(), saved.number(), key,
+                saved.title(), saved.status().name(), saved.priority().name(), saved.version());
     }
 
     private static IssuePriority parsePriority(String raw) {
@@ -56,6 +65,7 @@ public class CreateIssueService {
         return IssuePriority.parse(raw);
     }
 
-    public record CreatedIssue(UUID id, UUID projectId, String title, String status, String priority, long version) {
+    public record CreatedIssue(UUID id, UUID projectId, int number, String key, String title, String status,
+                               String priority, long version) {
     }
 }

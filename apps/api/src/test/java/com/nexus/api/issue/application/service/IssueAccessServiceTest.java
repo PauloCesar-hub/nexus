@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.repository.IssueRepository;
-import com.nexus.api.project.application.service.ProjectAccessDeniedException;
 import com.nexus.api.project.application.service.ProjectAccessService;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,9 +26,10 @@ class IssueAccessServiceTest {
     @Test
     void returnsIssueWhenCallerCanAccessItsProject() {
         UUID memberId = UUID.randomUUID();
-        Issue issue = Issue.create(UUID.randomUUID(), "Title", null, null, memberId);
+        Issue issue = Issue.create(UUID.randomUUID(), 1, "Title", null, null, memberId);
         UUID issueId = UUID.randomUUID();
         when(issueRepository.findById(issueId)).thenReturn(Optional.of(issue));
+        when(projectAccessService.canSee(issue.projectId(), memberId)).thenReturn(true);
 
         var service = new IssueAccessService(issueRepository, projectAccessService);
 
@@ -48,13 +48,13 @@ class IssueAccessServiceTest {
     }
 
     @Test
-    void translatesProjectAccessDeniedIntoIssueAccessDenied() {
+    void issueOfAProjectTheCallerCannotSeeIsIssueAccessDenied() {
         UUID projectId = UUID.randomUUID();
         UUID issueId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
-        Issue issue = Issue.create(projectId, "Title", null, null, UUID.randomUUID());
+        Issue issue = Issue.create(projectId, 1, "Title", null, null, UUID.randomUUID());
         when(issueRepository.findById(issueId)).thenReturn(Optional.of(issue));
-        when(projectAccessService.getForMember(projectId, outsiderId)).thenThrow(new ProjectAccessDeniedException());
+        when(projectAccessService.canSee(projectId, outsiderId)).thenReturn(false);
 
         var service = new IssueAccessService(issueRepository, projectAccessService);
 

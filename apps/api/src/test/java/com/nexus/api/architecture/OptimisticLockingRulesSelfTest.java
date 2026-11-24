@@ -22,7 +22,8 @@ class OptimisticLockingRulesSelfTest {
     void updatesWithoutVersionCheckOrWithoutBumpAreCaughtAndTheSafeOneIsNot() {
         String report = report(OptimisticLockingRules.modifyingQueriesAreVersionConditionedIn(UnsafeUpdates.class.getName()),
                 UnsafeUpdates.class);
-        assertThat(report).contains("renameWithoutVersionCheck(", "checksButDoesNotBump(").doesNotContain("safe(");
+        assertThat(report).contains("renameWithoutVersionCheck(", "checksButDoesNotBump(", "systemUnassignWithoutBump(")
+                .doesNotContain(".safe(").doesNotContain("systemUnassignSafe(");
     }
 
     private static String report(com.tngtech.archunit.lang.ArchRule rule, Class<?> fixture) {

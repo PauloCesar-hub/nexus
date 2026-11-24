@@ -2,6 +2,7 @@ package com.nexus.api.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 
+import com.nexus.api.shared.infrastructure.persistence.SystemBulkUpdate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
@@ -69,9 +70,16 @@ final class OptimisticLockingRules {
                 String jpql = query == null ? "" : query.value().replaceAll("\\s+", " ");
                 boolean checks = jpql.matches("(?i).*\\b\\w+\\.version = :expectedVersion\\b.*");
                 boolean bumps = jpql.matches("(?i).*\\b(\\w+)\\.version = \\1\\.version \\+ 1\\b.*");
-                if (!checks || !bumps) {
+                // A system-initiated bulk update has no client version to check, but must
+                // still bump it so concurrent client edits conflict (ADR-015).
+                boolean systemUpdate = method.isAnnotatedWith(SystemBulkUpdate.class);
+                if (!bumps) {
                     events.add(SimpleConditionEvent.violated(method, method.getFullName()
-                            + " is @Modifying but does not both check and increment the version: " + jpql));
+                            + " is @Modifying but does not increment the version: " + jpql));
+                } else if (!checks && !systemUpdate) {
+                    events.add(SimpleConditionEvent.violated(method, method.getFullName()
+                            + " is @Modifying but does not check 'version = :expectedVersion' (and is not a "
+                            + "@SystemBulkUpdate): " + jpql));
                 }
             }
         };

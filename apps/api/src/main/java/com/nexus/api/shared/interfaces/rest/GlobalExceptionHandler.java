@@ -2,6 +2,7 @@ package com.nexus.api.shared.interfaces.rest;
 
 import com.nexus.api.shared.application.pagination.InvalidCursorException;
 import com.nexus.api.shared.domain.DomainValidationException;
+import com.nexus.api.shared.domain.StateConflictException;
 import com.nexus.api.shared.security.ForbiddenException;
 import com.nexus.api.shared.security.UnauthenticatedException;
 import java.util.Map;
@@ -46,6 +47,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> onForbidden(ForbiddenException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ProblemResponse.of(HttpStatus.FORBIDDEN, "forbidden", ex.getMessage()));
+    }
+
+    @ExceptionHandler(StateConflictException.class)
+    public ResponseEntity<Map<String, Object>> onStateConflict(StateConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ProblemResponse.of(HttpStatus.CONFLICT, ex.code(), ex.getMessage()));
     }
 
     @ExceptionHandler(InvalidCursorException.class)

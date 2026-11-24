@@ -4,11 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-import com.nexus.api.organization.application.service.OrganizationAccessDeniedException;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
 import com.nexus.api.organization.application.service.OrganizationPermission;
-import com.nexus.api.organization.domain.model.Organization;
-import com.nexus.api.organization.domain.valueobject.Slug;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectVisibility;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
@@ -41,8 +38,7 @@ class ProjectAccessServiceTest {
         Project project = Project.create(orgId, "Nexus", ProjectKey.of("NEXUS"), null, ProjectVisibility.ORGANIZATION);
 
         when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
-        when(organizationAccessService.getForMember(orgId, memberId))
-                .thenReturn(Organization.create("Acme", Slug.of("acme")));
+        when(organizationAccessService.isMember(orgId, memberId)).thenReturn(true);
 
         var service = new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService);
 
@@ -72,8 +68,7 @@ class ProjectAccessServiceTest {
         Project project = Project.create(orgId, "Nexus", ProjectKey.of("NEXUS"), null);
 
         when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
-        when(organizationAccessService.getForMember(orgId, outsiderId))
-                .thenThrow(new OrganizationAccessDeniedException());
+        when(organizationAccessService.isMember(orgId, outsiderId)).thenReturn(false);
 
         var service = new ProjectAccessService(projectRepository, projectMemberRepository, organizationAccessService);
 
@@ -86,7 +81,7 @@ class ProjectAccessServiceTest {
     @Test
     void privateProjectIsVisibleToItsMembers() {
         Fixture f = privateProject();
-        when(projectMemberRepository.existsByProjectIdAndUserId(f.projectId, f.userId)).thenReturn(true);
+        when(projectMemberRepository.existsByProjectIdAndUserId(f.project.id(), f.userId)).thenReturn(true);
 
         assertThat(service().getForMember(f.projectId, f.userId)).isEqualTo(f.project);
     }
@@ -117,7 +112,7 @@ class ProjectAccessServiceTest {
         UUID userId = UUID.randomUUID();
         Project project = Project.create(orgId, "Secret", ProjectKey.of("SEC"), null, ProjectVisibility.PRIVATE);
         when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
-        when(organizationAccessService.getForMember(orgId, userId)).thenReturn(Organization.create("Acme", Slug.of("acme")));
+        when(organizationAccessService.isMember(orgId, userId)).thenReturn(true);
         return new Fixture(orgId, projectId, userId, project);
     }
 

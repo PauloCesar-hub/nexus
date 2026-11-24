@@ -63,4 +63,17 @@ public class ProjectSettingsController {
         membershipService.remove(projectId, caller.userId(), userId);
         return ResponseEntity.noContent().build();
     }
+
+    /** Read-only from now on; hidden from the default project listing (ADR-017). */
+    @PostMapping("/archive")
+    public ProjectResponse archive(@PathVariable UUID projectId) {
+        AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
+        return ProjectResponse.from(membershipService.setArchived(projectId, caller.userId(), true));
+    }
+
+    @PostMapping("/restore")
+    public ProjectResponse restore(@PathVariable UUID projectId) {
+        AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
+        return ProjectResponse.from(membershipService.setArchived(projectId, caller.userId(), false));
+    }
 }

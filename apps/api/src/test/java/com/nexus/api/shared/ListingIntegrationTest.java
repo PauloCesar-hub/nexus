@@ -101,8 +101,9 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
         for (int i = 0; i < 7; i++) {
             UUID id = UUID.randomUUID();
             inserted.add(id);
-            jdbc.update("INSERT INTO issues (id, project_id, title, status, priority, creator_id, created_at, "
-                            + "updated_at, version) SELECT ?, ?, 'tie', 'BACKLOG', 'MEDIUM', creator_id, ?, ?, 0 "
+            jdbc.update("INSERT INTO issues (id, project_id, number, title, status, priority, creator_id, created_at, "
+                            + "updated_at, version) SELECT ?, ?, " + (1000 + i) + ", 'tie', 'BACKLOG', 'MEDIUM', "
+                            + "creator_id, ?, ?, 0 "
                             + "FROM issues WHERE project_id = ? LIMIT 1", id, aliceProject, java.sql.Timestamp.from(sameInstant),
                     java.sql.Timestamp.from(sameInstant), aliceProject);
         }
@@ -116,7 +117,10 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void sortAndFiltersWork() throws Exception {
         List<UUID> created = createIssues(6);
+        // BACKLOG -> DONE is not a legal move (ADR-015): go through IN_PROGRESS.
+        changeStatus(created.get(1), "IN_PROGRESS");
         changeStatus(created.get(1), "DONE");
+        changeStatus(created.get(4), "IN_PROGRESS");
         changeStatus(created.get(4), "DONE");
 
         assertThat(ids(getJson("/projects/" + aliceProject + "/issues?sort=createdAt", alice)))
@@ -199,12 +203,25 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
         getJson("/projects/" + aliceProject + "/issues?limit=50", alice);
         long large = stats.getPrepareStatementCount();
 
-        assertThat(large).as("statements for 5 vs 50 rows").isEqualTo(small).isLessThanOrEqualTo(5);
+        // Equal counts = no N+1. The absolute budget is explicit so a NEW query is a
+        // conscious decision: project (access), org membership, project membership
+        // (PRIVATE), issue page, labels batch (ADR-016), project key (ADR-018).
+        // The key lookup re-reads the project already loaded for access: known
+        // waste, see ROADMAP 2.9.
+        assertThat(large).as("statements for 5 vs 50 rows").isEqualTo(small).isLessThanOrEqualTo(6);
     }
 
     @Test
     void theGeneratedListingSqlIsServedByTheCompositeIndexWithoutASort() throws Exception {
         createIssues(3);
+        // Plans are only meaningful with realistic volume and fresh statistics: on a
+        // 3-row table the planner may pick ANY index starting with project_id (e.g.
+        // uq_issues_project_number, V10) plus a Sort - their costs are a coin flip.
+        jdbc.update("INSERT INTO issues (project_id, number, title, creator_id, created_at, updated_at) "
+                + "SELECT i.project_id, 1000 + g, 'bulk', i.creator_id, now() - g * interval '1 minute', now() "
+                + "FROM generate_series(1, 300) g, (SELECT project_id, creator_id FROM issues WHERE project_id = ? "
+                + "LIMIT 1) i", aliceProject);
+        jdbc.execute("ANALYZE issues");
         String cursor = getJson("/projects/" + aliceProject + "/issues?limit=1", alice).get("nextCursor").asString();
 
         SqlCapture.clear();

@@ -38,8 +38,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 class IssueStatusConcurrencyIntegrationTest extends AbstractPostgresIntegrationTest {
 
     private static final int WRITERS = 10;
-    private static final List<String> STATUSES =
-            List.of("TODO", "IN_PROGRESS", "IN_REVIEW", "DONE", "CANCELLED");
+    /** Every target is a LEGAL move from BACKLOG (ADR-015), so the only possible 409 is the version race. */
+    private static final List<String> STATUSES = List.of("TODO", "IN_PROGRESS", "CANCELLED");
 
     @LocalServerPort
     private int port;
@@ -86,6 +86,39 @@ class IssueStatusConcurrencyIntegrationTest extends AbstractPostgresIntegrationT
         JsonNode stored = send("GET", "/issues/" + issueId, null).body();
         assertThat(stored.get("version").asLong()).isEqualTo(version + 1);
         assertThat(stored.get("status").asString()).isEqualTo(winners.get(0).body.get("status").asString());
+    }
+
+    /** ADR-015: detail edits and status changes compete for the SAME version - one winner across both. */
+    @RepeatedTest(5)
+    void detailEditsAndStatusChangesShareTheVersionSoStillExactlyOneWins() throws Exception {
+        long version = currentVersion();
+        CyclicBarrier startLine = new CyclicBarrier(WRITERS);
+        ExecutorService pool = Executors.newFixedThreadPool(WRITERS);
+        try {
+            List<Future<Result>> futures = new ArrayList<>();
+            for (int i = 0; i < WRITERS; i++) {
+                boolean editDetails = i % 2 == 0;
+                int n = i;
+                futures.add(pool.submit(() -> {
+                    startLine.await(10, TimeUnit.SECONDS);
+                    Response r = editDetails
+                            ? send("PATCH", "/issues/" + issueId, Map.of("title", "T" + n, "expectedVersion", version))
+                            : send("PATCH", "/issues/" + issueId + "/status",
+                                    Map.of("status", STATUSES.get(n % STATUSES.size()), "expectedVersion", version));
+                    return new Result(r.status(), r.body());
+                }));
+            }
+            List<Result> results = new ArrayList<>();
+            for (Future<Result> f : futures) {
+                results.add(f.get(30, TimeUnit.SECONDS));
+            }
+            assertThat(results).as("%s", results).filteredOn(r -> r.status == 200).hasSize(1);
+            assertThat(results).filteredOn(r -> r.status == 409).hasSize(WRITERS - 1)
+                    .allMatch(r -> r.body.get("currentVersion").asLong() == version + 1);
+            assertThat(currentVersion()).isEqualTo(version + 1);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private List<Result> race(long expectedVersion) throws Exception {

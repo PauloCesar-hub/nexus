@@ -1,6 +1,7 @@
 package com.nexus.api.issue.infrastructure.persistence;
 
 import com.nexus.api.issue.domain.model.Issue;
+import com.nexus.api.issue.domain.model.IssuePriority;
 import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.issue.domain.valueobject.IssueListFilter;
@@ -29,7 +30,8 @@ public class IssueRepositoryAdapter implements IssueRepository {
     @Override
     public List<Issue> findPage(IssueListFilter filter, TimeSort sort, Keyset after, int fetchSize) {
         String field = sort.byUpdatedAt() ? "updatedAt" : "createdAt";
-        StringBuilder jpql = new StringBuilder("select i from Issue i where i.projectId = :projectId");
+        StringBuilder jpql = new StringBuilder(
+                "select i from Issue i where i.projectId = :projectId and i.deletedAt is null");   // trash excluded (ADR-017)
         if (!filter.statuses().isEmpty()) {
             jpql.append(" and i.status in :statuses");
         }
@@ -62,6 +64,11 @@ public class IssueRepositoryAdapter implements IssueRepository {
     }
 
     @Override
+    public Optional<Issue> findByProjectIdAndNumber(UUID projectId, int number) {
+        return jpaRepository.findByProjectIdAndNumber(projectId, number);
+    }
+
+    @Override
     public Issue save(Issue issue) {
         return jpaRepository.save(issue);
     }
@@ -69,5 +76,52 @@ public class IssueRepositoryAdapter implements IssueRepository {
     @Override
     public boolean updateStatusIfVersionMatches(UUID id, IssueStatus newStatus, long expectedVersion) {
         return jpaRepository.updateStatusIfVersionMatches(id, newStatus, expectedVersion, Instant.now()) > 0;
+    }
+
+    @Override
+    public boolean updateDetailsIfVersionMatches(UUID id, String title, String description, IssuePriority priority,
+                                                 long expectedVersion) {
+        return jpaRepository.updateDetailsIfVersionMatches(id, title, description, priority, expectedVersion,
+                Instant.now()) > 0;
+    }
+
+    @Override
+    public boolean updateAssigneeIfVersionMatches(UUID id, UUID assigneeId, long expectedVersion) {
+        return jpaRepository.updateAssigneeIfVersionMatches(id, assigneeId, expectedVersion, Instant.now()) > 0;
+    }
+
+    @Override
+    public int unassignUserInProject(UUID projectId, UUID userId) {
+        return jpaRepository.unassignUserInProject(projectId, userId, Instant.now());
+    }
+
+    @Override
+    public List<UUID> projectIdsWithIssuesAssignedTo(UUID userId) {
+        return jpaRepository.projectIdsWithIssuesAssignedTo(userId);
+    }
+
+    @Override
+    public List<UUID> assigneesInProject(UUID projectId) {
+        return jpaRepository.assigneesInProject(projectId);
+    }
+
+    @Override
+    public boolean trashIfVersionMatches(UUID id, UUID by, long expectedVersion) {
+        return jpaRepository.trashIfVersionMatches(id, by, expectedVersion, Instant.now()) > 0;
+    }
+
+    @Override
+    public boolean restoreIfVersionMatches(UUID id, long expectedVersion) {
+        return jpaRepository.restoreIfVersionMatches(id, expectedVersion, Instant.now()) > 0;
+    }
+
+    @Override
+    public List<Issue> findTrashPage(UUID projectId, Keyset after, int fetchSize) {
+        // The trash is small by nature: filtered off idx_issues_project_* without a dedicated index (ADR-017).
+        String jpql = "select i from Issue i where i.projectId = :projectId and i.deletedAt is not null"
+                + KeysetJpql.after("i", "deletedAt", true, after)
+                + KeysetJpql.orderBy("i", "deletedAt", true);
+        TypedQuery<Issue> query = entityManager.createQuery(jpql, Issue.class).setParameter("projectId", projectId);
+        return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }
 }

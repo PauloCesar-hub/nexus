@@ -51,6 +51,9 @@ public class Project {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -102,6 +105,29 @@ public class Project {
 
     public ProjectKey key() {
         return key;
+    }
+
+    public boolean isArchived() {
+        return archivedAt != null;
+    }
+
+    public Instant archivedAt() {
+        return archivedAt;
+    }
+
+    /** Read-only from now on (ADR-017). Idempotent. Concurrent changes -> @Version -> 409. */
+    public void archive() {
+        if (archivedAt == null) {
+            this.archivedAt = Instant.now();
+            this.updatedAt = this.archivedAt;
+        }
+    }
+
+    public void restore() {
+        if (archivedAt != null) {
+            this.archivedAt = null;
+            this.updatedAt = Instant.now();
+        }
     }
 
     public ProjectVisibility visibility() {
