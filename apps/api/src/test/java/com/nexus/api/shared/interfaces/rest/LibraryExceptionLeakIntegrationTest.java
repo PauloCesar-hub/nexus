@@ -62,7 +62,7 @@ class LibraryExceptionLeakIntegrationTest extends AbstractPostgresIntegrationTes
 
     @Test
     void libraryIllegalArgumentExceptionIsA500WithoutItsMessage() throws Exception {
-        when(issueAccessService.getForMember(any(), any())).thenThrow(new IllegalArgumentException(INTERNAL_DETAIL));
+        when(issueAccessService.viewForMember(any(), any())).thenThrow(new IllegalArgumentException(INTERNAL_DETAIL));
 
         String body = mockMvc.perform(get("/issues/" + UUID.randomUUID()).header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isInternalServerError())
@@ -74,7 +74,7 @@ class LibraryExceptionLeakIntegrationTest extends AbstractPostgresIntegrationTes
 
     @Test
     void domainValidationExceptionIsA400WithItsUserFacingMessage() throws Exception {
-        when(issueAccessService.getForMember(any(), any()))
+        when(issueAccessService.viewForMember(any(), any()))
                 .thenThrow(new DomainValidationException("Title must not be blank."));
 
         mockMvc.perform(get("/issues/" + UUID.randomUUID()).header(HttpHeaders.AUTHORIZATION, bearer))

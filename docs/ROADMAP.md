@@ -251,12 +251,12 @@ The schema already has most of these tables; no code uses them yet.
       deactivate; mail via a port, after commit, async; Mailpit locally and in
       tests. Mutation: 6/7 killed, 1 equivalent. Gaps: JWTs not revoked,
       deactivated OWNER still counts.)*
-- [ ] **2.9 Cross-context project summary.** Issue endpoints load the project
-      twice per request (access check, then key lookup for ADR-018) because the
-      issue context may not touch `Project` (rule R6). Expose a small
-      application-level `ProjectRef` (id, org, key, visibility, archived) from
-      the access check and drop the second read; then lower the listing
-      statement budget in `ListingIntegrationTest` from 6 to 5.
+- [x] **2.9 Cross-context project summary** *(done 2026-11-24: the access
+      check returns a `ProjectRef` (id, org, key, archived) -
+      `refForMember` / `refForManager` / `refForWrite` / `visibleRef`; issue
+      code gets keys from it via `IssueView` / `ProjectIssuePage`, and
+      `ProjectIssueKeys.keyOf` is gone. Listing budget 6 -> 5; the old code
+      fails the new budget.)*
 
 ## Phase 3 - Identity done properly (brief section 9)
 
