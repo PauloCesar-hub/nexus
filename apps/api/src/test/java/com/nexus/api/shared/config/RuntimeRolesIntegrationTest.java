@@ -43,6 +43,10 @@ class RuntimeRolesIntegrationTest {
         static void roles(DynamicPropertyRegistry registry) {
             registry.add("nexus.runtime.roles", () -> "worker");
             registry.add("nexus.outbox.relay.enabled", () -> "true");
+            // The test drives the relay itself: with the real scheduler running too, it raced the
+            // manual poll() - our event could be claimed by the scheduler and not yet committed
+            // when the assertion ran (seen on CI). One run at startup, then not for an hour.
+            registry.add("nexus.outbox.relay.poll-interval", () -> "1h");
         }
 
         @Autowired
@@ -66,6 +70,16 @@ class RuntimeRolesIntegrationTest {
 
         @Test
         void relaysTheOutbox() {
+            // poll() handles one batch (100), oldest first. Other test classes leave events
+            // pending in the shared database (their relay is off) - simulated here with 150 older
+            // ones. Without draining them first, ours sits beyond the batch: the order-dependent
+            // failure seen on CI, now deterministic.
+            for (int i = 0; i < 150; i++) {
+                pendingEvent(jdbc);
+            }
+            jdbc.update("UPDATE outbox_events SET created_at = now() - interval '1 hour', "
+                    + "available_at = now() - interval '1 hour' WHERE published_at IS NULL AND dead_at IS NULL");
+            relay.drainAll();
             UUID id = pendingEvent(jdbc);
             relay.poll();   // what the scheduler calls
             assertThat(published(jdbc, id)).isTrue();
