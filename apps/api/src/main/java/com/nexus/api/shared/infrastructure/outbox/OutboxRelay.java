@@ -2,6 +2,7 @@ package com.nexus.api.shared.infrastructure.outbox;
 
 import com.nexus.api.shared.application.event.IntegrationEvent;
 import com.nexus.api.shared.application.event.IntegrationEventConsumer;
+import com.nexus.api.shared.config.RuntimeRoles;
 import com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents;
 import com.nexus.api.shared.infrastructure.messaging.BrokerUnavailableException;
 import com.nexus.api.shared.infrastructure.messaging.EventBroker;
@@ -66,7 +67,7 @@ public class OutboxRelay {
     public OutboxRelay(JdbcTemplate jdbc, TransactionTemplate transactions, IntegrationEventTypes types,
                        List<IntegrationEventConsumer> consumers, ObjectProvider<EventBroker> broker,
                        ObjectProvider<EventSubscription> subscriptions,
-                       ProcessedEvents processedEvents,
+                       ProcessedEvents processedEvents, RuntimeRoles roles,
                        @Value("${nexus.outbox.relay.enabled:true}") boolean enabled,
                        @Value("${nexus.outbox.relay.batch-size:100}") int batchSize,
                        @Value("${nexus.outbox.relay.max-attempts:10}") int maxAttempts,
@@ -82,7 +83,7 @@ public class OutboxRelay {
         this.consumers = consumers.stream().filter(c -> !remote.contains(c)).toList();
         this.broker = broker;
         this.processedEvents = processedEvents;
-        this.enabled = enabled;
+        this.enabled = enabled && roles.worker();   // only worker instances relay (ADR-030)
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
         this.retention = retention;

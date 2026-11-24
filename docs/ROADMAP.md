@@ -336,9 +336,11 @@ The schema already has most of these tables; no code uses them yet.
       RabbitMQ queue `nexus.notifications` or locally by the relay when
       messaging is off; `/me/notifications` keyset + unread count + read /
       read-all; departure deletes that org's notifications. Email later.)*
-- [ ] **5.5 Workers:** decide whether consumers run in the API process or a
-      separate Spring profile/deployable (first candidate for "selective
-      extraction", per ADR-001).
+- [x] **5.5 Workers** *(done 2026-11-24, ADR-030: one artifact, role chosen
+      at startup - `nexus.runtime.roles` = `api`, `worker` or both (default).
+      Worker-only instances answer only health probes; api-only instances
+      never relay or consume. Compose profile `app` runs `api` + `worker`
+      from the same image; `--scale worker=N`.)*
 
 ## Phase 6 - Realtime (section 16) and Cache (section 17)
 

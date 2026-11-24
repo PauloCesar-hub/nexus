@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-030).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-031).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -82,6 +82,9 @@ if you change a rule here, change the test.
   relay (ADR-025), not AFTER_COMMIT listeners: at least once, unordered -
   idempotent, decide from current state, stay inside the event's tenant.
   Integration tests run with the relay off and call `OutboxRelay.drainAll()`.
+- Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any
+  new background job must check `RuntimeRoles.worker()`; a worker-only
+  instance serves health probes only.
 - Cross-PROCESS consumers are `EventSubscription` beans fed by RabbitMQ
   (ADR-027): queue + retry + DLQ, manual ack, deduplicate on message-id. A
   consumer is local (outbox) OR remote (subscription), never both. Never
@@ -209,7 +212,8 @@ consideration. Consciously check or consciously reject each box.
 ## Commands
 
 ```bash
-docker compose up -d                       # postgres, redis, mailpit (:8025), keycloak (:8180), rabbitmq (:15672)
+docker compose up -d                       # infra: postgres, redis, mailpit (:8025), keycloak (:8180), rabbitmq (:15672)
+docker compose --profile app up -d         # + api and worker from the same image (needs NEXUS_JWT_SECRET)
 bash scripts/bootstrap.sh                  # one-time: generate maven-wrapper.jar
 cd apps/api && ./mvnw verify               # all tests (needs Docker)
 cd apps/api && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # dev JWT secret needs dev/test

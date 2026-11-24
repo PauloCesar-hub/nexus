@@ -120,6 +120,10 @@ management:
         enabled: ${NEXUS_OTLP_METRICS_EXPORT:false}
 
 nexus:
+  # ADR-030: one artifact, two roles. api = HTTP; worker = outbox relay +
+  # broker consumers. Default both (dev, small deployments).
+  runtime:
+    roles: ${NEXUS_RUNTIME_ROLES:api,worker}
   mail:
     from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
   # Where the (future) web app lives: links in e-mails point there.

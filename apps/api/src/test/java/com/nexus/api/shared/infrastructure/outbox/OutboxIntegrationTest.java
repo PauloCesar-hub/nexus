@@ -220,6 +220,7 @@ class OutboxIntegrationTest extends AbstractPostgresIntegrationTest {
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
                         .getBeanProvider(com.nexus.api.shared.infrastructure.messaging.EventSubscription.class),
                 new com.nexus.api.shared.infrastructure.idempotency.ProcessedEvents(jdbc),
+                new com.nexus.api.shared.config.RuntimeRoles("api,worker"),
                 true, 1, 10, Duration.ofDays(7));
         try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
             var inFlight = worker.submit(first::drain);
