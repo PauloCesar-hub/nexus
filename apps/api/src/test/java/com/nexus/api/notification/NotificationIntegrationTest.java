@@ -116,6 +116,24 @@ class NotificationIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void revokingProjectAccessHidesAlreadyDeliveredNotifications() throws Exception {
+        UUID project = project("REV", "PRIVATE");
+        ok(call(post("/projects/" + project + "/members"), Map.of("email", member.email()), owner));
+        issue(project);
+        relay.drainAll();
+        assertThat(items(member)).hasSize(1);
+        String notificationId = items(member).get(0).get("id").asString();
+
+        ok(call(delete("/projects/" + project + "/members/" + member.id()), null, owner));
+
+        assertThat(items(member)).isEmpty();
+        assertThat(json(call(get("/me/notifications/unread-count"), null, member)).get("unread").asInt()).isZero();
+        assertThat(call(post("/me/notifications/" + notificationId + "/read"), null, member).getStatus())
+                .isEqualTo(404);
+        assertThat(json(call(post("/me/notifications/read-all"), null, member)).get("marked").asInt()).isZero();
+    }
+
+    @Test
     void aCreatorWhoCanNoLongerSeeTheProjectIsNotNotified() throws Exception {
         UUID project = project("BLD", "ORGANIZATION");
         UUID issue = id(call(post("/issues"), Map.of("projectId", project, "title", "t"), member));   // member creates
@@ -193,9 +211,10 @@ class NotificationIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Test
     void theListingIsServedByTheRecipientTimeIndexWithoutASort() throws Exception {
+        UUID project = project("IDX", "ORGANIZATION");
         jdbc.update("INSERT INTO notifications (id, recipient_id, tenant_id, type, issue_id, project_id, event_id, created_at) "
-                + "SELECT gen_random_uuid(), ?, ?, 'ISSUE_ASSIGNED', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), "
-                + "now() - g * interval '1 minute' FROM generate_series(1, 300) g", member.id(), org);
+                + "SELECT gen_random_uuid(), ?, ?, 'ISSUE_ASSIGNED', gen_random_uuid(), ?, gen_random_uuid(), "
+                + "now() - g * interval '1 minute' FROM generate_series(1, 300) g", member.id(), org, project);
         jdbc.execute("ANALYZE notifications");
         String cursor = json(call(get("/me/notifications?limit=1"), null, member)).get("nextCursor").asString();
         SqlCapture.clear();

@@ -8,10 +8,13 @@ import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import com.nexus.api.shared.security.TenantContext;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -38,6 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class SubscriptionListener implements ChannelAwareMessageListener {
 
     private static final Logger log = LoggerFactory.getLogger(SubscriptionListener.class);
+    private static final long FORWARD_TIMEOUT_MS = 5_000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final EventSubscription subscription;
@@ -66,11 +70,11 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
                     .orElseThrow(() -> new IllegalStateException("unknown type"));
             event = JSON.readValue(new String(message.getBody(), StandardCharsets.UTF_8), type);
         } catch (RuntimeException poison) {
-            forward(channel, message, EventTopology.deadLetterQueue(subscription.queue()), attempt,
-                    "poison: " + poison.getClass().getSimpleName());
-            channel.basicAck(tag, false);
-            log.error("{}: unreadable message {} sent to the DLQ", subscription.queue(),
-                    message.getMessageProperties().getMessageId());
+            if (forwardAndAck(channel, message, EventTopology.deadLetterQueue(subscription.queue()), attempt,
+                    "poison: " + poison.getClass().getSimpleName())) {
+                log.error("{}: unreadable message {} sent to the DLQ", subscription.queue(),
+                        message.getMessageProperties().getMessageId());
+            }
             return;
         }
         try {
@@ -83,8 +87,9 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
             boolean exhausted = attempt >= subscription.maxAttempts();
             String target = exhausted ? EventTopology.deadLetterQueue(subscription.queue())
                     : EventTopology.retryQueue(subscription.queue());
-            forward(channel, message, target, attempt + 1, failure.getClass().getSimpleName());
-            channel.basicAck(tag, false);
+            if (!forwardAndAck(channel, message, target, attempt + 1, failure.getClass().getSimpleName())) {
+                return;
+            }
             if (exhausted) {
                 log.error("{}: event {} failed {} times - sent to the DLQ", subscription.queue(), eventId, attempt,
                         failure);
@@ -97,9 +102,39 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
         }
     }
 
+    private boolean forwardAndAck(Channel channel, Message message, String queue, int attempt, String failure)
+            throws IOException {
+        long tag = message.getMessageProperties().getDeliveryTag();
+        try {
+            forward(channel, message, queue, attempt, failure);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            if (channel.isOpen()) {
+                channel.basicNack(tag, false, true);
+            }
+            return false;
+        } catch (IOException | TimeoutException | RuntimeException unavailable) {
+            log.warn("{}: could not forward to {}; retaining original ({})",
+                    subscription.queue(), queue, unavailable.getClass().getSimpleName());
+            if (channel.isOpen()) {
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                if (channel.isOpen()) {
+                    channel.basicNack(tag, false, true);
+                }
+            }
+            return false;
+        }
+        channel.basicAck(tag, false);
+        return true;
+    }
+
     /** Re-publishes the original bytes and properties through the default exchange, straight to {@code queue}. */
     private static void forward(Channel channel, Message message, String queue, int attempt, String failure)
-            throws java.io.IOException {
+            throws IOException, TimeoutException, InterruptedException {
         var props = message.getMessageProperties();
         Map<String, Object> headers = new HashMap<>(props.getHeaders());
         headers.put(EventTopology.HEADER_ATTEMPT, attempt);
@@ -108,7 +143,19 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
                 .messageId(props.getMessageId()).type(props.getType()).contentType(props.getContentType())
                 .contentEncoding(props.getContentEncoding()).deliveryMode(2).timestamp(props.getTimestamp())
                 .headers(headers).build();
-        channel.basicPublish("", queue, amqp, message.getBody());
+        try (Channel publisher = channel.getConnection().createChannel()) {
+            if (publisher == null) {
+                throw new IOException("No publisher channel available");
+            }
+            AtomicBoolean returned = new AtomicBoolean();
+            publisher.addReturnListener((code, reason, exchange, routingKey, properties, body) -> returned.set(true));
+            publisher.confirmSelect();
+            publisher.basicPublish("", queue, true, amqp, message.getBody());
+            publisher.waitForConfirmsOrDie(FORWARD_TIMEOUT_MS);
+            if (returned.get()) {
+                throw new IOException("The destination queue did not accept the message");
+            }
+        }
     }
 
     private static void enterContext(Message message, UUID eventId) {

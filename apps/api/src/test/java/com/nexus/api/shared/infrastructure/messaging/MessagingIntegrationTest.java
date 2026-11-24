@@ -30,6 +30,7 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -229,6 +230,22 @@ class MessagingIntegrationTest extends AbstractPostgresIntegrationTest {
         Thread.sleep(800);
         assertThat(probe.deliveries.get(eventId)).hasValue(3);
         assertThat(deadLetterIds()).doesNotContain(eventId.toString());
+    }
+
+    @Test
+    void missingRetryQueueRetainsTheOriginalUntilItCanBeForwarded() throws Exception {
+        String retry = EventTopology.retryQueue(QUEUE);
+        assertThat(admin.deleteQueue(retry)).isTrue();
+        UUID eventId;
+        try {
+            eventId = eventOf(createIssue("MQ-FAIL-missing-retry"));
+            relay.drainAll();
+            await(() -> probe.deliveries.getOrDefault(eventId, new AtomicInteger()).get() >= 2);
+        } finally {
+            admin.declareQueue(QueueBuilder.durable(retry).ttl(200)
+                    .deadLetterExchange("").deadLetterRoutingKey(QUEUE).build());
+        }
+        assertThat(awaitDeadLetter(eventId.toString())).isNotNull();
     }
 
     @Test

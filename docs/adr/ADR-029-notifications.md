@@ -54,6 +54,10 @@ pipeline:
   `uq_notifications_event_recipient` as a safety net.
 
 ### API (all on the caller's own notifications)
+
+Listing, unread count and read updates check current project visibility.
+Revoked grants take effect on the next request even with the relay paused.
+
 | Route | Behaviour |
 |---|---|
 | `GET /me/notifications?unread=&limit=&cursor=` | newest first; keyset on `(created_at, id)` with index `idx_notifications_recipient_created`, checked by EXPLAIN |
@@ -71,7 +75,7 @@ pipeline:
   later product decision.
 
 ## Verification
-- `NotificationIntegrationTest` (10 tests, relay path) covers:
+- `NotificationIntegrationTest` (relay path) covers:
   - assignment, with self-assignment silent;
   - status change notifies assignee and creator, but not the changer;
   - creation notifies explicit members;
