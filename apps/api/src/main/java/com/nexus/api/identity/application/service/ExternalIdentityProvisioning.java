@@ -1,16 +1,19 @@
 package com.nexus.api.identity.application.service;
 
+import com.nexus.api.identity.application.event.ExternalAccountProvisioned;
 import com.nexus.api.identity.domain.model.ExternalIdentity;
 import com.nexus.api.identity.domain.model.User;
 import com.nexus.api.identity.domain.repository.ExternalIdentityRepository;
 import com.nexus.api.identity.domain.repository.UserRepository;
 import com.nexus.api.identity.domain.valueobject.Email;
 import com.nexus.api.shared.domain.DomainValidationException;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,12 +27,14 @@ public class ExternalIdentityProvisioning {
     private final ExternalIdentityRepository identities;
     private final UserRepository users;
     private final PasswordHasher passwordHasher;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ExternalIdentityProvisioning(ExternalIdentityRepository identities, UserRepository users,
-                                        PasswordHasher passwordHasher) {
+                                        PasswordHasher passwordHasher, ApplicationEventPublisher eventPublisher) {
         this.identities = identities;
         this.users = users;
         this.passwordHasher = passwordHasher;
+        this.eventPublisher = eventPublisher;
     }
 
     /** The linked local user, if this external account was seen before. */
@@ -73,6 +78,7 @@ public class ExternalIdentityProvisioning {
         String unusableHash = passwordHasher.hash(OpaqueTokens.generate());   // 256 bits nobody knows, < 72 bytes
         User user = users.save(User.provisionExternal(email.get(), unusableHash, displayName(assertion, email.get())));
         identities.save(ExternalIdentity.link(user.id(), assertion.issuer(), assertion.subject()));
+        eventPublisher.publishEvent(new ExternalAccountProvisioned(user.id(), Instant.now()));
         log.info("external sign-in provisioned user {} (issuer {})", user.id(), assertion.issuer());
         return Optional.of(user.id());
     }

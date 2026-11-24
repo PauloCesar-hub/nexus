@@ -90,6 +90,9 @@ class OidcResourceServerIntegrationTest extends AbstractPostgresIntegrationTest 
                 .isEqualTo(me.get("userId").asString());
         assertThat(links(subject)).isEqualTo(1);
         assertThat(usersWithEmail(email)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE type = 'EXTERNAL_ACCOUNT_PROVISIONED' "
+                + "AND resource_id = ?::uuid AND tenant_id IS NULL", Integer.class, me.get("userId").asString()))
+                .as("provisioning is audited once, not on every request (ADR-024)").isEqualTo(1);
     }
 
     @Test

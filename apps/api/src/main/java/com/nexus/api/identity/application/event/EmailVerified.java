@@ -1,0 +1,8 @@
+package com.nexus.api.identity.application.event;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/** The user proved control of their e-mail address. Integration event (ADR-024). */
+public record EmailVerified(UUID userId, Instant occurredAt) {
+}
