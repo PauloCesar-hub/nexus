@@ -80,7 +80,8 @@ if you change a rule here, change the test.
   ("no audit, no action", ADR-024).
 - Audit (ADR-024): every state-changing action publishes an integration event
   (`<context>.application.event`) and `AuditRecorder` maps it. New action =
-  new event + mapping + test. Metadata: ids and enums ONLY - never user text
+  new event + mapping + test (`AuditCoverageArchitectureTest` fails on an
+  unmapped event). Metadata: ids and enums ONLY - never user text
   or e-mails. `audit_events` is append-only (trigger); never write tests that
   UPDATE/DELETE it.
 - Invariants spanning several rows (e.g. "at least one OWNER") are checked

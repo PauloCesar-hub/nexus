@@ -1,6 +1,8 @@
 package com.nexus.api.issue.application.service;
 
 import com.nexus.api.issue.application.event.CommentAdded;
+import com.nexus.api.issue.application.event.CommentDeleted;
+import com.nexus.api.issue.application.event.CommentEdited;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.model.IssueComment;
 import com.nexus.api.issue.domain.repository.CommentRepository;
@@ -54,6 +56,7 @@ public class CommentService {
             throw new CommentVersionConflictException(
                     commentRepository.findById(commentId).map(IssueComment::version).orElse(expectedVersion));
         }
+        eventPublisher.publishEvent(new CommentEdited(issueId, commentId, Instant.now()));
         return expectedVersion + 1;
     }
 
@@ -67,6 +70,7 @@ public class CommentService {
             }
         }
         commentRepository.delete(comment);
+        eventPublisher.publishEvent(new CommentDeleted(issueId, commentId, Instant.now()));
     }
 
     /**

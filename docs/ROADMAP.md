@@ -297,8 +297,13 @@ The schema already has most of these tables; no code uses them yet.
       tenant (platform event); `GET /organizations/{id}/audit-events` with
       `audit.read` (OWNER/ADMIN), keyset + filters + EXPLAIN-checked index.
       Mutation 8/8.
-- [ ] **4.5** Audit what has no event yet: label CRUD, comment edit/delete,
-      password change/reset, deactivation, login/logout (security events).
+- [x] **4.5** *(done 2026-11-24, ADR-024 "Coverage")*: labels, comment
+      edit/delete and account security (login, logout, password change/reset,
+      deactivation, e-mail verified, refresh-token reuse, OIDC provisioning) -
+      30 types; idempotent writes audited only on real change; failed logins
+      and routine refreshes deliberately not recorded.
+      `AuditCoverageArchitectureTest` fails on any unmapped integration event.
+      Mutation 7/7.
 
 ## Phase 5 - Event-driven core (brief sections 13-15)
 

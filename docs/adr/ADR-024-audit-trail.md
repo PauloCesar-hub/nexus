@@ -84,15 +84,43 @@ side is future work.
   replaces the two single-column indexes. An EXPLAIN on 300 rows shows it
   used, with no Sort.
 
-## Consequences
-- **Coverage.** Every action that already published an event is audited.
-  Actions without events are **not** audited yet:
-  - label create, edit and delete;
-  - comment edit and delete;
-  - password change, reset and account deactivation;
-  - login and logout.
+## Coverage (ROADMAP 4.5, same day)
+30 event types are recorded. 4.5 added the following, each through a new
+integration event:
 
-  Each one needs an event first. That is listed for the next iteration.
+| Area | Events |
+|---|---|
+| Labels | `LABEL_CREATED`, `LABEL_UPDATED`, `LABEL_DELETED`, `ISSUE_LABEL_ADDED`, `ISSUE_LABEL_REMOVED` |
+| Comments | `COMMENT_EDITED`, `COMMENT_DELETED` |
+| Account security (platform level, tenant NULL) | `LOGGED_IN`, `LOGGED_OUT`, `PASSWORD_CHANGED`, `PASSWORD_RESET`, `ACCOUNT_DEACTIVATED`, `EMAIL_VERIFIED`, `REFRESH_TOKEN_REUSE_DETECTED`, `EXTERNAL_ACCOUNT_PROVISIONED` |
+
+- **The OIDC gap.** `EXTERNAL_ACCOUNT_PROVISIONED` closes a gap: OIDC
+  provisioning (ADR-021) created users without publishing any event.
+- **Only real changes.** Idempotent writes (put or take a label, logout)
+  are recorded only when something actually changed. Repeating them leaves
+  no extra record.
+- **Actor.** For account-security events, the actor is the authenticated
+  caller, otherwise the account itself (reset link, refresh, logout and
+  OIDC sign-in are all anonymous).
+- **Deliberately not recorded:**
+  - **Failed logins.** Their transaction rolls back, there is often no user,
+    and the e-mail as typed is personal data. The login throttle (ADR-023)
+    and the logs cover them.
+  - **Successful refreshes.** One every 15 minutes per session is volume
+    without value. Only reuse, which signals theft, is recorded.
+- **Guard.** `AuditCoverageArchitectureTest` fails when any record in an
+  `*.application.event` package has no `AuditRecorder` mapping. Adding an
+  action without an audit record is now a build failure.
+- **Mutation testing** for 4.5 killed 7 of 7 mutants:
+  - an unmapped event;
+  - an idempotent attach audited anyway;
+  - a repeated logout audited;
+  - reuse not recorded;
+  - a platform event without an actor;
+  - a label name in the metadata;
+  - a reset recorded as a change.
+
+## Consequences
 - When Phase 5 brings the outbox, the recorder may move to consuming from it.
   The "same transaction" guarantee then becomes "same transaction as the
   outbox row".

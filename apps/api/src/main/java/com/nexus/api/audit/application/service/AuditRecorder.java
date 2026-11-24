@@ -3,14 +3,28 @@ package com.nexus.api.audit.application.service;
 import com.nexus.api.audit.domain.model.AuditEvent;
 import com.nexus.api.audit.domain.model.AuditEventType;
 import com.nexus.api.audit.domain.repository.AuditEventRepository;
+import com.nexus.api.identity.application.event.AccountDeactivated;
+import com.nexus.api.identity.application.event.EmailVerified;
+import com.nexus.api.identity.application.event.ExternalAccountProvisioned;
+import com.nexus.api.identity.application.event.LoggedIn;
+import com.nexus.api.identity.application.event.LoggedOut;
+import com.nexus.api.identity.application.event.PasswordChanged;
+import com.nexus.api.identity.application.event.RefreshTokenReuseDetected;
 import com.nexus.api.identity.application.event.UserRegistered;
 import com.nexus.api.issue.application.event.AssigneeRemovedOnAccessLoss;
 import com.nexus.api.issue.application.event.CommentAdded;
+import com.nexus.api.issue.application.event.CommentDeleted;
+import com.nexus.api.issue.application.event.CommentEdited;
 import com.nexus.api.issue.application.event.IssueAssigned;
 import com.nexus.api.issue.application.event.IssueCreated;
+import com.nexus.api.issue.application.event.IssueLabelAdded;
+import com.nexus.api.issue.application.event.IssueLabelRemoved;
 import com.nexus.api.issue.application.event.IssueStatusChanged;
 import com.nexus.api.issue.application.event.IssueTrashChanged;
 import com.nexus.api.issue.application.event.IssueUpdated;
+import com.nexus.api.issue.application.event.LabelCreated;
+import com.nexus.api.issue.application.event.LabelDeleted;
+import com.nexus.api.issue.application.event.LabelUpdated;
 import com.nexus.api.organization.application.event.MemberJoinedOrganization;
 import com.nexus.api.organization.application.event.MemberRemovedFromOrganization;
 import com.nexus.api.organization.application.event.MemberRoleChanged;
@@ -66,6 +80,43 @@ public class AuditRecorder {
     public void on(UserRegistered e) {
         repository.append(AuditEvent.record(null, e.userId(), AuditEventType.USER_REGISTERED, e.userId(), "{}",
                 e.occurredAt()));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(LoggedIn e) {
+        platform(AuditEventType.LOGGED_IN, e.userId(), meta("method", "password"), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(LoggedOut e) {
+        platform(AuditEventType.LOGGED_OUT, e.userId(), meta("sessionId", e.familyId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(PasswordChanged e) {
+        platform(e.viaReset() ? AuditEventType.PASSWORD_RESET : AuditEventType.PASSWORD_CHANGED, e.userId(), meta(),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AccountDeactivated e) {
+        platform(AuditEventType.ACCOUNT_DEACTIVATED, e.userId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EmailVerified e) {
+        platform(AuditEventType.EMAIL_VERIFIED, e.userId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(RefreshTokenReuseDetected e) {
+        platform(AuditEventType.REFRESH_TOKEN_REUSE_DETECTED, e.userId(), meta("sessionId", e.familyId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(ExternalAccountProvisioned e) {
+        platform(AuditEventType.EXTERNAL_ACCOUNT_PROVISIONED, e.userId(), meta(), e.occurredAt());
     }
 
     // --- organization
@@ -164,7 +215,58 @@ public class AuditRecorder {
                 e.occurredAt());   // the body is user text: deliberately not recorded
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(CommentEdited e) {
+        tenantScoped(null, AuditEventType.COMMENT_EDITED, e.issueId(), meta("commentId", e.commentId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(CommentDeleted e) {
+        tenantScoped(null, AuditEventType.COMMENT_DELETED, e.issueId(), meta("commentId", e.commentId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(LabelCreated e) {
+        tenantScoped(null, AuditEventType.LABEL_CREATED, e.labelId(), meta("projectId", e.projectId()),
+                e.occurredAt());   // the label's name is user text: not recorded
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(LabelUpdated e) {
+        tenantScoped(null, AuditEventType.LABEL_UPDATED, e.labelId(), meta("projectId", e.projectId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(LabelDeleted e) {
+        tenantScoped(null, AuditEventType.LABEL_DELETED, e.labelId(), meta("projectId", e.projectId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IssueLabelAdded e) {
+        tenantScoped(null, AuditEventType.ISSUE_LABEL_ADDED, e.issueId(), meta("labelId", e.labelId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IssueLabelRemoved e) {
+        tenantScoped(null, AuditEventType.ISSUE_LABEL_REMOVED, e.issueId(), meta("labelId", e.labelId()),
+                e.occurredAt());
+    }
+
     // --- helpers
+
+    /**
+     * Account-security events belong to no organization (ROADMAP 4.4/4.5). Actor: the
+     * caller when authenticated, else the account itself (reset link, refresh, logout).
+     */
+    private void platform(AuditEventType type, UUID userId, Map<String, Object> metadata, Instant occurredAt) {
+        UUID actor = CurrentPrincipalHolder.get().map(AuthenticatedPrincipal::userId).orElse(userId);
+        repository.append(AuditEvent.record(null, actor, type, userId, JSON.writeValueAsString(metadata), occurredAt));
+    }
 
     private void tenantScoped(UUID eventTenant, AuditEventType type, UUID resourceId, Map<String, Object> metadata,
                               Instant occurredAt) {

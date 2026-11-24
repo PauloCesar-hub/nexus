@@ -20,10 +20,12 @@ public interface LabelRepository {
     void delete(Label label);
 
     /** Idempotent: attaching an already attached label is a no-op, also under concurrency. */
-    void attach(UUID issueId, UUID labelId);
+    /** @return true if the label was not attached yet (a row was inserted) */
+    boolean attach(UUID issueId, UUID labelId);
 
     /** Idempotent. */
-    void detach(UUID issueId, UUID labelId);
+    /** @return true if the label was attached (a row was deleted) */
+    boolean detach(UUID issueId, UUID labelId);
 
     /** ONE query for any number of issues (listings must not load labels per issue). */
     Map<UUID, List<Label>> labelsOfIssues(Collection<UUID> issueIds);

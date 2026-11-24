@@ -55,13 +55,13 @@ public class LabelRepositoryAdapter implements LabelRepository {
     }
 
     @Override
-    public void attach(UUID issueId, UUID labelId) {
-        jpaRepository.attach(issueId, labelId);
+    public boolean attach(UUID issueId, UUID labelId) {
+        return jpaRepository.attach(issueId, labelId) == 1;
     }
 
     @Override
-    public void detach(UUID issueId, UUID labelId) {
-        jpaRepository.detach(issueId, labelId);
+    public boolean detach(UUID issueId, UUID labelId) {
+        return jpaRepository.detach(issueId, labelId) == 1;
     }
 
     @Override
