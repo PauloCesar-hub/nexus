@@ -9,6 +9,7 @@
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-0f172a?style=flat-square&logo=postgresql&logoColor=white">
   <img alt="RabbitMQ" src="https://img.shields.io/badge/RabbitMQ-4.1-0f172a?style=flat-square&logo=rabbitmq&logoColor=white">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-0f172a?style=flat-square">
+  <img alt="License" src="https://img.shields.io/badge/license-proprietary%20%7C%20all%20rights%20reserved-0f172a?style=flat-square">
 </p>
 
 # NEXUS
