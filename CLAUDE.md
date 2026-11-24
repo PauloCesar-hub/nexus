@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-020).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-021).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -24,7 +24,8 @@ Identity (register, login, JWT access token, `GET /me`, e-mail
 verification, password reset/change, deactivation - ADR-019), Organization,
 Project, Issue (with version-checked status change, ADR-002). Tenant chain:
 Issue -> Project -> Organization via `*AccessService.getForMember`.
-`POST /auth/refresh` and `/auth/logout` are deliberate `501` stubs.
+Sessions: 15-min JWT + rotating refresh tokens (`/auth/refresh`,
+`/auth/logout`, ADR-020).
 
 ## Architecture rules
 
@@ -81,7 +82,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V12__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V13__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
@@ -119,6 +120,10 @@ if you change a rule here, change the test.
   (membership check first, then permission); reads use `getForMember`.
 - JWTs carry only sub/iss/aud/jti/iat/exp - never personal data; HS256
   pinned (ADR-009). Need email/name? Load the user.
+- Refresh tokens (ADR-020): rotate on every use; reuse of a rotated token
+  revokes the whole family; anything that changes credentials or disables
+  the account calls `RefreshTokens.revokeAll`. Failures inside the refresh
+  transaction are RETURNED (revocations must commit), thrown only after.
 - Login failures are one exception/one message (no user enumeration), and
   every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4).
 - Passwords go through `PlainPassword` (ADR-007): NFC always; policy only at

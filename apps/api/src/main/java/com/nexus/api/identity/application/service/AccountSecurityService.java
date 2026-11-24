@@ -14,10 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
  * password, deactivate (ROADMAP 2.8, ADR-019). A stolen access token alone
  * must not be enough to lock the owner out.
  *
- * <p>Known gap (ADR-019): access tokens already issued stay valid until they
- * expire (<= 60 min) after a password change or deactivation - except for
- * endpoints that reload the user, like {@code GET /me}. Revocation arrives
- * with refresh tokens.
+ * <p>Both revoke every refresh token of the user (ADR-020). Access tokens
+ * already issued stay valid until they expire (<= 15 min) - except on
+ * endpoints that reload the user, like {@code GET /me}.
  */
 @Service
 public class AccountSecurityService {
@@ -27,14 +26,17 @@ public class AccountSecurityService {
     private final AccountTokens tokens;
     private final AccountEmails emails;
     private final AccountDeactivationGuard deactivationGuard;
+    private final RefreshTokens refreshTokens;
 
     public AccountSecurityService(UserRepository userRepository, PasswordHasher passwordHasher, AccountTokens tokens,
-                                  AccountEmails emails, AccountDeactivationGuard deactivationGuard) {
+                                  AccountEmails emails, AccountDeactivationGuard deactivationGuard,
+                                  RefreshTokens refreshTokens) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokens = tokens;
         this.emails = emails;
         this.deactivationGuard = deactivationGuard;
+        this.refreshTokens = refreshTokens;
     }
 
     @Transactional
@@ -44,6 +46,7 @@ public class AccountSecurityService {
         PlainPassword newPassword = PlainPassword.forRegistration(rawNewPassword);
         userRepository.changePasswordHash(userId, passwordHasher.hash(newPassword.value()));
         tokens.invalidatePending(userId, TokenPurpose.PASSWORD_RESET);   // an old reset link must not undo this
+        refreshTokens.revokeAll(userId);                                 // every other session must log in again
         emails.passwordChanged(user);
     }
 
@@ -55,6 +58,7 @@ public class AccountSecurityService {
             throw new SoleOwnerException();
         }
         userRepository.deactivate(userId);
+        refreshTokens.revokeAll(userId);
         tokens.invalidatePending(userId, TokenPurpose.PASSWORD_RESET);
         tokens.invalidatePending(userId, TokenPurpose.EMAIL_VERIFICATION);
     }

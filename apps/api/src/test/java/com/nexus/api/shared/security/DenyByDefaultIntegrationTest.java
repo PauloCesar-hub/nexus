@@ -47,7 +47,9 @@ class DenyByDefaultIntegrationTest extends AbstractPostgresIntegrationTest {
             "POST /auth/login",
             "POST /auth/verify-email",        // ADR-019: reached from an e-mail link
             "POST /auth/password/forgot",     // ADR-019: always 202, no enumeration
-            "POST /auth/password/reset");     // ADR-019: single-use token
+            "POST /auth/password/reset",      // ADR-019: single-use token
+            "POST /auth/refresh",             // ADR-020: the refresh token is the credential
+            "POST /auth/logout");             // ADR-020: idempotent, always 204
 
     @Autowired
     private MockMvc mockMvc;

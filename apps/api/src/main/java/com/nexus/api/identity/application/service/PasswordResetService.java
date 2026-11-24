@@ -19,13 +19,15 @@ public class PasswordResetService {
     private final PasswordHasher passwordHasher;
     private final AccountTokens tokens;
     private final AccountEmails emails;
+    private final RefreshTokens refreshTokens;
 
     public PasswordResetService(UserRepository userRepository, PasswordHasher passwordHasher, AccountTokens tokens,
-                                AccountEmails emails) {
+                                AccountEmails emails, RefreshTokens refreshTokens) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokens = tokens;
         this.emails = emails;
+        this.refreshTokens = refreshTokens;
     }
 
     /**
@@ -56,6 +58,7 @@ public class PasswordResetService {
         userRepository.changePasswordHash(userId, passwordHasher.hash(newPassword.value()));
         userRepository.markEmailVerified(userId);
         tokens.invalidatePending(userId, TokenPurpose.PASSWORD_RESET);
+        refreshTokens.revokeAll(userId);   // whoever knew the old password is logged out (ADR-020)
         emails.passwordChanged(user);
     }
 

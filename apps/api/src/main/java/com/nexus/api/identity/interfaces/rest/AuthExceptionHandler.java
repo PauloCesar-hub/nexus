@@ -2,6 +2,7 @@ package com.nexus.api.identity.interfaces.rest;
 
 import com.nexus.api.identity.application.service.EmailAlreadyInUseException;
 import com.nexus.api.identity.application.service.InvalidCredentialsException;
+import com.nexus.api.identity.application.service.InvalidRefreshTokenException;
 import com.nexus.api.identity.domain.valueobject.InvalidPasswordException;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import java.util.Map;
@@ -36,6 +37,12 @@ public class AuthExceptionHandler {
     public ResponseEntity<Map<String, Object>> onInvalidCredentials(InvalidCredentialsException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ProblemResponse.of(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Invalid email or password."));
+    }
+
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    public ResponseEntity<Map<String, Object>> onInvalidRefreshToken(InvalidRefreshTokenException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ProblemResponse.of(HttpStatus.UNAUTHORIZED,
+                "invalid_refresh_token", "Refresh token is invalid or expired. Log in again."));
     }
 
     @ExceptionHandler(InvalidPasswordException.class)

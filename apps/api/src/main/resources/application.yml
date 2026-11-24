@@ -112,7 +112,7 @@ nexus:
       # The "dev-only-" prefix is what JwtSecretGuard looks for: with any
       # profile other than dev/test (e.g. docker, prod) startup FAILS unless
       # NEXUS_JWT_SECRET is set (ADR-009).
-      expiration-minutes: ${NEXUS_JWT_EXPIRATION_MINUTES:60}
+      expiration-minutes: ${NEXUS_JWT_EXPIRATION_MINUTES:15}   # short: refresh tokens (ADR-020) renew it
       # Defaults: issuer/audience "nexus-api", clock skew 30 s. Tokens are
       # signed with HS256 explicitly and carry no personal data (sub only).
 
