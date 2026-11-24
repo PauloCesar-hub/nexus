@@ -3,12 +3,17 @@ package com.nexus.api.organization.application.service;
 import com.nexus.api.organization.domain.model.Organization;
 import com.nexus.api.organization.domain.repository.OrganizationMemberRepository;
 import com.nexus.api.organization.domain.repository.OrganizationRepository;
+import com.nexus.api.shared.application.cache.CacheAside;
+import com.nexus.api.shared.application.cache.Caches;
 import com.nexus.api.shared.security.TenantContext;
+import java.time.Duration;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Resolves "can this caller see this organization" - the Tenant step of the
@@ -31,12 +36,17 @@ public class OrganizationAccessService {
 
     private final OrganizationRepository organizationRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
+    private final CacheAside<MemberKey, Set<String>> memberships;
 
     public OrganizationAccessService(
             OrganizationRepository organizationRepository,
-            OrganizationMemberRepository organizationMemberRepository) {
+            OrganizationMemberRepository organizationMemberRepository,
+            Caches caches) {
         this.organizationRepository = organizationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
+        // ADR-034: short TTL as the ceiling if an invalidation is lost; "not a member" for 2 s.
+        this.memberships = caches.create("org-membership", Duration.ofSeconds(10), Duration.ofSeconds(2), 100_000,
+                MemberKey::parse);
     }
 
     /**
@@ -50,7 +60,7 @@ public class OrganizationAccessService {
                 .findById(organizationId)
                 .orElseThrow(OrganizationAccessDeniedException::new);
 
-        if (!organizationMemberRepository.existsByOrganizationIdAndUserId(organizationId, requestingUserId)) {
+        if (membership(organizationId, requestingUserId).isEmpty()) {
             throw new OrganizationAccessDeniedException();
         }
 
@@ -70,7 +80,7 @@ public class OrganizationAccessService {
     public Organization requirePermission(UUID organizationId, UUID requestingUserId,
                                           OrganizationPermission permission) {
         Organization organization = getForMember(organizationId, requestingUserId);
-        if (!organizationMemberRepository.hasPermission(organizationId, requestingUserId, permission.code())) {
+        if (!membership(organizationId, requestingUserId).orElse(Set.of()).contains(permission.code())) {
             throw new OrganizationPermissionDeniedException(permission);
         }
         return organization;
@@ -83,12 +93,12 @@ public class OrganizationAccessService {
     @Transactional(readOnly = true)
     public boolean hasPermission(UUID organizationId, UUID userId, OrganizationPermission permission) {
         return granted(organizationId,
-                organizationMemberRepository.hasPermission(organizationId, userId, permission.code()));
+                membership(organizationId, userId).map(codes -> codes.contains(permission.code())).orElse(false));
     }
 
     @Transactional(readOnly = true)
     public boolean isMember(UUID organizationId, UUID userId) {
-        return granted(organizationId, organizationMemberRepository.existsByOrganizationIdAndUserId(organizationId, userId));
+        return granted(organizationId, membership(organizationId, userId).isPresent());
     }
 
     /** Locks the membership generation against removal until the project grant commits. */
@@ -108,5 +118,41 @@ public class OrganizationAccessService {
             TenantContext.enter(organizationId);
         }
         return answer;
+    }
+
+    /** Cache key {@code organizationId:userId} - also its wire form for cross-instance invalidation. */
+    record MemberKey(UUID organizationId, UUID userId) {
+
+        static MemberKey parse(String raw) {
+            String[] parts = raw.split(":", 2);
+            return new MemberKey(UUID.fromString(parts[0]), UUID.fromString(parts[1]));
+        }
+
+        @Override
+        public String toString() {
+            return organizationId + ":" + userId;
+        }
+    }
+
+    /**
+     * Membership + permission codes (ADR-034). Through the cache ONLY in a
+     * read-only transaction (or none): every request that WRITES runs in a
+     * read-write transaction and gets the database's answer - a stale entry can
+     * never authorize a write, at worst a read for up to the TTL if an
+     * invalidation was lost.
+     */
+    private Optional<Set<String>> membership(UUID organizationId, UUID userId) {
+        boolean authoritative = TransactionSynchronizationManager.isActualTransactionActive()
+                && !TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+        if (authoritative) {
+            return organizationMemberRepository.permissionsOfMember(organizationId, userId);
+        }
+        return memberships.get(new MemberKey(organizationId, userId),
+                k -> organizationMemberRepository.permissionsOfMember(k.organizationId(), k.userId()));
+    }
+
+    /** Call after EVERY change to a membership (join, role change, leave/removal). */
+    public void membershipChanged(UUID organizationId, UUID userId) {
+        memberships.invalidateOnWrite(new MemberKey(organizationId, userId));
     }
 }

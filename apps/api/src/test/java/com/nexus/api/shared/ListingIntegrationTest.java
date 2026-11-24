@@ -194,6 +194,9 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
     void queryCountDoesNotGrowWithPageSize() throws Exception {
         createIssues(60);
         Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        // Warm the access caches first (ADR-033/034): both measurements must run in the same
+        // state, or the first one also pays the cache loads and the comparison means nothing.
+        getJson("/projects/" + aliceProject + "/issues?limit=1", alice);
 
         stats.clear();
         getJson("/projects/" + aliceProject + "/issues?limit=5", alice);

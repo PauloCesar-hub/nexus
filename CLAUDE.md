@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-034).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-035).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -102,8 +102,10 @@ if you change a rule here, change the test.
 - Caching (ADR-033): only through `Caches`/`CacheAside` (never bare
   `@Cacheable`), only for data with an explicit invalidation point
   (`invalidateOnWrite` after EVERY write to it), never on write paths that
-  need a lock. Project facts are cached; memberships/permissions are not
-  (6.4 decides that trade-off).
+  need a lock. Project facts are cached (ADR-033). Organization
+  membership+permissions are cached ONLY in read-only transactions - writes
+  ask the database (ADR-034); any new membership write must call
+  `membershipChanged`. Project memberships are never cached (V19 cascade).
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any
