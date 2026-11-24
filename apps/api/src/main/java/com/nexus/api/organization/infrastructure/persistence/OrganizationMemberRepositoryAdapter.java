@@ -6,8 +6,10 @@ import com.nexus.api.shared.domain.pagination.Keyset;
 import com.nexus.api.shared.infrastructure.persistence.KeysetJpql;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 
@@ -72,5 +74,30 @@ public class OrganizationMemberRepositoryAdapter implements OrganizationMemberRe
     @Override
     public List<UUID> findOrganizationIdsByUserAndRole(UUID userId, UUID roleId) {
         return jpaRepository.findOrganizationIdsByUserAndRole(userId, roleId);
+    }
+
+    @Override
+    public Optional<Set<String>> permissionsOfMember(UUID organizationId, UUID userId) {
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createNativeQuery("""
+                SELECT m.id, p.code
+                FROM organization_members m
+                LEFT JOIN role_permissions rp ON rp.role_id = m.role_id
+                LEFT JOIN permissions p ON p.id = rp.permission_id
+                WHERE m.organization_id = :organizationId AND m.user_id = :userId
+                """)
+                .setParameter("organizationId", organizationId)
+                .setParameter("userId", userId)
+                .getResultList();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        Set<String> codes = new HashSet<>();
+        for (Object[] row : rows) {
+            if (row[1] != null) {
+                codes.add((String) row[1]);
+            }
+        }
+        return Optional.of(Set.copyOf(codes));
     }
 }

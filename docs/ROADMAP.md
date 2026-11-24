@@ -362,8 +362,14 @@ The schema already has most of these tables; no code uses them yet.
       project facts (the issue-request and realtime hot path): GET
       /issues/{id} 5 -> 4 statements. Membership/permissions not cached -
       that is 6.4.)*
-- [ ] **6.4** Cached authorization lookups (org membership) - and the
-      staleness vs. revocation tradeoff, documented.
+- [x] **6.4 Cached authorization lookups** *(done 2026-11-24, ADR-034:
+      organization membership + permissions in ONE cached query, TTL 10 s;
+      used ONLY in read-only transactions - writes always ask the database,
+      so a stale entry can never authorize a write; every membership change
+      invalidates at once (and across instances). Worst case if an
+      invalidation is lost: reads lag up to 10 s. Project memberships
+      deliberately uncached (V19 cascade). GET /issues/{id}: 5 -> 3
+      statements.)*
 
 ## Phase 7 - Rate limiting (section 18)
 

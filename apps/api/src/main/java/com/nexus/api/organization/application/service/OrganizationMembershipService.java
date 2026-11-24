@@ -78,6 +78,7 @@ public class OrganizationMembershipService {
         }
         Role roleEntity = role(role);
         OrganizationMember member = memberRepository.save(OrganizationMember.join(organizationId, userId, roleEntity.id()));
+        accessService.membershipChanged(organizationId, userId);   // cached authorization (ADR-034)
 
         eventPublisher.publishEvent(new MemberJoinedOrganization(organizationId, userId, roleEntity.id(), Instant.now()));
         return member;
@@ -112,6 +113,7 @@ public class OrganizationMembershipService {
 
         target.changeRole(role(newRole).id());
         OrganizationMember saved = memberRepository.save(target);
+        accessService.membershipChanged(organizationId, targetUserId);   // role -> permissions changed (ADR-034)
         eventPublisher.publishEvent(new MemberRoleChanged(
                 organizationId, targetUserId, oldRole.name(), newRole.name(), callerId, Instant.now()));
         return saved;
@@ -137,6 +139,7 @@ public class OrganizationMembershipService {
         }
 
         memberRepository.delete(target);
+        accessService.membershipChanged(organizationId, targetUserId);   // revocation (ADR-034)
         eventPublisher.publishEvent(new MemberRemovedFromOrganization(
                 organizationId, targetUserId, role.name(), callerId, Instant.now()));
     }

@@ -45,6 +45,7 @@ class ProjectFactsCacheIntegrationTest extends AbstractPostgresIntegrationTest {
 
     private String owner;
     private String member;
+    private UUID memberId;
     private String org;
 
     @BeforeEach
@@ -52,6 +53,7 @@ class ProjectFactsCacheIntegrationTest extends AbstractPostgresIntegrationTest {
         owner = login("o-" + UUID.randomUUID() + "@example.com");
         String memberEmail = "m-" + UUID.randomUUID() + "@example.com";
         member = login(memberEmail);
+        memberId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, memberEmail);
         org = id(call(post("/organizations"), Map.of("name", "C", "slug", "c-" + UUID.randomUUID().toString()
                 .substring(0, 8)), owner));
         ok(call(post("/organizations/" + org + "/members"), Map.of("email", memberEmail, "role", "MEMBER"), owner));
@@ -64,7 +66,8 @@ class ProjectFactsCacheIntegrationTest extends AbstractPostgresIntegrationTest {
         String issue = id(call(post("/issues"), Map.of("projectId", project, "title", "t"), owner));
         Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 
-        evict(project);   // start cold: one read loads the facts, the next is served from the cache
+        evict(project);   // start cold: project facts (6.3) and the caller's membership (6.4)
+        organizationAccess.membershipChanged(UUID.fromString(org), memberId);
         stats.clear();
         ok(call(get("/issues/" + issue), null, member));
         long cold = stats.getPrepareStatementCount();
@@ -73,7 +76,8 @@ class ProjectFactsCacheIntegrationTest extends AbstractPostgresIntegrationTest {
         long warm = stats.getPrepareStatementCount();
 
         LoggerFactory.getLogger(getClass()).info("GET /issues/{id}: {} statements cold, {} warm", cold, warm);
-        assertThat(warm).as("the project row is no longer read").isEqualTo(cold - 1);
+        // 6.3 saves the project read, 6.4 the membership/permission read (ADR-033/034).
+        assertThat(warm).as("project facts and membership come from the caches").isEqualTo(cold - 2);
         assertThat(meters.counter("nexus.cache.requests", "cache", "project-facts", "result", "hit").count())
                 .isPositive();
     }
@@ -107,6 +111,12 @@ class ProjectFactsCacheIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private com.nexus.api.project.application.service.ProjectAccessService projectAccess;
+
+    @Autowired
+    private com.nexus.api.organization.application.service.OrganizationAccessService organizationAccess;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private void evict(String project) {
         projectAccess.factsChanged(UUID.fromString(project));
