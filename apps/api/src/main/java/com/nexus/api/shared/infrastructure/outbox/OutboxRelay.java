@@ -2,16 +2,24 @@ package com.nexus.api.shared.infrastructure.outbox;
 
 import com.nexus.api.shared.application.event.IntegrationEvent;
 import com.nexus.api.shared.application.event.IntegrationEventConsumer;
+import com.nexus.api.shared.infrastructure.messaging.BrokerUnavailableException;
+import com.nexus.api.shared.infrastructure.messaging.EventBroker;
+import com.nexus.api.shared.infrastructure.messaging.EventSubscription;
+import com.nexus.api.shared.infrastructure.messaging.OutboundEvent;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import com.nexus.api.shared.security.TenantContext;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -41,18 +49,21 @@ public class OutboxRelay {
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
     private static final Duration MAX_BACKOFF = Duration.ofMinutes(5);
     private static final Duration CLAIM_LEASE = Duration.ofMinutes(1);
+    private static final Duration BROKER_RETRY = Duration.ofSeconds(15);
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final IntegrationEventTypes types;
     private final List<IntegrationEventConsumer> consumers;
+    private final ObjectProvider<EventBroker> broker;
     private final boolean enabled;
     private final int batchSize;
     private final int maxAttempts;
     private final Duration retention;
 
     public OutboxRelay(JdbcTemplate jdbc, TransactionTemplate transactions, IntegrationEventTypes types,
-                       List<IntegrationEventConsumer> consumers,
+                       List<IntegrationEventConsumer> consumers, ObjectProvider<EventBroker> broker,
+                       ObjectProvider<EventSubscription> subscriptions,
                        @Value("${nexus.outbox.relay.enabled:true}") boolean enabled,
                        @Value("${nexus.outbox.relay.batch-size:100}") int batchSize,
                        @Value("${nexus.outbox.relay.max-attempts:10}") int maxAttempts,
@@ -60,7 +71,13 @@ public class OutboxRelay {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.types = types;
-        this.consumers = List.copyOf(consumers);
+        // A consumer is LOCAL (fed by this relay) or REMOTE (fed by a broker subscription),
+        // never both: otherwise it runs twice, and a remote consumer's failure would block
+        // the outbox row - the event would never reach the broker (ADR-027, found by test).
+        Set<IntegrationEventConsumer> remote = subscriptions.stream().map(EventSubscription::consumer)
+                .collect(Collectors.toSet());
+        this.consumers = consumers.stream().filter(c -> !remote.contains(c)).toList();
+        this.broker = broker;
         this.enabled = enabled;
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
@@ -114,7 +131,7 @@ public class OutboxRelay {
     }
 
     private record Claimed(UUID id, String type, String payload, UUID tenantId, UUID actorId, int attempt,
-                           boolean exhausted) {
+                           boolean exhausted, Instant occurredAt) {
     }
 
     /** True if a row was reserved, even when processing must be retried. */
@@ -151,10 +168,11 @@ public class OutboxRelay {
                     dead_at = CASE WHEN e.attempts >= ? THEN now() END
                 FROM claim WHERE e.id = claim.id
                 RETURNING e.id, e.event_type, e.payload::text, e.tenant_id, e.actor_id, e.attempts,
-                          e.dead_at IS NOT NULL
+                          e.dead_at IS NOT NULL, e.occurred_at
                 """,
                 (rs, i) -> new Claimed(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
-                        rs.getObject(4, UUID.class), rs.getObject(5, UUID.class), rs.getInt(6), rs.getBoolean(7)),
+                        rs.getObject(4, UUID.class), rs.getObject(5, UUID.class), rs.getInt(6), rs.getBoolean(7),
+                        rs.getTimestamp(8).toInstant()),
                 maxAttempts, CLAIM_LEASE.toSeconds(), maxAttempts).stream().findFirst().orElse(null);
     }
 
@@ -179,6 +197,15 @@ public class OutboxRelay {
         }
         enterContext(row);
         dispatch(event, row.id());
+        // Broker last, still inside the transaction (ADR-027): if it does not CONFIRM, the
+        // row stays unpublished and the local consumers' work rolls back with it - they are
+        // idempotent and run again on the retry. Confirmed but commit lost = a duplicate on
+        // the broker, never a loss; subscribers deduplicate on the message-id (5.3).
+        EventBroker target = broker.getIfAvailable();
+        if (target != null) {
+            target.publish(new OutboundEvent(row.id(), row.type(), types.routingKeyOf(row.type()), row.payload(),
+                    row.tenantId(), row.actorId(), row.occurredAt()));
+        }
         jdbc.update("UPDATE outbox_events SET published_at = now() WHERE id = ?", row.id());
     }
 
@@ -197,6 +224,17 @@ public class OutboxRelay {
     }
 
     private void recordFailure(Claimed row, RuntimeException error) {
+        if (error instanceof BrokerUnavailableException) {
+            // Transient by definition: give the attempt back, wait, never declare dead for it.
+            // A broker outage must delay events, not kill them after max-attempts (ADR-027).
+            transactions.executeWithoutResult(status -> jdbc.update(
+                    "UPDATE outbox_events SET attempts = attempts - 1, last_error = ?, "
+                            + "available_at = now() + make_interval(secs => ?) "
+                            + "WHERE id = ? AND attempts = ? AND published_at IS NULL AND dead_at IS NULL",
+                    "BrokerUnavailableException", BROKER_RETRY.toSeconds(), row.id(), row.attempt()));
+            log.warn("outbox: broker unavailable, event {} ({}) retried in {}", row.id(), row.type(), BROKER_RETRY);
+            return;
+        }
         int attempts = row.attempt();
         boolean dead = attempts >= maxAttempts;
         long backoffSeconds = Math.min(MAX_BACKOFF.toSeconds(), 1L << Math.min(attempts - 1, 20));

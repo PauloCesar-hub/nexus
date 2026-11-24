@@ -49,6 +49,18 @@ public class IntegrationEventTypes {
         return name;
     }
 
+    /**
+     * Broker routing key {@code <context>.<EventType>} (ADR-027), e.g. {@code issue.IssueCreated},
+     * so subscribers bind by context ({@code issue.*}) or by event.
+     */
+    public String routingKeyOf(String name) {
+        Class<? extends IntegrationEvent> type = typeOf(name)
+                .orElseThrow(() -> new IllegalStateException("unknown event type " + name));
+        String pkg = type.getPackageName();   // com.nexus.api.<context>.application.event
+        String context = pkg.substring("com.nexus.api.".length(), pkg.indexOf(".application.event"));
+        return context + "." + name;
+    }
+
     public Optional<Class<? extends IntegrationEvent>> typeOf(String name) {
         return Optional.ofNullable(byName.get(name));
     }

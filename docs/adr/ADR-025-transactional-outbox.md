@@ -1,6 +1,6 @@
 # ADR-025 - Transactional outbox with a polling relay
 
-**Status:** Accepted (amends ADR-008: cross-context reactions now go through the outbox)
+**Status:** Accepted (amended by ADR-027: broker publish inside delivery; broker failures never count toward dead) (amends ADR-008: cross-context reactions now go through the outbox)
 **Date:** 2026-11-24
 
 ## Context

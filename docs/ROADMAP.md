@@ -315,10 +315,14 @@ The schema already has most of these tables; no code uses them yet.
       guarantee - consumers decide from current state; 7-day retention.
       Reconciliation and departure cleanup moved to the outbox; fixed a
       cross-tenant reconciliation bug on the way.)*
-- [ ] **5.2 RabbitMQ:** add to `docker-compose.yml`; topic exchange, routing
-      keys per event type, durable queues, manual acks, publisher confirms,
-      retry with backoff, **DLQ**, poison-message handling. Compare with Kafka
-      in a dedicated ADR/learning note as the brief promises.
+- [x] **5.2 RabbitMQ** *(done 2026-11-24, ADR-027 +
+      `docs/learning/rabbitmq-vs-kafka.md`: RabbitMQ 4.1.4 in compose; the
+      outbox relay publishes to topic exchange `nexus.events`
+      (`<context>.<Event>`), persistent, publisher confirms; broker outage =
+      transient (attempt given back, never dead), bounded RPC waits;
+      `EventSubscription` = durable queue + TTL retry queue + DLQ, manual
+      ack, poison to DLQ; a consumer is local OR remote, never both; broker
+      health does not affect API health.)*
 - [ ] **5.3 Idempotency:** `eventId`, `processed_events` table, consumers
       safe under duplicate delivery; **deliberately test duplicates** (publish
       the same event twice, assert one notification/audit row). Also

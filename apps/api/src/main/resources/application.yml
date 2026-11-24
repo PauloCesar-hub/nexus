@@ -32,6 +32,22 @@ spring:
     locale-resolver: fixed
 
   # Account e-mails (ADR-019). Local default: Mailpit from docker-compose.
+  # Event broker (ROADMAP 5.2, ADR-027).
+  rabbitmq:
+    host: ${NEXUS_RABBIT_HOST:localhost}
+    port: ${NEXUS_RABBIT_PORT:5672}
+    username: ${NEXUS_RABBIT_USER:nexus}
+    password: ${NEXUS_RABBIT_PASSWORD:nexus_local_dev}
+    connection-timeout: 5s
+    # A FROZEN broker still accepts TCP; without these the client waits for an
+    # RPC answer up to 10 MINUTES (amqp-client default) and the relay hangs.
+    # Bounded, an outage is a BrokerUnavailableException in seconds (ADR-027,
+    # found by the paused-broker test).
+    channel-rpc-timeout: 5s
+    requested-heartbeat: 10s
+    # Publisher confirms: the relay marks an event published only after the
+    # broker acknowledged it (waitForConfirmsOrDie).
+    publisher-confirm-type: simple
   mail:
     host: ${NEXUS_MAIL_HOST:localhost}
     port: ${NEXUS_MAIL_PORT:1025}
@@ -72,6 +88,10 @@ management:
         readiness:
           include: readinessState,db
   health:
+    # The outbox buffers events while the broker is down (ADR-027): a broker
+    # outage must not turn /actuator/health DOWN and get instances pulled (ADR-006).
+    rabbit:
+      enabled: false
     readinessstate:
       enabled: true
     livenessstate:

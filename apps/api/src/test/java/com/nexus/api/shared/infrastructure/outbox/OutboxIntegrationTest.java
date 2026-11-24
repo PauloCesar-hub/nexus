@@ -215,6 +215,10 @@ class OutboxIntegrationTest extends AbstractPostgresIntegrationTest {
             }
         };
         var first = new OutboxRelay(jdbc, delayed, types, List.of(probe),
+                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(com.nexus.api.shared.infrastructure.messaging.EventBroker.class),
+                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(com.nexus.api.shared.infrastructure.messaging.EventSubscription.class),
                 true, 1, 10, Duration.ofDays(7));
         try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
             var inFlight = worker.submit(first::drain);

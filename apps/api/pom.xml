@@ -45,6 +45,12 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-mail</artifactId>
     </dependency>
+    <!-- Event broker (ROADMAP 5.2, ADR-027): classic AMQP 0-9-1 client (spring-rabbit). Boot 4 also has
+         spring-boot-starter-amqp, which is the AMQP 1.0 client - not used. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-rabbitmq</artifactId>
+    </dependency>
 
     <!-- Persistence -->
     <dependency>
@@ -138,6 +144,11 @@
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-postgresql</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-rabbitmq</artifactId>
       <scope>test</scope>
     </dependency>
     <!-- Architecture rules as tests (ROADMAP 1.7/1.8): test scope only. -->
