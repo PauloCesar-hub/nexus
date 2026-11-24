@@ -112,6 +112,38 @@ class IdempotencyKeyIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void aFailureStoringTheResponseRollsBackTheIssueBeforeRetry() throws Exception {
+        String key = UUID.randomUUID().toString();
+        var payload = Map.of("projectId", project, "title", "completion-failure");
+        jdbc.execute("""
+                CREATE FUNCTION test_fail_idempotency_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF NEW.state = 'COMPLETED' THEN RAISE EXCEPTION 'test completion failure'; END IF;
+                    RETURN NEW;
+                END;
+                $$
+                """);
+        jdbc.execute("""
+                CREATE TRIGGER test_fail_idempotency_completion BEFORE UPDATE ON idempotency_keys
+                FOR EACH ROW EXECUTE FUNCTION test_fail_idempotency_completion()
+                """);
+        try {
+            var response = send("POST", "/issues", payload, owner, key);
+            assertThat(response.statusCode()).isEqualTo(503);
+            assertThat(issues("completion-failure")).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE event_type = 'IssueCreated' "
+                    + "AND payload->>'title' = ?", Integer.class, "completion-failure")).isZero();
+        } finally {
+            jdbc.execute("DROP TRIGGER test_fail_idempotency_completion ON idempotency_keys");
+            jdbc.execute("DROP FUNCTION test_fail_idempotency_completion()");
+        }
+        assertThat(send("POST", "/issues", payload, owner, key).statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/issues", payload, owner, key).headers().firstValue("Idempotent-Replayed"))
+                .contains("true");
+        assertThat(issues("completion-failure")).isEqualTo(1);
+    }
+
+    @Test
     void clientErrorsAreRememberedToo() throws Exception {
         String key = UUID.randomUUID().toString();
         HttpResponse<String> first = send("POST", "/issues", Map.of("projectId", project, "title", " "), owner, key);

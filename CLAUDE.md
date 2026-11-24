@@ -53,6 +53,11 @@ if you change a rule here, change the test.
   exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
   pre-check alone is racy; a catch in the service never sees the violation
   (INSERT happens at commit).
+- A request carrying `Idempotency-Key` runs in ONE transaction opened by
+  `IdempotencyKeyFilter` (ADR-028): every service joins it, an exception in
+  any of them marks the whole request rollback-only, and the response is
+  stored in the same commit. Do not rely on per-service transaction
+  boundaries in controllers.
 - Never call a `REQUIRES_NEW` method from INSIDE a transaction on a hot path:
   each request then holds two pool connections and a burst deadlocks the pool
   (ADR-023). Commit the independent part first, then open the main

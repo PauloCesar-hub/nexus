@@ -44,11 +44,13 @@ created" from "created, answer lost", and a blind retry creates two issues.
     independent keys.
 - **Protocol** (Stripe-style):
   - **New key:** reserved `IN_PROGRESS` with `request_hash` = SHA-256 of
-    method, path, query and body. The request runs, and the response
-    (status, content type, body; at most 1 MB) is stored for **24 hours**,
-    including 4xx responses: the same input gives the same answer.
-  - **5xx or exception:** the reservation is **released**, so the client's
-    retry runs for real.
+    method, path, query and body. The filter locks the reservation during
+    the request. Business writes and the response (status, content type,
+    body up to 1 MB) commit together before the response is sent. Completed
+    responses are kept for **24 hours**. A handled 4xx can also be stored
+    after the business transaction rolls back.
+  - **5xx or exception:** business writes roll back and the reservation is
+    released for retry.
   - **Same key, same request:** the stored response is replayed **without
     running anything**, with `Idempotent-Replayed: true`.
   - **Same key, different request:** 422 `idempotency_key_reused`.
@@ -61,18 +63,16 @@ created" from "created, answer lost", and a blind retry creates two issues.
   principal, and must run inside the authentication filter's cleanup scope.
 
 ## Known limits
-- **Crash window.** If the process dies after the business transaction
-  commits but before the response is recorded, the key stays `IN_PROGRESS`.
-  After **5 minutes** the reservation counts as abandoned, and a retry runs
-  again; in that rare case the action can happen twice. Closing the window
-  would mean writing the response inside every business transaction. It is
-  not worth it before there is a real need, such as payments.
+- **Abandoned reservations.** A crash before the commit leaves no business
+  write and may leave an `IN_PROGRESS` reservation. A retry can reclaim it
+  after five minutes. A successful commit stores the response together with
+  the write, so a lost HTTP response can be replayed.
 - **The stored responses hold the data that was returned** (for example a
   created issue) for 24 hours, in the same database and under the same user
   scope.
 
 ## Verification
-- `IdempotencyKeyIntegrationTest` (8 tests, real HTTP):
+- `IdempotencyKeyIntegrationTest` (real HTTP):
   - the same key and request replay a byte-identical response and create one
     issue;
   - a key reused for a different request gets 422;
