@@ -30,7 +30,8 @@ public class IssueRepositoryAdapter implements IssueRepository {
     @Override
     public List<Issue> findPage(IssueListFilter filter, TimeSort sort, Keyset after, int fetchSize) {
         String field = sort.byUpdatedAt() ? "updatedAt" : "createdAt";
-        StringBuilder jpql = new StringBuilder("select i from Issue i where i.projectId = :projectId");
+        StringBuilder jpql = new StringBuilder(
+                "select i from Issue i where i.projectId = :projectId and i.deletedAt is null");   // trash excluded (ADR-017)
         if (!filter.statuses().isEmpty()) {
             jpql.append(" and i.status in :statuses");
         }
@@ -97,5 +98,25 @@ public class IssueRepositoryAdapter implements IssueRepository {
     @Override
     public List<UUID> assigneesInProject(UUID projectId) {
         return jpaRepository.assigneesInProject(projectId);
+    }
+
+    @Override
+    public boolean trashIfVersionMatches(UUID id, UUID by, long expectedVersion) {
+        return jpaRepository.trashIfVersionMatches(id, by, expectedVersion, Instant.now()) > 0;
+    }
+
+    @Override
+    public boolean restoreIfVersionMatches(UUID id, long expectedVersion) {
+        return jpaRepository.restoreIfVersionMatches(id, expectedVersion, Instant.now()) > 0;
+    }
+
+    @Override
+    public List<Issue> findTrashPage(UUID projectId, Keyset after, int fetchSize) {
+        // The trash is small by nature: filtered off idx_issues_project_* without a dedicated index (ADR-017).
+        String jpql = "select i from Issue i where i.projectId = :projectId and i.deletedAt is not null"
+                + KeysetJpql.after("i", "deletedAt", true, after)
+                + KeysetJpql.orderBy("i", "deletedAt", true);
+        TypedQuery<Issue> query = entityManager.createQuery(jpql, Issue.class).setParameter("projectId", projectId);
+        return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }
 }

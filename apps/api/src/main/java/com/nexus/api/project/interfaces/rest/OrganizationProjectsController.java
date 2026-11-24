@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * {@code GET /organizations/{organizationId}/projects} - in the project context
  * (it lists projects) although the path is under organizations (ROADMAP 2.1).
+ * Active projects by default; {@code ?archived=true} lists the archived ones (ADR-017).
  */
 @RestController
 public class OrganizationProjectsController {
@@ -26,10 +27,11 @@ public class OrganizationProjectsController {
     @GetMapping("/organizations/{organizationId}/projects")
     public PageResponse<ProjectResponse> list(
             @PathVariable UUID organizationId,
+            @RequestParam(defaultValue = "false") boolean archived,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
-        return PageResponse.from(listProjectsQuery.list(organizationId, caller.userId(), limit, cursor),
+        return PageResponse.from(listProjectsQuery.list(organizationId, caller.userId(), archived, limit, cursor),
                 ProjectResponse::from);
     }
 }

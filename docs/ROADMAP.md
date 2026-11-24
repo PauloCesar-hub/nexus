@@ -235,7 +235,11 @@ The schema already has most of these tables; no code uses them yet.
       text verbatim), project labels (case-insensitive unique names, #RRGGBB),
       idempotent apply/remove (ON CONFLICT), labels in issue responses
       batch-loaded. Mutation-tested: authorship, idempotency, N+1.)*
-- [ ] **2.6 Soft delete / archive** policy for issues and projects (ADR).
+- [x] **2.6 Soft delete / archive** *(done 2026-11-23, ADR-017 - owner chose A+A:
+      projects archived (read-only, hidden by default, restorable; all 13
+      content writes -> 409 project_archived, governance still allowed);
+      issues moved to a manager-only trash (version-checked, uniform 404,
+      restorable); purge deferred to Phase 12. Mutation-tested.)*
 - [ ] **2.7 Issue keys:** human keys like `NEXUS-123` per project (sequence
       per project; beware races).
 - [ ] **2.8 Identity extras:** email verification, password change/reset,

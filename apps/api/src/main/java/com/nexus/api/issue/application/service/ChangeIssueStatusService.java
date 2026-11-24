@@ -42,7 +42,7 @@ public class ChangeIssueStatusService {
     @Transactional
     public ChangedIssueStatus handle(ChangeIssueStatusCommand command) {
         // Tenant check first; throws IssueAccessDeniedException (404).
-        Issue current = issueAccessService.getForMember(command.issueId(), command.requestingUserId());
+        Issue current = issueAccessService.getForWrite(command.issueId(), command.requestingUserId());
 
         IssueStatus newStatus = IssueStatus.parse(command.newStatus());
 

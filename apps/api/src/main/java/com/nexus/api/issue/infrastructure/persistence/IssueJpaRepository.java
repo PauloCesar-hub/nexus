@@ -67,4 +67,17 @@ public interface IssueJpaRepository extends JpaRepository<Issue, UUID> {
 
     @Query("SELECT DISTINCT i.assigneeId FROM Issue i WHERE i.projectId = :projectId AND i.assigneeId IS NOT NULL")
     List<UUID> assigneesInProject(@Param("projectId") UUID projectId);
+
+    /** Move to trash, version-conditioned (ADR-002/017): never trashes an issue someone just changed. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Issue i SET i.deletedAt = :now, i.deletedBy = :by, i.updatedAt = :now, i.version = i.version + 1 "
+            + "WHERE i.id = :id AND i.version = :expectedVersion AND i.deletedAt IS NULL")
+    int trashIfVersionMatches(@Param("id") UUID id, @Param("by") UUID by,
+                              @Param("expectedVersion") long expectedVersion, @Param("now") Instant now);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Issue i SET i.deletedAt = null, i.deletedBy = null, i.updatedAt = :now, i.version = i.version + 1 "
+            + "WHERE i.id = :id AND i.version = :expectedVersion AND i.deletedAt IS NOT NULL")
+    int restoreIfVersionMatches(@Param("id") UUID id, @Param("expectedVersion") long expectedVersion,
+                                @Param("now") Instant now);
 }
