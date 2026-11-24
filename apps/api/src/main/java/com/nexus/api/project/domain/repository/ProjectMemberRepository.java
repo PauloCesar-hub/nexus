@@ -20,4 +20,6 @@ public interface ProjectMemberRepository {
 
     /** Keyset page (ADR-012) of a project's members, oldest first. */
     List<ProjectMember> findPage(UUID projectId, Keyset after, int fetchSize);
+
+    List<UUID> userIdsOf(UUID projectId);
 }

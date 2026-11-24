@@ -2,7 +2,9 @@ package com.nexus.api.shared.infrastructure.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.nexus.api.issue.application.event.IssueCreated;
 import com.nexus.api.shared.application.event.IntegrationEvent;
@@ -199,6 +201,27 @@ class MessagingIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void notificationsTravelThroughTheBrokerQueueNotTheLocalRelay() throws Exception {
+        String memberEmail = "mq-m-" + UUID.randomUUID() + "@example.com";
+        call(post("/auth/register"), Map.of("email", memberEmail, "password", "s3cret1234", "displayName", "Q"), null);
+        UUID memberId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, memberEmail);
+        id(call(post("/organizations/" + org + "/members"), Map.of("email", memberEmail, "role", "MEMBER"), owner),
+                "userId");
+        assertThat(call(patch("/projects/" + project
+                + "/visibility"), Map.of("visibility", "ORGANIZATION"), owner).getStatus()).isEqualTo(200);
+        UUID issue = createIssue("MQ-OK-notify");
+        assertThat(call(put("/issues/" + issue + "/assignee"), Map.of("assigneeId", memberId, "expectedVersion", 0), owner)
+                .getStatus()).isEqualTo(200);
+        relay.drainAll();
+
+        await(() -> jdbc.queryForObject("SELECT count(*) FROM notifications WHERE recipient_id = ? AND issue_id = ?",
+                Integer.class, memberId, issue) == 1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_events WHERE consumer = 'NotificationConsumer' "
+                + "AND event_id = (SELECT id FROM outbox_events WHERE event_type = 'IssueAssigned' "
+                + "AND payload->>'issueId' = ?)", Integer.class, issue.toString())).isEqualTo(1);
+    }
+
+    @Test
     void aFailingConsumerIsRetriedThroughTheRetryQueueUntilItSucceeds() throws Exception {
         UUID eventId = eventOf(createIssue("MQ-FLAKY-retry"));
         relay.drainAll();
@@ -307,6 +330,11 @@ class MessagingIntegrationTest extends AbstractPostgresIntegrationTest {
             request.header(HttpHeaders.AUTHORIZATION, bearer);
         }
         return mockMvc.perform(request).andReturn().getResponse();
+    }
+
+    private UUID id(MockHttpServletResponse r, String field) throws Exception {
+        assertThat(r.getStatus()).as(r.getContentAsString()).isBetween(200, 299);
+        return UUID.fromString(objectMapper.readTree(r.getContentAsString()).get(field).asString());
     }
 
     private UUID id(MockHttpServletResponse r) throws Exception {
