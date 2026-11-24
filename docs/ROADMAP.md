@@ -355,9 +355,13 @@ The schema already has most of these tables; no code uses them yet.
       (docker profile: redis). Proven with two real instances in one test.
       Principal propagation for WebSocket was solved in 6.1 (session ->
       user registry).)*
-- [ ] **6.3 Cache-aside** (not bare `@Cacheable`): TTL, invalidation on
-      write, **stampede protection**, negative caching, hit/miss metrics;
-      measure before/after.
+- [x] **6.3 Cache-aside** *(done 2026-11-24, ADR-033: `CacheAside` with
+      TTL + jitter, single-flight stampede protection, negative caching,
+      invalidation now + after commit + across instances (Redis), per-key
+      generation against the stale-put race, Micrometer metrics. Applied to
+      project facts (the issue-request and realtime hot path): GET
+      /issues/{id} 5 -> 4 statements. Membership/permissions not cached -
+      that is 6.4.)*
 - [ ] **6.4** Cached authorization lookups (org membership) - and the
       staleness vs. revocation tradeoff, documented.
 

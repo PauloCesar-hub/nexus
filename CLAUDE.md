@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-033).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-034).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -40,7 +40,7 @@ if you change a rule here, change the test.
 - Domain repositories are interfaces; Spring Data lives in
   `infrastructure/persistence` behind an `*Adapter`. `application` never
   imports Spring Data.
-  Only exception (ADR-032): `realtime.infrastructure.messaging` may use Spring
+  Only exception (ADR-032/033): `*.infrastructure.messaging` may use Spring
   Data REDIS as a Pub/Sub transport - never JPA or repositories.
 - Cross-context calls go through the other context's APPLICATION services
   only (e.g. Project calls `OrganizationAccessService`), never its
@@ -99,6 +99,11 @@ if you change a rule here, change the test.
 - A test that starts an extra application instance passes its properties as
   COMMAND-LINE args (builder `.properties()` are lowest precedence) and
   asserts the datasource first - it once migrated a developer's local DB.
+- Caching (ADR-033): only through `Caches`/`CacheAside` (never bare
+  `@Cacheable`), only for data with an explicit invalidation point
+  (`invalidateOnWrite` after EVERY write to it), never on write paths that
+  need a lock. Project facts are cached; memberships/permissions are not
+  (6.4 decides that trade-off).
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any

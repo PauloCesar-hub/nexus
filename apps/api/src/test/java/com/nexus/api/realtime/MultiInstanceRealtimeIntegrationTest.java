@@ -146,6 +146,32 @@ class MultiInstanceRealtimeIntegrationTest extends AbstractPostgresIntegrationTe
         }
     }
 
+    /** ADR-033: a write on A evicts B's cached project facts through Redis - no 30 s stale window on B. */
+    @Test
+    void aVisibilityChangeOnAIsEnforcedOnBRightAway() throws Exception {
+        String owner = token("own-" + UUID.randomUUID() + "@example.com");
+        String memberEmail = "mem-" + UUID.randomUUID() + "@example.com";
+        String member = token(memberEmail);
+        String org = id(send("POST", "/organizations", Map.of("name", "C", "slug", "c-" + suffix()), owner));
+        assertThat(send("POST", "/organizations/" + org + "/members", Map.of("email", memberEmail, "role", "MEMBER"),
+                owner).statusCode()).isEqualTo(201);
+        String project = id(send("POST", "/projects", Map.of("organizationId", org, "name", "P", "key", "INV",
+                "visibility", "ORGANIZATION"), owner));
+        String issue = id(send("POST", "/issues", Map.of("projectId", project, "title", "t"), owner));
+        assertThat(sendTo(portB, "GET", "/issues/" + issue, null, member).statusCode()).isEqualTo(200);   // B warm
+        assertThat(sendTo(portB, "GET", "/issues/" + issue, null, member).statusCode()).isEqualTo(200);
+
+        assertThat(send("PATCH", "/projects/" + project + "/visibility", Map.of("visibility", "PRIVATE"), owner)
+                .statusCode()).isEqualTo(200);                                                            // on A
+
+        int status = 200;
+        for (int i = 0; i < 20 && status == 200; i++) {
+            Thread.sleep(100);
+            status = sendTo(portB, "GET", "/issues/" + issue, null, member).statusCode();
+        }
+        assertThat(status).as("B denied within 2 s, not after its 30 s TTL").isEqualTo(404);
+    }
+
     // --- helpers (all HTTP goes to instance A)
 
     private String token(String email) throws Exception {
@@ -155,7 +181,12 @@ class MultiInstanceRealtimeIntegrationTest extends AbstractPostgresIntegrationTe
     }
 
     private HttpResponse<String> send(String method, String path, Object body, String token) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + portA + path))
+        return sendTo(portA, method, path, body, token);
+    }
+
+    private HttpResponse<String> sendTo(int port, String method, String path, Object body, String token)
+            throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Content-Type", "application/json")
                 .method(method, HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
         if (token != null) {

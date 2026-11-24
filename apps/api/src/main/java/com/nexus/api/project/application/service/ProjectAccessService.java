@@ -6,6 +6,9 @@ import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectVisibility;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
 import com.nexus.api.project.domain.repository.ProjectRepository;
+import com.nexus.api.shared.application.cache.CacheAside;
+import com.nexus.api.shared.application.cache.Caches;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -29,12 +32,31 @@ public class ProjectAccessService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final OrganizationAccessService organizationAccessService;
+    private final CacheAside<UUID, ProjectFacts> facts;
 
     public ProjectAccessService(ProjectRepository projectRepository, ProjectMemberRepository projectMemberRepository,
-                                OrganizationAccessService organizationAccessService) {
+                                OrganizationAccessService organizationAccessService,
+                                Caches caches) {
         this.projectRepository = projectRepository;
         this.projectMemberRepository = projectMemberRepository;
         this.organizationAccessService = organizationAccessService;
+        // Hot path of every issue request and every realtime message (ADR-033). Absent
+        // projects are cached briefly too, so made-up ids cannot hammer the database.
+        this.facts = caches.create("project-facts", Duration.ofSeconds(30), Duration.ofSeconds(5), 50_000,
+                UUID::fromString);
+    }
+
+    /** Facts of a project, through the cache. */
+    private Optional<ProjectFacts> facts(UUID projectId) {
+        return facts.get(projectId, id -> projectRepository.findById(id).map(ProjectFacts::of));
+    }
+
+    /**
+     * Call after ANY change to a project's facts (visibility, archive/restore,
+     * creation): evicts now, again after commit, and on the other instances.
+     */
+    public void factsChanged(UUID projectId) {
+        facts.invalidateOnWrite(projectId);
     }
 
     /**
@@ -46,7 +68,7 @@ public class ProjectAccessService {
     @Transactional(readOnly = true)
     public Project getForMember(UUID projectId, UUID requestingUserId) {
         Project project = projectRepository.findById(projectId).orElseThrow(ProjectAccessDeniedException::new);
-        if (!isVisibleTo(project, requestingUserId)) {
+        if (!isVisibleTo(ProjectFacts.of(project), requestingUserId)) {
             // Same exception (-> same 404) whether the caller is outside the
             // organization or the project is PRIVATE to them (ADR-014).
             throw new ProjectAccessDeniedException();
@@ -78,7 +100,7 @@ public class ProjectAccessService {
      */
     @Transactional(readOnly = true)
     public Optional<ProjectRef> visibleRef(UUID projectId, UUID userId) {
-        return projectRepository.findById(projectId).filter(p -> isVisibleTo(p, userId)).map(ProjectAccessService::toRef);
+        return facts(projectId).filter(f -> isVisibleTo(f, userId)).map(ProjectAccessService::toRef);
     }
 
     /**
@@ -87,11 +109,15 @@ public class ProjectAccessService {
      */
     @Transactional(readOnly = true)
     public boolean isInOrganization(UUID projectId, UUID organizationId) {
-        return projectRepository.findById(projectId).map(p -> p.organizationId().equals(organizationId)).orElse(false);
+        return facts(projectId).map(f -> f.organizationId().equals(organizationId)).orElse(false);
     }
 
     private static ProjectRef toRef(Project project) {
-        return new ProjectRef(project.id(), project.organizationId(), project.key().value(), project.isArchived());
+        return toRef(ProjectFacts.of(project));
+    }
+
+    private static ProjectRef toRef(ProjectFacts facts) {
+        return new ProjectRef(facts.id(), facts.organizationId(), facts.key(), facts.archived());
     }
 
     /**
@@ -101,7 +127,8 @@ public class ProjectAccessService {
      * obtained that way silently rolled back the caller's writes (found by
      * IssueEditingIntegrationTest#leavingTheOrganizationUnassigns, ADR-015).
      */
-    private boolean isVisibleTo(Project project, UUID userId) {
+    private boolean isVisibleTo(ProjectFacts project, UUID userId) {
+        // Membership and permissions are NOT cached (that is ROADMAP 6.4): only the project's own facts are.
         if (!organizationAccessService.isMember(project.organizationId(), userId)) {
             return false;
         }
@@ -126,14 +153,14 @@ public class ProjectAccessService {
     /** Non-throwing visibility check, e.g. "may this user be assigned issues here?" (ADR-015). */
     @Transactional(readOnly = true)
     public boolean canSee(UUID projectId, UUID userId) {
-        return projectRepository.findById(projectId).map(project -> isVisibleTo(project, userId)).orElse(false);
+        return facts(projectId).map(f -> isVisibleTo(f, userId)).orElse(false);
     }
 
     /** Non-throwing: may this user manage the project (project.manage in its organization)? */
     @Transactional(readOnly = true)
     public boolean canManage(UUID projectId, UUID userId) {
-        return projectRepository.findById(projectId)
-                .map(p -> organizationAccessService.hasPermission(p.organizationId(), userId,
+        return facts(projectId)
+                .map(f -> organizationAccessService.hasPermission(f.organizationId(), userId,
                         OrganizationPermission.PROJECT_MANAGE))
                 .orElse(false);
     }
