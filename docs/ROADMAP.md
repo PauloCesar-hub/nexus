@@ -330,8 +330,12 @@ The schema already has most of these tables; no code uses them yet.
       POST/PUT/PATCH/DELETE: per user, replay with `Idempotent-Replayed`,
       422 on reuse, 409 while in progress, 5xx releases the key, public auth
       routes excluded.)*
-- [ ] **5.4 Notification bounded context** (consumer): in-app notifications
-      for IssueCreated / assignment / status change; email later.
+- [x] **5.4 Notification bounded context** *(done 2026-11-24, ADR-029:
+      `notifications` (ids only); assignee / assignee+creator / explicit
+      project members, never the actor, access checked at delivery; fed by
+      RabbitMQ queue `nexus.notifications` or locally by the relay when
+      messaging is off; `/me/notifications` keyset + unread count + read /
+      read-all; departure deletes that org's notifications. Email later.)*
 - [ ] **5.5 Workers:** decide whether consumers run in the API process or a
       separate Spring profile/deployable (first candidate for "selective
       extraction", per ADR-001).

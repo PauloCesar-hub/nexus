@@ -62,4 +62,9 @@ public class ProjectMemberRepositoryAdapter implements ProjectMemberRepository {
                 .setParameter("projectId", projectId);
         return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }
+
+    @Override
+    public List<UUID> userIdsOf(UUID projectId) {
+        return jpaRepository.userIdsOf(projectId);
+    }
 }
