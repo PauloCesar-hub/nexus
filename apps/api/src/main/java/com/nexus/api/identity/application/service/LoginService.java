@@ -30,6 +30,7 @@ public class LoginService {
     private final PasswordHasher passwordHasher;
     private final TokenIssuer tokenIssuer;
     private final RefreshTokens refreshTokens;
+    private final LoginThrottle throttle;
 
     /**
      * Hash compared against when there is no real user to check (ROADMAP 1.4).
@@ -40,11 +41,12 @@ public class LoginService {
     private final String dummyHash;
 
     public LoginService(UserRepository userRepository, PasswordHasher passwordHasher, TokenIssuer tokenIssuer,
-                        RefreshTokens refreshTokens) {
+                        RefreshTokens refreshTokens, LoginThrottle throttle) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokenIssuer = tokenIssuer;
         this.refreshTokens = refreshTokens;
+        this.throttle = throttle;
         this.dummyHash = passwordHasher.hash(UUID.randomUUID().toString());
     }
 
@@ -82,6 +84,7 @@ public class LoginService {
             throw new InvalidCredentialsException();
         }
 
+        throttle.clear(command.email());   // success starts the count from zero (ADR-023)
         return AuthenticatedSession.of(user, tokenIssuer.issueAccessToken(user), refreshTokens.startFamily(user.id()));
     }
 

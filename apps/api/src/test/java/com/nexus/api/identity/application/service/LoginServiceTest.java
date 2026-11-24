@@ -25,6 +25,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class LoginServiceTest {
 
     @Mock
+    private LoginThrottle throttle;
+
+    @Mock
     private RefreshTokens refreshTokens;
 
     @Mock
@@ -47,7 +50,7 @@ class LoginServiceTest {
         when(refreshTokens.startFamily(user.id()))
                 .thenReturn(new RefreshTokens.Issued("refresh-token", Instant.now().plusSeconds(86400)));
 
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
         var session = service.handle(new LoginCommand("paulo@example.com", "s3cret123"));
 
         assertThat(session.accessToken()).isEqualTo("jwt-token");
@@ -62,7 +65,7 @@ class LoginServiceTest {
         User user = User.register(email, "old-hash", "Paulo");
         when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
         when(passwordHasher.matches("old-password", "old-hash")).thenReturn(true);
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         assertThatThrownBy(() -> service.handle(new LoginCommand(email.value(), "old-password")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -75,7 +78,7 @@ class LoginServiceTest {
     void rejectsUnknownEmailWithGenericError() {
         when(userRepository.findByEmail(Email.of("ghost@example.com"))).thenReturn(Optional.empty());
 
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         assertThatThrownBy(() -> service.handle(new LoginCommand("ghost@example.com", "whatever")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -87,7 +90,7 @@ class LoginServiceTest {
         when(userRepository.findByEmail(Email.of("paulo@example.com"))).thenReturn(Optional.of(user));
         when(passwordHasher.matches("wrong-password", "hashed-value")).thenReturn(false);
 
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         assertThatThrownBy(() -> service.handle(new LoginCommand("paulo@example.com", "wrong-password")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -95,7 +98,7 @@ class LoginServiceTest {
 
     @Test
     void rejectsMalformedEmailWithSameGenericErrorInsteadOfLeakingValidationDetail() {
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         assertThatThrownBy(() -> service.handle(new LoginCommand("not-an-email", "whatever")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -107,7 +110,7 @@ class LoginServiceTest {
     @Test
     void unknownEmailStillPaysForOneHashComparison() {
         when(userRepository.findByEmail(Email.of("ghost@example.com"))).thenReturn(Optional.empty());
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         assertThatThrownBy(() -> service.handle(new LoginCommand("ghost@example.com", "whatever")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -116,7 +119,7 @@ class LoginServiceTest {
 
     @Test
     void malformedEmailStillPaysForOneHashComparison() {
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         assertThatThrownBy(() -> service.handle(new LoginCommand("not-an-email", "whatever")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -129,7 +132,7 @@ class LoginServiceTest {
         ReflectionTestUtils.setField(user, "active", false);
         when(userRepository.findByEmail(Email.of("gone@example.com"))).thenReturn(Optional.of(user));
         when(passwordHasher.matches("right-password", "hashed-value")).thenReturn(true);
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         assertThatThrownBy(() -> service.handle(new LoginCommand("gone@example.com", "right-password")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -140,7 +143,7 @@ class LoginServiceTest {
 
     @Test
     void dummyHashIsProducedByTheRealHasherSoItTracksTheConfiguredCost() {
-        new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         // Built once at construction through the port, never hard-coded: if the
         // BCrypt cost is raised, the dummy comparison gets equally slower.
@@ -155,7 +158,7 @@ class LoginServiceTest {
         User user = User.register(Email.of("long@example.com"), "hash-of-72", "Long");
         when(userRepository.findByEmail(Email.of("long@example.com"))).thenReturn(Optional.of(user));
         when(passwordHasher.matches(any(), any())).thenReturn(true); // simulate BCrypt truncation
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         assertThatThrownBy(() -> service.handle(new LoginCommand("long@example.com", registered + "anything")))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -173,7 +176,7 @@ class LoginServiceTest {
         when(userRepository.lockActiveVersion(user.id(), user.version())).thenReturn(true);
         when(tokenIssuer.issueAccessToken(user)).thenReturn(new TokenIssuer.IssuedToken("t", Instant.now()));
         when(refreshTokens.startFamily(user.id())).thenReturn(new RefreshTokens.Issued("r", Instant.now()));
-        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens);
+        var service = new LoginService(userRepository, passwordHasher, tokenIssuer, refreshTokens, throttle);
 
         var session = service.handle(new LoginCommand("cafe@example.com", "cafe\u0301-senha"));
 

@@ -33,6 +33,11 @@ public class UserTokenRepositoryAdapter implements UserTokenRepository {
     }
 
     @Override
+    public boolean issuedSince(UUID userId, TokenPurpose purpose, Instant since) {
+        return jpaRepository.issuedSince(userId, purpose, since);
+    }
+
+    @Override
     public boolean consume(UUID tokenId) {
         return jpaRepository.consume(tokenId, Instant.now()) == 1;
     }

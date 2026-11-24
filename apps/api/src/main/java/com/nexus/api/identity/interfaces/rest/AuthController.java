@@ -3,10 +3,10 @@ package com.nexus.api.identity.interfaces.rest;
 import com.nexus.api.identity.application.command.LoginCommand;
 import com.nexus.api.identity.application.command.RegisterUserCommand;
 import com.nexus.api.identity.application.service.InvalidRefreshTokenException;
-import com.nexus.api.identity.application.service.LoginService;
 import com.nexus.api.identity.application.service.LoginService.AuthenticatedSession;
 import com.nexus.api.identity.application.service.RegisterUserService;
 import com.nexus.api.identity.application.service.SessionService;
+import com.nexus.api.identity.application.service.ThrottledLogin;
 import jakarta.validation.Valid;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,10 +27,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final RegisterUserService registerUserService;
-    private final LoginService loginService;
+    private final ThrottledLogin loginService;
     private final SessionService sessionService;
 
-    public AuthController(RegisterUserService registerUserService, LoginService loginService,
+    public AuthController(RegisterUserService registerUserService, ThrottledLogin loginService,
                           SessionService sessionService) {
         this.registerUserService = registerUserService;
         this.loginService = loginService;

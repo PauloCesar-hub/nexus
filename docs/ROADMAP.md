@@ -277,7 +277,13 @@ The schema already has most of these tables; no code uses them yet.
       claim; one tenant per request (a second one fails loudly);
       `tenant_id` + `user_id` in the MDC and every log line; cleared in the
       filter's finally. Mutation 6/6.)*
-- [ ] **3.4 Rate limit login/register** (see Phase 7) and lockout policy.
+- [x] **3.4 Rate limit login/register + lockout** *(done 2026-11-24,
+      ADR-023: per-account throttle in Postgres - 5 attempts / 15 min per
+      e-mail, counted atomically BEFORE the password check, identical for
+      unknown e-mails, cleared by success or password reset; per-IP limits on
+      every public auth route (in memory, per instance - Phase 7 replaces);
+      60 s mail cooldown for forgot/resend. Mutation 8/8. The burst test found
+      a pool deadlock from nesting REQUIRES_NEW - fixed.)*
 
 ## Phase 4 - Audit log (brief section 12)
 

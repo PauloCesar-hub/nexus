@@ -35,6 +35,9 @@ public class EmailVerificationService {
         if (user.isEmailVerified()) {
             throw new EmailAlreadyVerifiedException();
         }
+        if (tokens.recentlyIssued(userId, TokenPurpose.EMAIL_VERIFICATION)) {
+            return;   // cooldown (ADR-023): the link from a moment ago is still valid
+        }
         start(user);
     }
 

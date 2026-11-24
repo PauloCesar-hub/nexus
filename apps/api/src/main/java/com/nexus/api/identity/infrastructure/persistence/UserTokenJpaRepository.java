@@ -21,6 +21,11 @@ public interface UserTokenJpaRepository extends JpaRepository<UserToken, UUID> {
     int invalidatePending(@Param("userId") UUID userId, @Param("purpose") TokenPurpose purpose,
                           @Param("now") Instant now);
 
+    @Query("select count(t) > 0 from UserToken t where t.userId = :userId and t.purpose = :purpose "
+            + "and t.createdAt > :since")
+    boolean issuedSince(@Param("userId") UUID userId, @Param("purpose") TokenPurpose purpose,
+                        @Param("since") Instant since);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE UserToken t SET t.usedAt = :now WHERE t.id = :id AND t.usedAt IS NULL")
     int consume(@Param("id") UUID id, @Param("now") Instant now);
