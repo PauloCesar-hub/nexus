@@ -13,9 +13,9 @@ import java.util.regex.Pattern;
  * to the internet - it must come with a test in
  * {@code DenyByDefaultIntegrationTest}, which pins this list.
  *
- * <p>Deliberately NOT public yet: {@code /auth/refresh} and
- * {@code /auth/logout} (501 stubs - open them when they are implemented, not
- * before), and every actuator endpoint other than health.
+ * <p>{@code /auth/refresh} and {@code /auth/logout} are public because the
+ * refresh token in the body is the credential (ADR-020). Deliberately NOT
+ * public: every actuator endpoint other than health.
  */
 final class PublicEndpoints {
 
@@ -25,6 +25,8 @@ final class PublicEndpoints {
             "POST /auth/verify-email",
             "POST /auth/password/forgot",
             "POST /auth/password/reset",
+            "POST /auth/refresh",
+            "POST /auth/logout",
             "GET /actuator/health");
 
     /** Health groups for orchestrator probes, e.g. /actuator/health/liveness. */

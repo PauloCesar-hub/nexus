@@ -7,6 +7,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -47,6 +48,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
+    /** The caller's id in every log line (ADR-022); the tenant is added by {@link TenantContext}. */
+    static final String USER_MDC_KEY = "user_id";
 
     private final TokenValidator tokenValidator;
     private final ObjectMapper objectMapper;
@@ -61,25 +64,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        if (!CanonicalPaths.isCanonical(path)) {
-            write(response, HttpStatus.BAD_REQUEST, "malformed_request", "Request path is not in canonical form.");
-            return;
-        }
-
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (header != null && header.startsWith(BEARER_PREFIX)) {
-            String rawToken = header.substring(BEARER_PREFIX.length()).trim();
-            try {
-                CurrentPrincipalHolder.set(tokenValidator.validate(rawToken));
-            } catch (InvalidTokenException invalid) {
-                write(response, HttpStatus.UNAUTHORIZED, "invalid_token",
-                        "The provided access token is invalid or expired.");
-                return; // reject here - do not let an invalid token reach any controller
-            }
-        }
-
+        // Everything inside try/finally: request-scoped state (principal, tenant, MDC)
+        // must never survive into the next request served by this pooled thread.
         try {
+            String path = request.getRequestURI().substring(request.getContextPath().length());
+            if (!CanonicalPaths.isCanonical(path)) {
+                write(response, HttpStatus.BAD_REQUEST, "malformed_request", "Request path is not in canonical form.");
+                return;
+            }
+
+            String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+            if (header != null && header.startsWith(BEARER_PREFIX)) {
+                String rawToken = header.substring(BEARER_PREFIX.length()).trim();
+                try {
+                    AuthenticatedPrincipal principal = tokenValidator.validate(rawToken);
+                    CurrentPrincipalHolder.set(principal);
+                    MDC.put(USER_MDC_KEY, principal.userId().toString());
+                } catch (InvalidTokenException invalid) {
+                    write(response, HttpStatus.UNAUTHORIZED, "invalid_token",
+                            "The provided access token is invalid or expired.");
+                    return; // reject here - do not let an invalid token reach any controller
+                }
+            }
+
             if (CurrentPrincipalHolder.get().isEmpty() && !PublicEndpoints.isPublic(request.getMethod(), path)) {
                 write(response, HttpStatus.UNAUTHORIZED, "unauthenticated", "Authentication required.");
                 return;
@@ -87,6 +94,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } finally {
             CurrentPrincipalHolder.clear();
+            TenantContext.clear();
+            MDC.remove(USER_MDC_KEY);
         }
     }
 

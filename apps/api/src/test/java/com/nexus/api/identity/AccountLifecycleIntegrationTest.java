@@ -97,6 +97,7 @@ class AccountLifecycleIntegrationTest extends AbstractPostgresIntegrationTest {
     void resendSupersedesThePreviousLink() throws Exception {
         String email = register();
         String first = mail.await(email, "Confirm your e-mail").token();
+        backdateTokens(email);   // past the 60 s mail cooldown (ADR-023)
         assertThat(call("POST", "/me/verify-email/resend", null, login(email, PASSWORD)).statusCode()).isEqualTo(202);
         String second = awaitNewToken(email, "Confirm your e-mail", first);
 
@@ -253,7 +254,26 @@ class AccountLifecycleIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(mail.count(email)).isEqualTo(1);
     }
 
+    @Test
+    void repeatedRequestsWithinTheCooldownSendOneMail() throws Exception {
+        String email = register();
+        mail.await(email, "Confirm your e-mail");
+        String bearer = login(email, PASSWORD);
+        for (int i = 0; i < 3; i++) {
+            assertThat(call("POST", "/auth/password/forgot", Map.of("email", email), null).statusCode()).isEqualTo(202);
+            assertThat(call("POST", "/me/verify-email/resend", null, bearer).statusCode()).isEqualTo(202);
+        }
+        mail.await(email, "Reset your password");
+        Mailpit.settle();
+        assertThat(mail.count(email)).isEqualTo(2);   // the registration mail + ONE reset mail, no resends
+    }
+
     // --- helpers
+
+    private void backdateTokens(String email) {
+        jdbc.update("UPDATE user_tokens SET created_at = now() - interval '2 minutes' "
+                + "WHERE user_id = (SELECT id FROM users WHERE email = ?)", email);
+    }
 
     private String register() throws Exception {
         String email = "acct-" + UUID.randomUUID() + "@example.com";

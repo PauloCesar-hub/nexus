@@ -260,20 +260,30 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 3 - Identity done properly (brief section 9)
 
-- [ ] **3.1 Refresh tokens:** `/auth/refresh` + `/auth/logout` (currently
-      501). Opaque refresh tokens stored hashed (Postgres and/or Redis),
-      **rotation**, **revocation**, **reuse detection** (reuse of a rotated
-      token revokes the whole family). Tests for each, including
-      concurrent refresh with the same token.
-- [ ] **3.2 OAuth2 / OIDC / PKCE:** Authorization Code + PKCE flow; decide
-      between acting as a Resource Server only (external IdP such as
-      Keycloak) vs. building the authorization server. ADR.
-- [ ] **3.3 Tenant context in the token / request:** the pipeline in the
-      brief is Authentication -> Identity -> Tenant -> Authorization ->
-      Resource. Decide how a request names its tenant (path vs. header vs.
-      token claim), resolve it once, and put `tenant_id` in
-      `CurrentPrincipalHolder`/MDC for logging and audit.
-- [ ] **3.4 Rate limit login/register** (see Phase 7) and lockout policy.
+- [x] **3.1 Refresh tokens** *(done 2026-11-24, ADR-020: opaque, hashed in
+      Postgres, rotation with families, reuse revokes the family, logout,
+      password change/reset and deactivation revoke all sessions; access
+      token 60 -> 15 min. Concurrent refresh: exactly one wins, family
+      revoked. Mutation 8/8.)*
+- [x] **3.2 OAuth2 / OIDC / PKCE** *(done 2026-11-24, ADR-021: Resource
+      Server for one external IdP - RS256/ES256 via JWKS, iss+aud pinned,
+      JWKS refetch cooldown; JIT provisioning keyed by (issuer, subject),
+      verified e-mail required, NO auto-link to an existing local account.
+      Keycloak 26.4.2 in docker compose with a PKCE-S256-only public client.
+      Mutation 7/7; manual end-to-end PKCE run against real Keycloak.)*
+- [x] **3.3 Tenant context** *(done 2026-11-24, ADR-022: the tenant is the
+      organization of the addressed resource, recorded by
+      `OrganizationAccessService` when it GRANTS access - never a header or
+      claim; one tenant per request (a second one fails loudly);
+      `tenant_id` + `user_id` in the MDC and every log line; cleared in the
+      filter's finally. Mutation 6/6.)*
+- [x] **3.4 Rate limit login/register + lockout** *(done 2026-11-24,
+      ADR-023: per-account throttle in Postgres - 5 attempts / 15 min per
+      e-mail, counted atomically BEFORE the password check, identical for
+      unknown e-mails, cleared by success or password reset; per-IP limits on
+      every public auth route (in memory, per instance - Phase 7 replaces);
+      60 s mail cooldown for forgot/resend. Mutation 8/8. The burst test found
+      a pool deadlock from nesting REQUIRES_NEW - fixed.)*
 
 ## Phase 4 - Audit log (brief section 12)
 

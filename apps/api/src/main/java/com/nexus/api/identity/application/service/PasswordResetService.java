@@ -19,13 +19,17 @@ public class PasswordResetService {
     private final PasswordHasher passwordHasher;
     private final AccountTokens tokens;
     private final AccountEmails emails;
+    private final RefreshTokens refreshTokens;
+    private final LoginThrottle loginThrottle;
 
     public PasswordResetService(UserRepository userRepository, PasswordHasher passwordHasher, AccountTokens tokens,
-                                AccountEmails emails) {
+                                AccountEmails emails, RefreshTokens refreshTokens, LoginThrottle loginThrottle) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokens = tokens;
         this.emails = emails;
+        this.refreshTokens = refreshTokens;
+        this.loginThrottle = loginThrottle;
     }
 
     /**
@@ -37,6 +41,8 @@ public class PasswordResetService {
     @Transactional
     public void requestReset(String rawEmail) {
         parse(rawEmail).flatMap(userRepository::findByEmail).filter(User::isActive)
+                // Cooldown (ADR-023): repeated requests must not turn into a mail bomb.
+                .filter(user -> !tokens.recentlyIssued(user.id(), TokenPurpose.PASSWORD_RESET))
                 .ifPresent(user -> emails.passwordReset(user, tokens.issue(user.id(), TokenPurpose.PASSWORD_RESET)));
     }
 
@@ -56,6 +62,8 @@ public class PasswordResetService {
         userRepository.changePasswordHash(userId, passwordHasher.hash(newPassword.value()));
         userRepository.markEmailVerified(userId);
         tokens.invalidatePending(userId, TokenPurpose.PASSWORD_RESET);
+        refreshTokens.revokeAll(userId);   // whoever knew the old password is logged out (ADR-020)
+        loginThrottle.clear(user.email().value());   // the owner proved control of the inbox: unlock (ADR-023)
         emails.passwordChanged(user);
     }
 

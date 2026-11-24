@@ -1,6 +1,7 @@
 package com.nexus.api;
 
 import com.nexus.api.identity.infrastructure.security.JwtProperties;
+import com.nexus.api.identity.infrastructure.security.OidcProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -18,7 +19,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  * {@code docs/architecture/system-context.md} for the C4 context view.
  */
 @SpringBootApplication
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, OidcProperties.class})
 public class NexusApplication {
 
     public static void main(String[] args) {

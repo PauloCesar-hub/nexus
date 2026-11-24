@@ -112,9 +112,15 @@ nexus:
       # The "dev-only-" prefix is what JwtSecretGuard looks for: with any
       # profile other than dev/test (e.g. docker, prod) startup FAILS unless
       # NEXUS_JWT_SECRET is set (ADR-009).
-      expiration-minutes: ${NEXUS_JWT_EXPIRATION_MINUTES:60}
+      expiration-minutes: ${NEXUS_JWT_EXPIRATION_MINUTES:15}   # short: refresh tokens (ADR-020) renew it
       # Defaults: issuer/audience "nexus-api", clock skew 30 s. Tokens are
       # signed with HS256 explicitly and carry no personal data (sub only).
+    # External OIDC provider (ADR-021). Off unless NEXUS_OIDC_ISSUER is set;
+    # then RS256/ES256 access tokens from it are accepted as well.
+    oidc:
+      issuer: ${NEXUS_OIDC_ISSUER:}
+      audience: ${NEXUS_OIDC_AUDIENCE:nexus-api}
+      jwks-uri: ${NEXUS_OIDC_JWKS_URI:}
 
 info:
   app:
@@ -124,6 +130,9 @@ info:
 
 logging:
   level:
+    # The MVC resolver's DEBUG output prints rejected request field values,
+    # including credentials from validation errors.
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
     # Hibernate logs every SQL error at WARN+ERROR BEFORE anyone can handle it,
     # so each expected 409 (unique-constraint race, ROADMAP 1.3) produced two
     # error lines. Unexpected SQL errors are still logged in full (with the
@@ -131,4 +140,5 @@ logging:
     org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
   pattern:
     # trace_id / span_id in every log line (project brief, section 21)
-    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-}]"
+    # + user_id / tenant_id (ADR-022): who did it, in which organization.
+    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-}] [u=%X{user_id:-} t=%X{tenant_id:-}]"

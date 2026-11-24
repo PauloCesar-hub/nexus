@@ -29,6 +29,8 @@ public class LoginService {
     private final UserRepository userRepository;
     private final PasswordHasher passwordHasher;
     private final TokenIssuer tokenIssuer;
+    private final RefreshTokens refreshTokens;
+    private final LoginThrottle throttle;
 
     /**
      * Hash compared against when there is no real user to check (ROADMAP 1.4).
@@ -38,10 +40,13 @@ public class LoginService {
      */
     private final String dummyHash;
 
-    public LoginService(UserRepository userRepository, PasswordHasher passwordHasher, TokenIssuer tokenIssuer) {
+    public LoginService(UserRepository userRepository, PasswordHasher passwordHasher, TokenIssuer tokenIssuer,
+                        RefreshTokens refreshTokens, LoginThrottle throttle) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokenIssuer = tokenIssuer;
+        this.refreshTokens = refreshTokens;
+        this.throttle = throttle;
         this.dummyHash = passwordHasher.hash(UUID.randomUUID().toString());
     }
 
@@ -52,7 +57,7 @@ public class LoginService {
      * reveals whether an account exists (ROADMAP 1.4: before this, an unknown
      * email answered ~18x faster than a wrong password).
      */
-    @Transactional(readOnly = true)
+    @Transactional   // writes the new refresh-token family on success (ADR-020)
     public AuthenticatedSession handle(LoginCommand command) {
         Optional<User> candidate = parse(command.email()).flatMap(userRepository::findByEmail);
         // NFC, same as at registration: accents typed on another device match.
@@ -73,14 +78,29 @@ public class LoginService {
                 .filter(u -> passwordMatches && !password.exceedsHashingLimit())
                 .orElseThrow(InvalidCredentialsException::new);
 
-        TokenIssuer.IssuedToken issued = tokenIssuer.issueAccessToken(user);
+        // Recheck under the account lock before issuing a session. Password changes and
+        // deactivation update the same row before revoking sessions.
+        if (!userRepository.lockActiveVersion(user.id(), user.version())) {
+            throw new InvalidCredentialsException();
+        }
 
-        return new AuthenticatedSession(
-                issued.token(), issued.expiresAt(), user.id().toString(), user.email().value(), user.displayName());
+        throttle.clear(command.email());   // success starts the count from zero (ADR-023)
+        return AuthenticatedSession.of(user, tokenIssuer.issueAccessToken(user), refreshTokens.startFamily(user.id()));
     }
 
-    public record AuthenticatedSession(
-            String accessToken, Instant expiresAt, String userId, String email, String displayName) {
+    /** Access token + refresh token pair. {@code toString()} never prints either secret. */
+    public record AuthenticatedSession(String accessToken, Instant expiresAt, String refreshToken,
+                                       Instant refreshExpiresAt, UUID userId) {
+
+        static AuthenticatedSession of(User user, TokenIssuer.IssuedToken access, RefreshTokens.Issued refresh) {
+            return new AuthenticatedSession(access.token(), access.expiresAt(), refresh.token(), refresh.expiresAt(),
+                    user.id());
+        }
+
+        @Override
+        public String toString() {
+            return "AuthenticatedSession[userId=" + userId + ", expiresAt=" + expiresAt + "]";
+        }
     }
 
     private static Optional<Email> parse(String rawEmail) {

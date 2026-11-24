@@ -3,6 +3,7 @@ package com.nexus.api.organization.application.service;
 import com.nexus.api.organization.domain.model.Organization;
 import com.nexus.api.organization.domain.repository.OrganizationMemberRepository;
 import com.nexus.api.organization.domain.repository.OrganizationRepository;
+import com.nexus.api.shared.security.TenantContext;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +52,7 @@ public class OrganizationAccessService {
             throw new OrganizationAccessDeniedException();
         }
 
+        TenantContext.enter(organizationId);   // access granted: this request operates in this tenant (ADR-022)
         return organization;
     }
 
@@ -78,11 +80,25 @@ public class OrganizationAccessService {
      */
     @Transactional(readOnly = true)
     public boolean hasPermission(UUID organizationId, UUID userId, OrganizationPermission permission) {
-        return organizationMemberRepository.hasPermission(organizationId, userId, permission.code());
+        return granted(organizationId,
+                organizationMemberRepository.hasPermission(organizationId, userId, permission.code()));
     }
 
     @Transactional(readOnly = true)
     public boolean isMember(UUID organizationId, UUID userId) {
-        return organizationMemberRepository.existsByOrganizationIdAndUserId(organizationId, userId);
+        return granted(organizationId, organizationMemberRepository.existsByOrganizationIdAndUserId(organizationId, userId));
+    }
+
+    /**
+     * Every POSITIVE answer means the request is operating on this organization's
+     * data (whether the user asked about is the caller or, e.g., an assignee being
+     * validated - always inside the same organization). A negative answer records
+     * nothing: denied requests have no tenant (ADR-022).
+     */
+    private static boolean granted(UUID organizationId, boolean answer) {
+        if (answer) {
+            TenantContext.enter(organizationId);
+        }
+        return answer;
     }
 }

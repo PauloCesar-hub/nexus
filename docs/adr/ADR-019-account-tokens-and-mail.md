@@ -1,6 +1,6 @@
 # ADR-019 - Account lifecycle: single-use hashed tokens, mail after commit
 
-**Status:** Accepted
+**Status:** Accepted (session revocation gap narrowed by ADR-020)
 **Date:** 2026-11-24
 
 ## Context

@@ -43,6 +43,28 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # External OIDC provider for local dev (ADR-021). Realm "nexus" is imported
+  # from infra/keycloak: public client "nexus-web" REQUIRES PKCE S256 and puts
+  # aud=nexus-api in access tokens. Dev user: dev@nexus.local / dev-password-123.
+  # Admin console: http://localhost:8180 (admin / admin). DEV ONLY.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.2
+    container_name: nexus-keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Tokens always carry iss=http://localhost:8180/realms/nexus, also when the
+      # API fetches keys over the compose network (http://keycloak:8080).
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+
 volumes:
   nexus_postgres_data:
   nexus_redis_data:
