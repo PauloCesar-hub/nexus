@@ -1,6 +1,7 @@
 package com.nexus.api.issue.domain.repository;
 
 import com.nexus.api.issue.domain.model.Issue;
+import com.nexus.api.issue.domain.model.IssuePriority;
 import com.nexus.api.issue.domain.model.IssueStatus;
 import com.nexus.api.issue.domain.valueobject.IssueListFilter;
 import com.nexus.api.shared.domain.pagination.Keyset;
@@ -30,4 +31,18 @@ public interface IssueRepository {
      *         version was stale (someone else changed the row first)
      */
     boolean updateStatusIfVersionMatches(UUID id, IssueStatus newStatus, long expectedVersion);
+
+    /** Version-conditioned (ADR-002). @return false if the version was stale. */
+    boolean updateDetailsIfVersionMatches(UUID id, String title, String description, IssuePriority priority,
+                                          long expectedVersion);
+
+    /** Version-conditioned (ADR-002). {@code assigneeId} null = unassign. @return false if stale. */
+    boolean updateAssigneeIfVersionMatches(UUID id, UUID assigneeId, long expectedVersion);
+
+    /** System operation (ADR-015): bumps version, no client version. @return issues changed. */
+    int unassignUserInProject(UUID projectId, UUID userId);
+
+    List<UUID> projectIdsWithIssuesAssignedTo(UUID userId);
+
+    List<UUID> assigneesInProject(UUID projectId);
 }

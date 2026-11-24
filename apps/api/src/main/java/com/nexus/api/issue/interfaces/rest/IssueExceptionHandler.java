@@ -1,7 +1,9 @@
 package com.nexus.api.issue.interfaces.rest;
 
+import com.nexus.api.issue.application.service.InvalidAssigneeException;
 import com.nexus.api.issue.application.service.IssueAccessDeniedException;
 import com.nexus.api.issue.application.service.IssueVersionConflictException;
+import com.nexus.api.issue.domain.model.InvalidStatusTransitionException;
 import com.nexus.api.project.application.service.ProjectAccessDeniedException;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import java.util.Map;
@@ -35,5 +37,20 @@ public class IssueExceptionHandler {
                 HttpStatus.CONFLICT, "version_conflict", "This issue was modified by someone else since you last read it.");
         body.put("currentVersion", ex.currentVersion());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    /** ADR-015: tells the client where the issue CAN go, so a UI can offer only legal moves. */
+    @ExceptionHandler(InvalidStatusTransitionException.class)
+    public ResponseEntity<Map<String, Object>> onInvalidTransition(InvalidStatusTransitionException ex) {
+        Map<String, Object> body = ProblemResponse.of(HttpStatus.CONFLICT, "invalid_transition", ex.getMessage());
+        body.put("currentStatus", ex.current().name());
+        body.put("allowed", ex.allowed());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    @ExceptionHandler(InvalidAssigneeException.class)
+    public ResponseEntity<Map<String, Object>> onInvalidAssignee(InvalidAssigneeException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ProblemResponse.of(HttpStatus.BAD_REQUEST, "invalid_assignee", ex.getMessage()));
     }
 }

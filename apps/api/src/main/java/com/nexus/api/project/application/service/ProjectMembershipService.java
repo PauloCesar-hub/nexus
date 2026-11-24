@@ -2,8 +2,8 @@ package com.nexus.api.project.application.service;
 
 import com.nexus.api.identity.application.query.UserDirectory;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
-import com.nexus.api.project.domain.event.ProjectMembershipChanged;
-import com.nexus.api.project.domain.event.ProjectVisibilityChanged;
+import com.nexus.api.project.application.event.ProjectMembershipChanged;
+import com.nexus.api.project.application.event.ProjectVisibilityChanged;
 import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.model.ProjectMember;
 import com.nexus.api.project.domain.model.ProjectVisibility;

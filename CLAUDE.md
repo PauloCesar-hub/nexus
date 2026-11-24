@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-015).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-016).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -50,6 +50,10 @@ if you change a rule here, change the test.
   exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
   pre-check alone is racy; a catch in the service never sees the violation
   (INSERT happens at commit).
+- Never catch an exception thrown by another `@Transactional` bean and carry
+  on: it marks the transaction rollback-only and your writes are silently
+  undone at commit. Use boolean checks (`canSee`, `isMember`, `hasPermission`).
+- Issue workflow lives only in `IssueStatusTransitions` (ADR-015).
 - Issue mutations: only version-conditioned UPDATEs (ADR-002), never
   `issue.setX(); save(issue)` - enforced by `architecture.OptimisticLockingArchitectureTest`.
 - Domain events: consume only with `@TransactionalEventListener` (AFTER_COMMIT),
@@ -62,7 +66,7 @@ if you change a rule here, change the test.
   `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
   EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
 - String case conversion of input: always `Locale.ROOT`.
-- Schema is owned by Flyway (`db/migration`, next: `V7__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V8__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:

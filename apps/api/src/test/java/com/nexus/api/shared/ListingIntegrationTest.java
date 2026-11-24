@@ -116,7 +116,10 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void sortAndFiltersWork() throws Exception {
         List<UUID> created = createIssues(6);
+        // BACKLOG -> DONE is not a legal move (ADR-015): go through IN_PROGRESS.
+        changeStatus(created.get(1), "IN_PROGRESS");
         changeStatus(created.get(1), "DONE");
+        changeStatus(created.get(4), "IN_PROGRESS");
         changeStatus(created.get(4), "DONE");
 
         assertThat(ids(getJson("/projects/" + aliceProject + "/issues?sort=createdAt", alice)))
