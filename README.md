@@ -4,7 +4,7 @@
 
 NEXUS is a multi-tenant REST API where engineering teams manage
 organizations, projects, issues, comments and labels. It is built as a
-**modular monolith** (ADR-001) on Java 21 / Spring Boot 4.2 / PostgreSQL 16,
+**modular monolith** (ADR-001) on Java 25 / Spring Boot 4.2 / PostgreSQL 16,
 with a strict bounded-context structure, tenant isolation, optimistic
 concurrency control, keyset pagination and an explicit security model.
 
@@ -72,7 +72,7 @@ Kubernetes/Terraform, load and chaos tests. See
 
 ### Prerequisites
 
-- JDK 21
+- JDK 25
 - Docker with Compose
 - Internet access on the first run (Maven dependencies, Docker images)
 - The Maven Wrapper is included — no separate Maven installation is needed
