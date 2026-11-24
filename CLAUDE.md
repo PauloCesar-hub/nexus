@@ -54,6 +54,9 @@ if you change a rule here, change the test.
 - Never catch an exception thrown by another `@Transactional` bean and carry
   on: it marks the transaction rollback-only and your writes are silently
   undone at commit. Use boolean checks (`canSee`, `isMember`, `hasPermission`).
+- Other contexts learn about a project only through the `ProjectRef` returned
+  by the access check (`refForMember`/`refForWrite`/`visibleRef`) - never a
+  second project read for its key (ROADMAP 2.9).
 - Issue workflow lives only in `IssueStatusTransitions` (ADR-015).
 - Sequences (issue numbers): atomic `UPDATE ... RETURNING` counter in the
   same transaction as the insert - never `max + 1` (ADR-018). Project keys

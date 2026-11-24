@@ -204,11 +204,10 @@ class ListingIntegrationTest extends AbstractPostgresIntegrationTest {
         long large = stats.getPrepareStatementCount();
 
         // Equal counts = no N+1. The absolute budget is explicit so a NEW query is a
-        // conscious decision: project (access), org membership, project membership
-        // (PRIVATE), issue page, labels batch (ADR-016), project key (ADR-018).
-        // The key lookup re-reads the project already loaded for access: known
-        // waste, see ROADMAP 2.9.
-        assertThat(large).as("statements for 5 vs 50 rows").isEqualTo(small).isLessThanOrEqualTo(6);
+        // conscious decision: project (access - also yields the key, ROADMAP 2.9),
+        // org membership, project membership (PRIVATE), issue page, labels batch
+        // (ADR-016). Was 6 while the key needed a second project read.
+        assertThat(large).as("statements for 5 vs 50 rows").isEqualTo(small).isLessThanOrEqualTo(5);
     }
 
     @Test

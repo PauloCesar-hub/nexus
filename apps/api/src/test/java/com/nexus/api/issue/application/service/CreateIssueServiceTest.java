@@ -11,8 +11,7 @@ import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.project.application.service.ProjectAccessDeniedException;
 import com.nexus.api.project.application.service.ProjectAccessService;
 import com.nexus.api.project.application.service.ProjectIssueKeys;
-import com.nexus.api.project.domain.model.Project;
-import com.nexus.api.project.domain.valueobject.ProjectKey;
+import com.nexus.api.project.application.service.ProjectRef;
 import com.nexus.api.shared.domain.DomainValidationException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -40,10 +39,9 @@ class CreateIssueServiceTest {
     void createsIssueDefaultingToBacklogAndMediumPriority() {
         UUID projectId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
-        when(projectAccessService.requireWritable(projectId, creatorId)).thenReturn(realProject());
+        when(projectAccessService.refForWrite(projectId, creatorId)).thenReturn(ref(projectId));
         when(issueRepository.save(any(Issue.class))).thenAnswer(inv -> inv.getArgument(0));
         when(projectIssueKeys.takeNextNumber(projectId)).thenReturn(7);
-        when(projectIssueKeys.keyOf(projectId)).thenReturn("PRJ");
 
         var service = new CreateIssueService(issueRepository, projectAccessService, projectIssueKeys, eventPublisher);
 
@@ -60,7 +58,7 @@ class CreateIssueServiceTest {
     void rejectsWhenCallerCannotAccessTheProject() {
         UUID projectId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
-        when(projectAccessService.requireWritable(projectId, outsiderId)).thenThrow(new ProjectAccessDeniedException());
+        when(projectAccessService.refForWrite(projectId, outsiderId)).thenThrow(new ProjectAccessDeniedException());
 
         var service = new CreateIssueService(issueRepository, projectAccessService, projectIssueKeys, eventPublisher);
 
@@ -72,7 +70,7 @@ class CreateIssueServiceTest {
     void rejectsAnInvalidPriorityValue() {
         UUID projectId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
-        when(projectAccessService.requireWritable(projectId, creatorId)).thenReturn(realProject());
+        when(projectAccessService.refForWrite(projectId, creatorId)).thenReturn(ref(projectId));
 
         var service = new CreateIssueService(issueRepository, projectAccessService, projectIssueKeys, eventPublisher);
 
@@ -81,7 +79,8 @@ class CreateIssueServiceTest {
                 .hasMessageContaining("Priority must be one of");
     }
 
-    private static Project realProject() {
-        return Project.create(UUID.randomUUID(), "Nexus", ProjectKey.of("NEXUS"), null);
+    /** The key comes with the access check (ROADMAP 2.9): no second project read. */
+    private static ProjectRef ref(UUID projectId) {
+        return new ProjectRef(projectId, UUID.randomUUID(), "PRJ", false);
     }
 }

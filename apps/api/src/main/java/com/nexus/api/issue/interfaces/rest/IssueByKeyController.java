@@ -2,8 +2,8 @@ package com.nexus.api.issue.interfaces.rest;
 
 import com.nexus.api.issue.application.query.IssueByKeyQuery;
 import com.nexus.api.issue.application.query.IssueLabels;
+import com.nexus.api.issue.application.service.IssueView;
 import com.nexus.api.issue.domain.model.Issue;
-import com.nexus.api.project.application.service.ProjectIssueKeys;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import java.util.List;
 import java.util.UUID;
@@ -17,20 +17,17 @@ public class IssueByKeyController {
 
     private final IssueByKeyQuery issueByKeyQuery;
     private final IssueLabels issueLabels;
-    private final ProjectIssueKeys projectIssueKeys;
 
-    public IssueByKeyController(IssueByKeyQuery issueByKeyQuery, IssueLabels issueLabels,
-                                ProjectIssueKeys projectIssueKeys) {
+    public IssueByKeyController(IssueByKeyQuery issueByKeyQuery, IssueLabels issueLabels) {
         this.issueByKeyQuery = issueByKeyQuery;
         this.issueLabels = issueLabels;
-        this.projectIssueKeys = projectIssueKeys;
     }
 
     @GetMapping("/organizations/{organizationId}/issues/{key}")
     public IssueResponse byKey(@PathVariable UUID organizationId, @PathVariable String key) {
         UUID caller = CurrentPrincipalHolder.require().userId();
-        Issue issue = issueByKeyQuery.find(organizationId, key, caller);
-        return IssueResponse.from(issue, projectIssueKeys.keyOf(issue.projectId()),
-                issueLabels.of(List.of(issue.id())).get(issue.id()));
+        IssueView view = issueByKeyQuery.find(organizationId, key, caller);
+        Issue issue = view.issue();
+        return IssueResponse.from(issue, view.projectKey(), issueLabels.of(List.of(issue.id())).get(issue.id()));
     }
 }

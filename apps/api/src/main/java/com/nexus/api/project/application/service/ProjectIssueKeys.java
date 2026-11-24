@@ -33,12 +33,6 @@ public class ProjectIssueKeys {
         return projectRepository.takeNextIssueNumber(projectId);
     }
 
-    @Transactional(readOnly = true)
-    public String keyOf(UUID projectId) {
-        return projectRepository.findById(projectId).map(p -> p.key().value())
-                .orElseThrow(() -> new IllegalStateException("project " + projectId + " vanished"));
-    }
-
     /** No visibility check here: callers must check access to the ISSUE they resolve. */
     @Transactional(readOnly = true)
     public Optional<UUID> projectIdOf(UUID organizationId, String rawKey) {

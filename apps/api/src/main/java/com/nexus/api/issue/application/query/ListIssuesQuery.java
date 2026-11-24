@@ -7,7 +7,6 @@ import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.issue.domain.valueobject.IssueListFilter;
 import com.nexus.api.project.application.service.ProjectAccessService;
 import com.nexus.api.shared.application.pagination.Pagination;
-import com.nexus.api.shared.application.pagination.Slice;
 import com.nexus.api.shared.domain.pagination.Keyset;
 import com.nexus.api.shared.domain.pagination.TimeSort;
 import java.util.EnumSet;
@@ -36,8 +35,8 @@ public class ListIssuesQuery {
     }
 
     @Transactional(readOnly = true)
-    public Slice<Issue> list(UUID projectId, UUID callerId, ListIssuesCriteria criteria) {
-        projectAccessService.getForMember(projectId, callerId);
+    public ProjectIssuePage list(UUID projectId, UUID callerId, ListIssuesCriteria criteria) {
+        String projectKey = projectAccessService.refForMember(projectId, callerId).key();
 
         TimeSort sort = TimeSort.parse(criteria.sort(), TimeSort.CREATED_AT_DESC);
         Set<IssueStatus> statuses = parseAll(criteria.statuses(), IssueStatus::parse, IssueStatus.class);
@@ -56,7 +55,7 @@ public class ListIssuesQuery {
         Function<Issue, Keyset> keyOf = sort.byUpdatedAt()
                 ? issue -> new Keyset(issue.updatedAt(), issue.id())
                 : issue -> new Keyset(issue.createdAt(), issue.id());
-        return Pagination.slice(fetched, limit, keyOf, fingerprint);
+        return new ProjectIssuePage(projectKey, Pagination.slice(fetched, limit, keyOf, fingerprint));
     }
 
     private static <E extends Enum<E>> Set<E> parseAll(List<String> raw, Function<String, E> parser, Class<E> type) {

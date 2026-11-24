@@ -3,6 +3,7 @@ package com.nexus.api.issue.application.service;
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.project.application.service.ProjectAccessService;
+import com.nexus.api.project.application.service.ProjectRef;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,15 +25,20 @@ public class IssueAccessService {
 
     @Transactional(readOnly = true)
     public Issue getForMember(UUID issueId, UUID requestingUserId) {
-        // A trashed issue is the same 404 as a nonexistent one (ADR-017). Boolean
+        return viewForMember(issueId, requestingUserId).issue();
+    }
+
+    /** {@link #getForMember} plus the project key, from the same project read (ROADMAP 2.9). */
+    @Transactional(readOnly = true)
+    public IssueView viewForMember(UUID issueId, UUID requestingUserId) {
+        // A trashed issue is the same 404 as a nonexistent one (ADR-017). Non-throwing
         // visibility check, never catch-and-continue across @Transactional beans (ADR-015).
         Issue issue = issueRepository.findById(issueId)
                 .filter(i -> !i.isDeleted())
                 .orElseThrow(IssueAccessDeniedException::new);
-        if (!projectAccessService.canSee(issue.projectId(), requestingUserId)) {
-            throw new IssueAccessDeniedException();
-        }
-        return issue;
+        ProjectRef project = projectAccessService.visibleRef(issue.projectId(), requestingUserId)
+                .orElseThrow(IssueAccessDeniedException::new);
+        return new IssueView(issue, project.key());
     }
 
     /** Visible (404) and its project is not archived (409 project_archived): every issue CONTENT write. */

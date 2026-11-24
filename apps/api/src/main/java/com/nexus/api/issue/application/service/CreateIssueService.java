@@ -40,7 +40,7 @@ public class CreateIssueService {
     public CreatedIssue handle(CreateIssueCommand command) {
         // Throws ProjectAccessDeniedException (404) if the project doesn't
         // exist or the caller isn't in its organization.
-        projectAccessService.requireWritable(command.projectId(), command.creatorUserId());
+        String projectKey = projectAccessService.refForWrite(command.projectId(), command.creatorUserId()).key();
 
         IssuePriority priority = parsePriority(command.priority());
         // Same transaction as the INSERT (ADR-018): if anything below fails -
@@ -53,7 +53,7 @@ public class CreateIssueService {
 
         eventPublisher.publishEvent(new IssueCreated(saved.projectId(), saved.id(), saved.title(), Instant.now()));
 
-        String key = projectIssueKeys.keyOf(saved.projectId()) + "-" + saved.number();
+        String key = projectKey + "-" + saved.number();
         return new CreatedIssue(saved.id(), saved.projectId(), saved.number(), key,
                 saved.title(), saved.status().name(), saved.priority().name(), saved.version());
     }
