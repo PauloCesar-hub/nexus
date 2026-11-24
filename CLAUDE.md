@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-023).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-024).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -53,6 +53,10 @@ if you change a rule here, change the test.
   exception as the service's `existsBy...` pre-check (ROADMAP 1.3). The
   pre-check alone is racy; a catch in the service never sees the violation
   (INSERT happens at commit).
+- Never call a `REQUIRES_NEW` method from INSIDE a transaction on a hot path:
+  each request then holds two pool connections and a burst deadlocks the pool
+  (ADR-023). Commit the independent part first, then open the main
+  transaction (see `ThrottledLogin`).
 - Never catch an exception thrown by another `@Transactional` bean and carry
   on: it marks the transaction rollback-only and your writes are silently
   undone at commit. Use boolean checks (`canSee`, `isMember`, `hasPermission`).
@@ -83,7 +87,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V14__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V16__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
@@ -135,7 +139,10 @@ if you change a rule here, change the test.
   the account calls `RefreshTokens.revokeAll`. Failures inside the refresh
   transaction are RETURNED (revocations must commit), thrown only after.
 - Login failures are one exception/one message (no user enumeration), and
-  every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4).
+  every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4) -
+  except throttled attempts (429, ADR-023), which do none, for known and
+  unknown e-mails alike. Throttles key on the e-mail AS TYPED, never on
+  whether an account exists. Client IP = `getRemoteAddr()` only.
 - Passwords go through `PlainPassword` (ADR-007): NFC always; policy only at
   registration; never log or `toString()` a raw password.
 - Register/create endpoints may return 409 on duplicates (accepted tradeoff,
@@ -165,6 +172,10 @@ if you change a rule here, change the test.
   `asText()`). `@AutoConfigureMockMvc` is in
   `org.springframework.boot.webmvc.test.autoconfigure`.
 
+- Integration tests run with relaxed auth limits
+  (`src/test/resources/application.properties`); a test that needs the real
+  ones sets them in its own `@DynamicPropertySource` - never in the base class
+  (subclasses cannot override it there).
 - Unit tests: Mockito, no Spring. Integration tests extend
   `support.AbstractPostgresIntegrationTest` (Testcontainers Postgres,
   `@Tag("integration")` inherited). No H2.

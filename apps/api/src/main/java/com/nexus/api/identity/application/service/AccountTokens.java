@@ -3,6 +3,7 @@ package com.nexus.api.identity.application.service;
 import com.nexus.api.identity.domain.model.TokenPurpose;
 import com.nexus.api.identity.domain.model.UserToken;
 import com.nexus.api.identity.domain.repository.UserTokenRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -51,6 +52,15 @@ public class AccountTokens {
             throw new InvalidAccountTokenException();
         }
         return token.userId();
+    }
+
+    /** Mail cooldown (ADR-023): one e-mail per purpose and user per this period, whatever the requests. */
+    static final Duration MAIL_COOLDOWN = Duration.ofSeconds(60);
+
+    /** True if a token of that purpose went out to this user within {@link #MAIL_COOLDOWN}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean recentlyIssued(UUID userId, TokenPurpose purpose) {
+        return repository.issuedSince(userId, purpose, Instant.now().minus(MAIL_COOLDOWN));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
