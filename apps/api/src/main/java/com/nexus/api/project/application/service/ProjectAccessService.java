@@ -86,4 +86,13 @@ public class ProjectAccessService {
     public boolean canSee(UUID projectId, UUID userId) {
         return projectRepository.findById(projectId).map(project -> isVisibleTo(project, userId)).orElse(false);
     }
+
+    /** Non-throwing: may this user manage the project (project.manage in its organization)? */
+    @Transactional(readOnly = true)
+    public boolean canManage(UUID projectId, UUID userId) {
+        return projectRepository.findById(projectId)
+                .map(p -> organizationAccessService.hasPermission(p.organizationId(), userId,
+                        OrganizationPermission.PROJECT_MANAGE))
+                .orElse(false);
+    }
 }

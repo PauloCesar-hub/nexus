@@ -1,8 +1,12 @@
 package com.nexus.api.issue.interfaces.rest;
 
+import com.nexus.api.issue.application.service.CommentNotFoundException;
+import com.nexus.api.issue.application.service.CommentVersionConflictException;
 import com.nexus.api.issue.application.service.InvalidAssigneeException;
 import com.nexus.api.issue.application.service.IssueAccessDeniedException;
 import com.nexus.api.issue.application.service.IssueVersionConflictException;
+import com.nexus.api.issue.application.service.LabelNameTakenException;
+import com.nexus.api.issue.application.service.LabelNotFoundException;
 import com.nexus.api.issue.domain.model.InvalidStatusTransitionException;
 import com.nexus.api.project.application.service.ProjectAccessDeniedException;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
@@ -14,7 +18,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = {IssueController.class, ProjectIssuesController.class})
+@RestControllerAdvice(assignableTypes = {IssueController.class, ProjectIssuesController.class,
+        IssueCommentsController.class, LabelsController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 10) // after FrameworkExceptionHandler, see its Javadoc
 public class IssueExceptionHandler {
 
@@ -52,5 +57,30 @@ public class IssueExceptionHandler {
     public ResponseEntity<Map<String, Object>> onInvalidAssignee(InvalidAssigneeException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ProblemResponse.of(HttpStatus.BAD_REQUEST, "invalid_assignee", ex.getMessage()));
+    }
+
+    @ExceptionHandler(CommentNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> onCommentNotFound(CommentNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "comment_not_found", ex.getMessage()));
+    }
+
+    @ExceptionHandler(LabelNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> onLabelNotFound(LabelNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "label_not_found", ex.getMessage()));
+    }
+
+    @ExceptionHandler(LabelNameTakenException.class)
+    public ResponseEntity<Map<String, Object>> onLabelNameTaken(LabelNameTakenException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ProblemResponse.of(HttpStatus.CONFLICT, "label_name_taken", ex.getMessage()));
+    }
+
+    @ExceptionHandler(CommentVersionConflictException.class)
+    public ResponseEntity<Map<String, Object>> onCommentVersionConflict(CommentVersionConflictException ex) {
+        Map<String, Object> body = ProblemResponse.of(HttpStatus.CONFLICT, "version_conflict", ex.getMessage());
+        body.put("currentVersion", ex.currentVersion());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 }

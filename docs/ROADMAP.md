@@ -230,8 +230,11 @@ The schema already has most of these tables; no code uses them yet.
       unassigned (3 triggers). Found: exceptions across @Transactional beans
       silently rolled back the unassignment - visibility rule is now one
       exception-free boolean.)*
-- [ ] **2.5 Comments and labels:** `issue_comments`, `issue_labels`,
-      `issue_label_assignments` have tables, no code.
+- [x] **2.5 Comments and labels:** *(done 2026-11-23, ADR-016: comments
+      (author-only edit, version-checked; author or manager deletes; plain
+      text verbatim), project labels (case-insensitive unique names, #RRGGBB),
+      idempotent apply/remove (ON CONFLICT), labels in issue responses
+      batch-loaded. Mutation-tested: authorship, idempotency, N+1.)*
 - [ ] **2.6 Soft delete / archive** policy for issues and projects (ADR).
 - [ ] **2.7 Issue keys:** human keys like `NEXUS-123` per project (sequence
       per project; beware races).

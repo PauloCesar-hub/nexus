@@ -2,6 +2,7 @@ package com.nexus.api.issue.interfaces.rest;
 
 import com.nexus.api.issue.application.command.ChangeIssueStatusCommand;
 import com.nexus.api.issue.application.command.CreateIssueCommand;
+import com.nexus.api.issue.application.query.IssueLabels;
 import com.nexus.api.issue.application.service.ChangeIssueStatusService;
 import com.nexus.api.issue.application.service.CreateIssueService;
 import com.nexus.api.issue.application.service.EditIssueService;
@@ -10,6 +11,7 @@ import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,16 +32,19 @@ public class IssueController {
     private final IssueAccessService issueAccessService;
     private final ChangeIssueStatusService changeIssueStatusService;
     private final EditIssueService editIssueService;
+    private final IssueLabels issueLabels;
 
     public IssueController(
             CreateIssueService createIssueService,
             IssueAccessService issueAccessService,
             ChangeIssueStatusService changeIssueStatusService,
-            EditIssueService editIssueService) {
+            EditIssueService editIssueService,
+            IssueLabels issueLabels) {
         this.createIssueService = createIssueService;
         this.issueAccessService = issueAccessService;
         this.changeIssueStatusService = changeIssueStatusService;
         this.editIssueService = editIssueService;
+        this.issueLabels = issueLabels;
     }
 
     @PostMapping
@@ -60,7 +65,7 @@ public class IssueController {
 
         Issue issue = issueAccessService.getForMember(id, caller.userId());
 
-        return ResponseEntity.ok(IssueResponse.from(issue));
+        return ResponseEntity.ok(withLabels(issue));
     }
 
     @PatchMapping("/{id}/status")
@@ -80,7 +85,7 @@ public class IssueController {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
         editIssueService.updateDetails(id, caller.userId(), request.title(), request.description(),
                 request.priority(), request.expectedVersion());
-        return IssueResponse.from(issueAccessService.getForMember(id, caller.userId()));
+        return withLabels(issueAccessService.getForMember(id, caller.userId()));
     }
 
     /** Assign or unassign (assigneeId null), version-checked (ROADMAP 2.4). */
@@ -88,6 +93,10 @@ public class IssueController {
     public IssueResponse assign(@PathVariable UUID id, @Valid @RequestBody AssignIssueRequest request) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
         editIssueService.assign(id, caller.userId(), request.assigneeId(), request.expectedVersion());
-        return IssueResponse.from(issueAccessService.getForMember(id, caller.userId()));
+        return withLabels(issueAccessService.getForMember(id, caller.userId()));
+    }
+
+    private IssueResponse withLabels(Issue issue) {
+        return IssueResponse.from(issue, issueLabels.of(List.of(issue.id())).get(issue.id()));
     }
 }

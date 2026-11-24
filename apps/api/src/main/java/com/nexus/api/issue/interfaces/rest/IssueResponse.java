@@ -1,7 +1,9 @@
 package com.nexus.api.issue.interfaces.rest;
 
 import com.nexus.api.issue.domain.model.Issue;
+import com.nexus.api.issue.domain.model.Label;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -19,9 +21,10 @@ public record IssueResponse(
         UUID creatorId,
         Instant createdAt,
         Instant updatedAt,
-        long version) {
+        long version,
+        List<LabelResponse> labels) {
 
-    public static IssueResponse from(Issue issue) {
+    public static IssueResponse from(Issue issue, List<Label> labels) {
         return new IssueResponse(
                 issue.id(),
                 issue.projectId(),
@@ -33,6 +36,7 @@ public record IssueResponse(
                 issue.creatorId(),
                 issue.createdAt(),
                 issue.updatedAt(),
-                issue.version());
+                issue.version(),
+                labels == null ? List.of() : labels.stream().map(LabelResponse::from).toList());
     }
 }

@@ -1,0 +1,30 @@
+package com.nexus.api.issue.domain.repository;
+
+import com.nexus.api.issue.domain.model.Label;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface LabelRepository {
+
+    /** Translates a duplicate (case-insensitive) name into the domain exception (ROADMAP 1.3 pattern). */
+    Label save(Label label);
+
+    Optional<Label> findById(UUID id);
+
+    /** All labels of a project, by name (case-insensitive). Projects have a handful - no pagination. */
+    List<Label> findByProject(UUID projectId);
+
+    void delete(Label label);
+
+    /** Idempotent: attaching an already attached label is a no-op, also under concurrency. */
+    void attach(UUID issueId, UUID labelId);
+
+    /** Idempotent. */
+    void detach(UUID issueId, UUID labelId);
+
+    /** ONE query for any number of issues (listings must not load labels per issue). */
+    Map<UUID, List<Label>> labelsOfIssues(Collection<UUID> issueIds);
+}
