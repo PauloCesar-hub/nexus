@@ -34,6 +34,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Tag("integration")
 public abstract class AbstractPostgresIntegrationTest {
 
+    // Never closed on purpose: one container for the whole JVM; Ryuk removes it at exit (see above).
+    @SuppressWarnings("resource")
     static final PostgreSQLContainer postgres =
             new PostgreSQLContainer("postgres:16-alpine")
                     .withDatabaseName("nexus")
