@@ -307,11 +307,14 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 5 - Event-driven core (brief sections 13-15)
 
-- [ ] **5.1 Outbox pattern (mandatory):** `outbox_events` table written in
-      the same transaction as the business change; publisher (poller using
-      `FOR UPDATE SKIP LOCKED`, or CDC later); mark/delete after publish;
-      ordering and retry policy. Replaces the in-process
-      `ApplicationEventPublisher` calls. ADR.
+- [x] **5.1 Outbox pattern** *(done 2026-11-24, ADR-025: `IntegrationEvent`
+      marker; `OutboxWriter` BEFORE_COMMIT in the business transaction;
+      `OutboxRelay` polls with `FOR UPDATE SKIP LOCKED`, one transaction per
+      event, consumers run inside it; exponential retry, dead after 10,
+      poison dead at once; request tenant/caller replayed; no ordering
+      guarantee - consumers decide from current state; 7-day retention.
+      Reconciliation and departure cleanup moved to the outbox; fixed a
+      cross-tenant reconciliation bug on the way.)*
 - [ ] **5.2 RabbitMQ:** add to `docker-compose.yml`; topic exchange, routing
       keys per event type, durable queues, manual acks, publisher confirms,
       retry with backoff, **DLQ**, poison-message handling. Compare with Kafka

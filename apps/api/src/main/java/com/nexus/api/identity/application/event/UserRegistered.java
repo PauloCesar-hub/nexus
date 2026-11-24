@@ -1,5 +1,6 @@
 package com.nexus.api.identity.application.event;
 
+import com.nexus.api.shared.application.event.IntegrationEvent;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -16,5 +17,5 @@ import java.util.UUID;
  * between the DB commit and the publish - it doesn't, and that gap is the
  * whole reason the Outbox pattern exists.
  */
-public record UserRegistered(UUID userId, String email, Instant occurredAt) {
+public record UserRegistered(UUID userId, String email, Instant occurredAt) implements IntegrationEvent {
 }

@@ -39,6 +39,9 @@ import tools.jackson.databind.ObjectMapper;
 class ProjectVisibilityIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
+    private com.nexus.api.shared.infrastructure.outbox.OutboxRelay outboxRelay;
+
+    @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -133,6 +136,24 @@ class ProjectVisibilityIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void aLateDepartureCleanupKeepsAMembershipGrantedAfterTheRejoin() throws Exception {
+        UUID before = project("LT1", "PRIVATE");
+        UUID after = project("LT2", "PRIVATE");
+        addToProject(owner, before, member).andStatus(201);
+        assertThat(call(delete("/organizations/" + org + "/members/" + member.id), null, owner).getStatus()).isEqualTo(204);
+        assertThat(call(post("/organizations/" + org + "/members"), Map.of("email", member.email, "role", "MEMBER"), owner)
+                .getStatus()).isEqualTo(201);
+        addToProject(owner, after, member).andStatus(201);   // granted AFTER the re-join, BEFORE delivery
+
+        outboxRelay.drainAll();   // the departure cleanup arrives late
+
+        assertThat(call(get("/projects/" + before), null, member).getStatus())
+                .as("membership from before the departure: removed").isEqualTo(404);
+        assertThat(call(get("/projects/" + after), null, member).getStatus())
+                .as("membership granted after the re-join: kept").isEqualTo(200);
+    }
+
+    @Test
     void leavingTheOrganizationRemovesProjectMembershipsSoRejoiningDoesNotRestoreAccess() throws Exception {
         UUID secret = project("RJN", "PRIVATE");
         addToProject(owner, secret, member).andStatus(201);
@@ -141,6 +162,7 @@ class ProjectVisibilityIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(call(delete("/organizations/" + org + "/members/" + member.id), null, owner).getStatus()).isEqualTo(204);
         assertThat(call(post("/organizations/" + org + "/members"), Map.of("email", member.email, "role", "MEMBER"), owner)
                 .getStatus()).isEqualTo(201);
+        outboxRelay.drainAll();   // delivered AFTER the re-join: the late case the outbox makes real (ADR-025)
 
         assertThat(call(get("/projects/" + secret), null, member).getStatus()).as("access after re-joining").isEqualTo(404);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM project_members WHERE project_id = ? AND user_id = ?",
