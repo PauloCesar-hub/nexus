@@ -1,0 +1,61 @@
+package com.nexus.api.incident.interfaces.rest;
+
+import com.nexus.api.incident.application.service.AlertRuleNotFoundException;
+import com.nexus.api.incident.application.service.IncidentNotFoundException;
+import com.nexus.api.incident.application.service.IncidentVersionConflictException;
+import com.nexus.api.incident.domain.model.InvalidIncidentTransitionException;
+import com.nexus.api.project.application.service.ProjectAccessDeniedException;
+import com.nexus.api.shared.interfaces.rest.ProblemResponse;
+import java.util.Map;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/**
+ * Domain exceptions of the incident context (layer 2). 403 forbidden, 409
+ * project_archived / alert_rule_limit_reached and 400 invalid_request
+ * (including a foreign environmentId) are mapped globally.
+ */
+@RestControllerAdvice(assignableTypes = {IncidentsController.class, AlertRulesController.class,
+        MetricSamplesController.class})
+@Order(Ordered.HIGHEST_PRECEDENCE + 10) // after FrameworkExceptionHandler, see its Javadoc
+public class IncidentExceptionHandler {
+
+    /** Same 404 whether the project doesn't exist or the caller can't see it (ADR-014). */
+    @ExceptionHandler(ProjectAccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> onProjectAccessDenied(ProjectAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "project_not_found", "Project not found."));
+    }
+
+    @ExceptionHandler(IncidentNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> onIncidentNotFound(IncidentNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "incident_not_found", ex.getMessage()));
+    }
+
+    @ExceptionHandler(AlertRuleNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> onRuleNotFound(AlertRuleNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "alert_rule_not_found", ex.getMessage()));
+    }
+
+    @ExceptionHandler(IncidentVersionConflictException.class)
+    public ResponseEntity<Map<String, Object>> onVersionConflict(IncidentVersionConflictException ex) {
+        Map<String, Object> body = ProblemResponse.of(HttpStatus.CONFLICT, "version_conflict", ex.getMessage());
+        body.put("currentVersion", ex.currentVersion());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    /** Tells the client where the incident CAN go (like issues, ADR-015). */
+    @ExceptionHandler(InvalidIncidentTransitionException.class)
+    public ResponseEntity<Map<String, Object>> onInvalidTransition(InvalidIncidentTransitionException ex) {
+        Map<String, Object> body = ProblemResponse.of(HttpStatus.CONFLICT, "invalid_transition", ex.getMessage());
+        body.put("currentStatus", ex.current().name());
+        body.put("allowed", ex.allowed());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+}

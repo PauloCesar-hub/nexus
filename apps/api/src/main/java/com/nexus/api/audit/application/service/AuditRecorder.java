@@ -9,6 +9,11 @@ import com.nexus.api.deployment.application.event.EnvironmentArchived;
 import com.nexus.api.deployment.application.event.EnvironmentCreated;
 import com.nexus.api.deployment.application.event.EnvironmentRestored;
 import com.nexus.api.deployment.application.event.EnvironmentUpdated;
+import com.nexus.api.incident.application.event.AlertRuleCreated;
+import com.nexus.api.incident.application.event.AlertRuleDisabled;
+import com.nexus.api.incident.application.event.IncidentNoteAdded;
+import com.nexus.api.incident.application.event.IncidentOpened;
+import com.nexus.api.incident.application.event.IncidentStatusChanged;
 import com.nexus.api.identity.application.event.AccountDeactivated;
 import com.nexus.api.identity.application.event.EmailVerified;
 import com.nexus.api.identity.application.event.ExternalAccountProvisioned;
@@ -306,6 +311,38 @@ public class AuditRecorder {
         }
         tenantScoped(e.organizationId(), AuditEventType.DEPLOYMENT_STATUS_CHANGED, e.deploymentId(), metadata,
                 e.occurredAt());
+    }
+
+    // --- incidents (ROADMAP 8.3). Titles and notes are user text: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IncidentOpened e) {
+        tenantScoped(e.organizationId(), AuditEventType.INCIDENT_OPENED, e.incidentId(), meta("projectId",
+                e.projectId(), "severity", e.severity().name(), "source", e.source().name()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IncidentStatusChanged e) {
+        tenantScoped(e.organizationId(), AuditEventType.INCIDENT_STATUS_CHANGED, e.incidentId(), meta("projectId",
+                e.projectId(), "from", e.from().name(), "to", e.to().name()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IncidentNoteAdded e) {
+        tenantScoped(e.organizationId(), AuditEventType.INCIDENT_NOTE_ADDED, e.incidentId(),
+                meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AlertRuleCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.ALERT_RULE_CREATED, e.alertRuleId(),
+                meta("projectId", e.projectId(), "severity", e.severity().name()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AlertRuleDisabled e) {
+        tenantScoped(e.organizationId(), AuditEventType.ALERT_RULE_DISABLED, e.alertRuleId(),
+                meta("projectId", e.projectId()), e.occurredAt());
     }
 
     // --- helpers

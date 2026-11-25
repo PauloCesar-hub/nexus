@@ -120,6 +120,7 @@ flowchart LR
 | **Organizations** | Create, list yours, read, manage members, roles and permissions, leave; last-OWNER invariant under a row lock. |
 | **Projects** | Create with a key, choose visibility (`ORGANIZATION` / `PRIVATE`), manage members, archive/restore. |
 | **Issues** | Human keys, filters + keyset listings, partial edits, single assignee, fixed workflow, trash/restore, comments, labels. |
+| **Incidents** | `INCIDENT-n` keys, strict workflow with version checks, full timeline with notes, alert rules that open incidents from metric samples (one unresolved per rule, under a row lock). |
 | **Deployments** | Request -> outbox -> RabbitMQ -> worker; build, test, deploy, verify, automatic rollback to the last good release; one in flight per environment; timeline + audit (simulated executor). |
 | **Environments** | Per-project deployment targets (`production`, `staging-eu`...) with a tier; unique slugs, version-checked edits, archive/restore (Phase 8). |
 | **Audit** | Every state-changing action is recorded in the same transaction; the table refuses `UPDATE`, `DELETE`, `TRUNCATE`. |
@@ -313,6 +314,7 @@ flowchart LR
         PRJ["project<br/><i>visibility, members, archive</i>"]
         ISS["issue<br/><i>workflow, comments, labels</i>"]
         DEP["deployment<br/><i>environments, deployments</i>"]
+        INC["incident<br/><i>incidents, alert rules</i>"]
         AUD["audit<br/><i>append-only trail, read API</i>"]
         SH["shared<br/><i>security, pagination, errors, mail, outbox</i>"]
     end
@@ -322,6 +324,8 @@ flowchart LR
     PRJ -->|"OrganizationAccessService"| ORG
     ISS -->|"UserDirectory"| ID
     DEP -->|"ProjectAccessService → ProjectRef"| PRJ
+    INC -->|"ProjectAccessService → ProjectRef"| PRJ
+    INC -->|"EnvironmentService.belongsTo"| DEP
     ISS -->|"OrganizationAccessService"| ORG
     ISS -->|"ProjectAccessService → ProjectRef"| PRJ
     ISS -->|"ProjectAccessService.canSee"| PRJ
@@ -1125,6 +1129,21 @@ Base URL `http://localhost:8080`. Bodies are JSON.
 | `GET` | `/projects/{id}/environments/{envId}/deployments` | visibility | History, newest first, keyset-paginated |
 | `GET` | `/projects/{id}/deployments/{deploymentId}` | visibility | Status + timeline |
 | `POST` | `/projects/{id}/deployments/{deploymentId}/cancel` | requester or `project.manage` | Stop tracking an in-flight deployment |
+
+### Incidents (ADR-040)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/projects/{id}/incidents` | write | Open (`INCIDENT-n` per organization; `severity` SEV1-SEV4, default SEV3) |
+| `GET` | `/projects/{id}/incidents?unresolvedOnly=` | visibility | Newest first, keyset-paginated |
+| `GET` | `/projects/{id}/incidents/{incidentId}` | visibility | Detail + `allowedTransitions` |
+| `POST` | `/projects/{id}/incidents/{incidentId}/status` | write, `expectedVersion` | OPEN -> ACKNOWLEDGED -> INVESTIGATING -> MITIGATED -> RESOLVED |
+| `POST` | `/projects/{id}/incidents/{incidentId}/notes` | write | Plain-text note on the timeline |
+| `GET` | `/projects/{id}/incidents/{incidentId}/timeline` | visibility | Opened, status changes, notes; keyset-paginated |
+| `POST` | `/projects/{id}/alert-rules` | `project.manage` | `metric GT/GTE/LT/LTE threshold -> severity`, optional environment |
+| `GET` | `/projects/{id}/alert-rules` | visibility | List (at most 100: not paginated) |
+| `POST` | `/projects/{id}/alert-rules/{ruleId}/disable` | `project.manage` | Disable (idempotent) |
+| `POST` | `/projects/{id}/metric-samples` | write | Push a sample; opens incidents for breached rules (one unresolved per rule) |
 
 ### Platform
 

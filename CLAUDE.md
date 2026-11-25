@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-040).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-041).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -127,6 +127,11 @@ if you change a rule here, change the test.
   nothing if the deployment is no longer in the status the event names.
   Executors are idempotent per (deployment, step), return true/false for a
   definitive answer and THROW for "could not find out" (retried).
+- Incidents (ADR-040): the workflow lives ONLY in `IncidentTransitions`; status
+  changes are version-conditioned UPDATEs (access, then version, then
+  workflow). INCIDENT-n comes from the `incident_counters` upsert, never
+  max + 1. A rule opens at most ONE unresolved incident, decided under the
+  rule's row lock. People resolve incidents - nothing auto-resolves.
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any
@@ -156,7 +161,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V24__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V25__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:

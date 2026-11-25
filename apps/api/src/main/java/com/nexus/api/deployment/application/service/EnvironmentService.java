@@ -50,6 +50,15 @@ public class EnvironmentService {
         return environmentOf(projectId, environmentId);
     }
 
+    /**
+     * For other contexts (incidents, ADR-040), AFTER their own project access check:
+     * does this environment belong to that project? No access check, no entity handed out.
+     */
+    @Transactional(readOnly = true)
+    public boolean belongsTo(UUID projectId, UUID environmentId) {
+        return environments.findById(environmentId).map(e -> e.projectId().equals(projectId)).orElse(false);
+    }
+
     @Transactional
     public Environment create(UUID projectId, UUID callerId, String name, EnvironmentTier tier) {
         ProjectRef project = manageable(projectId, callerId);

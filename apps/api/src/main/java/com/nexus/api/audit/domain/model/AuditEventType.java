@@ -39,6 +39,12 @@ public enum AuditEventType {
     // Deployment engine (ROADMAP 8.2); status changes are made by the worker on behalf of the requester
     DEPLOYMENT_REQUESTED,
     DEPLOYMENT_STATUS_CHANGED,
+    // Incidents (ROADMAP 8.3)
+    INCIDENT_OPENED,
+    INCIDENT_STATUS_CHANGED,
+    INCIDENT_NOTE_ADDED,
+    ALERT_RULE_CREATED,
+    ALERT_RULE_DISABLED,
     // Account security (platform level: no tenant, ROADMAP 4.5)
     LOGGED_IN,
     LOGGED_OUT,
