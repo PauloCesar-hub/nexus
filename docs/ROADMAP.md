@@ -375,7 +375,7 @@ The schema already has most of these tables; no code uses them yet.
 
 - [x] **7.1** Three in-memory implementations: fixed window, sliding window,
       token bucket; unit-tested and benchmarked against each other.
-- [ ] **7.2** Redis-backed distributed limiter (Lua script for atomicity),
+- [x] **7.2** Redis-backed distributed limiter (Lua script for atomicity),
       applied per user / per tenant / per IP; `429` with `Retry-After`.
 - [ ] **7.3** Apply to `/auth/*` first. Document the comparison in
       `docs/learning/`.

@@ -2,6 +2,8 @@ package com.nexus.api.organization.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.nexus.api.organization.domain.model.Organization;
@@ -24,6 +26,8 @@ class OrganizationAccessServiceTest {
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), (cache, key) -> { }, false);
     }
 
+    @Mock
+    private com.nexus.api.shared.application.ratelimit.TenantRateLimit tenantRateLimit;
 
     @Mock
     private OrganizationRepository organizationRepository;
@@ -40,9 +44,10 @@ class OrganizationAccessServiceTest {
         when(organizationRepository.findById(orgId)).thenReturn(Optional.of(organization));
         when(organizationMemberRepository.permissionsOfMember(orgId, memberId)).thenReturn(Optional.of(java.util.Set.of("member.read")));
 
-        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache());
+        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache(), tenantRateLimit);
 
         assertThat(service.getForMember(orgId, memberId)).isEqualTo(organization);
+        verify(tenantRateLimit).charge(orgId);   // ADR-036: charged once access is granted
     }
 
     @Test
@@ -50,10 +55,11 @@ class OrganizationAccessServiceTest {
         UUID orgId = UUID.randomUUID();
         when(organizationRepository.findById(orgId)).thenReturn(Optional.empty());
 
-        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache());
+        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache(), tenantRateLimit);
 
         assertThatThrownBy(() -> service.getForMember(orgId, UUID.randomUUID()))
                 .isInstanceOf(OrganizationAccessDeniedException.class);
+        verifyNoInteractions(tenantRateLimit);
     }
 
     @Test
@@ -67,9 +73,25 @@ class OrganizationAccessServiceTest {
         when(organizationRepository.findById(orgId)).thenReturn(Optional.of(organization));
         when(organizationMemberRepository.permissionsOfMember(orgId, outsiderId)).thenReturn(Optional.empty());
 
-        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache());
+        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache(), tenantRateLimit);
 
         assertThatThrownBy(() -> service.getForMember(orgId, outsiderId))
                 .isInstanceOf(OrganizationAccessDeniedException.class);
+        verifyNoInteractions(tenantRateLimit);   // a denied request never spends the tenant's budget
+    }
+
+    @Test
+    void booleanChecksChargeTheTenantOnlyWhenTheAnswerIsYes() {
+        UUID orgId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        UUID outsiderId = UUID.randomUUID();
+        when(organizationMemberRepository.permissionsOfMember(orgId, memberId)).thenReturn(Optional.of(java.util.Set.of()));
+        when(organizationMemberRepository.permissionsOfMember(orgId, outsiderId)).thenReturn(Optional.empty());
+        var service = new OrganizationAccessService(organizationRepository, organizationMemberRepository, noCache(), tenantRateLimit);
+
+        assertThat(service.isMember(orgId, outsiderId)).isFalse();
+        verifyNoInteractions(tenantRateLimit);
+        assertThat(service.isMember(orgId, memberId)).isTrue();
+        verify(tenantRateLimit).charge(orgId);
     }
 }

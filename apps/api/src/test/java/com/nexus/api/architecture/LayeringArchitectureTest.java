@@ -69,18 +69,19 @@ class LayeringArchitectureTest {
     }
 
     /**
-     * R4 - Spring Data repositories live behind adapters. One explicit exception
-     * (ADR-032/033): messaging adapters ({@code infrastructure.messaging}) may
-     * use Spring Data REDIS as a Pub/Sub transport - messaging, not
-     * persistence - and nothing else of Spring Data.
+     * R4 - Spring Data repositories live behind adapters. Explicit exceptions:
+     * messaging adapters ({@code infrastructure.messaging}, ADR-032/033) may use
+     * Spring Data REDIS as a Pub/Sub transport, and rate limiter stores
+     * ({@code infrastructure.ratelimit}, ADR-036) for Lua scripts - neither is
+     * persistence, and neither may touch anything else of Spring Data.
      */
     @Test
     void springDataOnlyInInfrastructurePersistence() {
         noClasses().that().resideOutsideOfPackages("..infrastructure.persistence..",
-                        "..infrastructure.messaging..")
+                        "..infrastructure.messaging..", "..infrastructure.ratelimit..")
                 .should().dependOnClassesThat().resideInAPackage("org.springframework.data..")
                 .check(PRODUCTION);
-        noClasses().that().resideInAPackage("..infrastructure.messaging..")
+        noClasses().that().resideInAnyPackage("..infrastructure.messaging..", "..infrastructure.ratelimit..")
                 .should().dependOnClassesThat().resideInAnyPackage("org.springframework.data.jpa..",
                         "org.springframework.data.repository..", "org.springframework.data.domain..")
                 .check(PRODUCTION);

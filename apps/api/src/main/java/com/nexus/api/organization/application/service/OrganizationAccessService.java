@@ -5,6 +5,7 @@ import com.nexus.api.organization.domain.repository.OrganizationMemberRepository
 import com.nexus.api.organization.domain.repository.OrganizationRepository;
 import com.nexus.api.shared.application.cache.CacheAside;
 import com.nexus.api.shared.application.cache.Caches;
+import com.nexus.api.shared.application.ratelimit.TenantRateLimit;
 import com.nexus.api.shared.security.TenantContext;
 import java.time.Duration;
 import java.util.Optional;
@@ -37,11 +38,14 @@ public class OrganizationAccessService {
     private final OrganizationRepository organizationRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
     private final CacheAside<MemberKey, Set<String>> memberships;
+    private final TenantRateLimit tenantRateLimit;
 
     public OrganizationAccessService(
             OrganizationRepository organizationRepository,
             OrganizationMemberRepository organizationMemberRepository,
-            Caches caches) {
+            Caches caches,
+            TenantRateLimit tenantRateLimit) {
+        this.tenantRateLimit = tenantRateLimit;
         this.organizationRepository = organizationRepository;
         this.organizationMemberRepository = organizationMemberRepository;
         // ADR-034: short TTL as the ceiling if an invalidation is lost; "not a member" for 2 s.
@@ -64,7 +68,7 @@ public class OrganizationAccessService {
             throw new OrganizationAccessDeniedException();
         }
 
-        TenantContext.enter(organizationId);   // access granted: this request operates in this tenant (ADR-022)
+        enterTenant(organizationId);   // access granted: this request operates in this tenant (ADR-022)
         return organization;
     }
 
@@ -113,11 +117,17 @@ public class OrganizationAccessService {
      * validated - always inside the same organization). A negative answer records
      * nothing: denied requests have no tenant (ADR-022).
      */
-    private static boolean granted(UUID organizationId, boolean answer) {
+    private boolean granted(UUID organizationId, boolean answer) {
         if (answer) {
-            TenantContext.enter(organizationId);
+            enterTenant(organizationId);
         }
         return answer;
+    }
+
+    /** The only place a tenant is entered - and charged (ADR-036): AFTER access was granted, never from the path. */
+    private void enterTenant(UUID organizationId) {
+        TenantContext.enter(organizationId);
+        tenantRateLimit.charge(organizationId);
     }
 
     /** Cache key {@code organizationId:userId} - also its wire form for cross-instance invalidation. */

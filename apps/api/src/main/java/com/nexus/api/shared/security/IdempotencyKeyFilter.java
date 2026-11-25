@@ -49,7 +49,9 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>Keys are per USER: the same key from two users is two keys.</li>
  *   <li>First request: the key is reserved IN_PROGRESS, the request runs, the
  *       response (status, content type, body) is committed with the business
- *       writes and stored for 24 h. A 5xx rolls back and releases the key.</li>
+ *       writes and stored for 24 h. A 5xx rolls back and releases the key, and so
+ *       does a 429 (ADR-036): it is transient - stored, it would answer every
+ *       retry with the same key with "too many requests" for 24 h.</li>
  *   <li>Same key, same request: the stored response is replayed with
  *       {@code Idempotent-Replayed: true}; nothing runs again.</li>
  *   <li>Same key, different request: 422 {@code idempotency_key_reused}.</li>
@@ -130,7 +132,7 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
                 } catch (IOException | ServletException failure) {
                     throw new IllegalStateException("Failed to run idempotent request", failure);
                 }
-                if (captured.getStatus() >= 500 || (isClientError(captured) && status.isRollbackOnly())) {
+                if (isTransient(captured) || (isClientError(captured) && status.isRollbackOnly())) {
                     status.setRollbackOnly();
                     return false;
                 }
@@ -140,7 +142,7 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
                 storeResponse(user, key, reservation, captured);
                 return true;
             }));
-            if (!completed && isClientError(captured)) {
+            if (!completed && isClientError(captured) && !isTransient(captured)) {
                 // MVC generated a 4xx after the business transaction had to roll back.
                 transactions.executeWithoutResult(status -> {
                     lockReservation(user, key, reservation);
@@ -160,6 +162,11 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
             }
         }
         captured.copyBodyToResponse();
+    }
+
+    /** Never stored: the same request may succeed later. */
+    private static boolean isTransient(HttpServletResponse response) {
+        return response.getStatus() >= 500 || response.getStatus() == HttpStatus.TOO_MANY_REQUESTS.value();
     }
 
     private static boolean isClientError(HttpServletResponse response) {

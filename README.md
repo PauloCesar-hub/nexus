@@ -427,12 +427,13 @@ sequenceDiagram
     Note over F: finally: clear principal, tenant and MDC
 ```
 
-Two filters, two jobs:
+The filters in front of every request:
 
 | Filter | Order | Answers |
 | --- | --- | --- |
 | `AuthRateLimitFilter` | `HIGHEST_PRECEDENCE + 5` | `429 rate_limited` for the six public auth routes, per client IP. Bounded memory, fail-open when full (ADR-023). |
 | `JwtAuthenticationFilter` | next | `401` for anything not in `PublicEndpoints`; rejects non-canonical paths with `400 malformed_request`. |
+| `ApiRateLimitFilter` | `HIGHEST_PRECEDENCE + 15` | `429 rate_limited` per authenticated user (token bucket, Redis-shared, ADR-036) - before any transaction or idempotency key. |
 
 Because the allowlist is **exact** (method + canonical path), a new controller is
 protected by default the moment it is written. `DenyByDefaultIntegrationTest`
@@ -1164,7 +1165,7 @@ flowchart TB
 | `404` | Does not exist **or** is not visible — same body by design |
 | `405` / `406` / `415` | Method, representation, content type |
 | `409` | Duplicate, version conflict, invalid transition, archived project, last/sole owner |
-| `429` | `rate_limited` (per IP) or `too_many_attempts` (per account), both with `Retry-After` |
+| `429` | `rate_limited` (per IP, per user or per tenant) or `too_many_attempts` (per account), all with `Retry-After` |
 | `503` | `database_unavailable` (connection pool exhausted / DB down) |
 | `500` | Unexpected — generic body; details only in server logs |
 
