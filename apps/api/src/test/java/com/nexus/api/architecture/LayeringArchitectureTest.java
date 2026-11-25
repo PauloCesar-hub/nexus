@@ -31,22 +31,10 @@ class LayeringArchitectureTest {
      * Guards against vacuous passes: the rules below match package patterns,
      * so a typo or a package rename would make them check nothing and pass.
      */
-    /** Layers a context does not have YET. "ai" (ROADMAP 10.1) has only the provider port and its
-     *  adapter; 10.2 adds the assistant endpoint and its tools and MUST empty this map. */
-    private static final java.util.Map<String, List<String>> NOT_YET = java.util.Map.of(
-            "ai", List.of("domain", "interfaces"));
-
     @Test
     void everyLayerOfEveryContextIsActuallyImported() {
         for (String context : CONTEXTS) {
             for (String layer : List.of("domain", "application", "infrastructure", "interfaces")) {
-                if (NOT_YET.getOrDefault(context, List.of()).contains(layer)) {
-                    assertThat(PRODUCTION.stream().filter(c -> c.getPackageName()
-                            .startsWith("com.nexus.api." + context + "." + layer)).count())
-                            .as("%s.%s exists now - remove it from NOT_YET", context, layer)
-                            .isZero();
-                    continue;
-                }
                 String pkg = "com.nexus.api." + context + "." + layer;
                 assertThat(PRODUCTION.stream().filter(c -> c.getPackageName().startsWith(pkg)).count())
                         .as("classes imported from %s", pkg)

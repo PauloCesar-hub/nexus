@@ -446,11 +446,14 @@ The schema already has most of these tables; no code uses them yet.
       *(ADR-049: own `ChatModel` port, `nexus.ai.provider=none|ollama`, one
       deadline per exchange + byte cap, metrics without content; the Phase 10
       security model. Cloud providers need their own ADR.)*
-- [ ] **10.2** Tool calling only: `get_project, get_issue, search_issues,
+- [x] **10.2** Tool calling only: `get_project, get_issue, search_issues,
       get_incidents, get_deployments, get_metrics, get_audit_events`. The LLM
       never touches the database; every tool call goes through the same
       `*AccessService` tenant checks as the REST API, with the *end user's*
-      identity.
+      identity. *(ADR-050: `POST /projects/{id}/assistant/questions`; read
+      models per context with boolean access checks; no transaction around the
+      model; bounded rounds/calls/results; audited without content. Verified
+      live with qwen2.5:0.5b.)*
 - [ ] **10.3** RAG over tenant-scoped data (per-tenant index/partition).
 - [ ] **10.4** AI security test suite, documented in `docs/security/`:
       prompt injection, data exfiltration, tool abuse, privilege escalation,

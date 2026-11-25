@@ -16,6 +16,7 @@ import com.nexus.api.deployment.application.event.EnvironmentUpdated;
 import com.nexus.api.incident.application.event.AlertRuleCreated;
 import com.nexus.api.incident.application.event.AlertRuleDisabled;
 import com.nexus.api.incident.application.event.IncidentNoteAdded;
+import com.nexus.api.ai.application.event.AssistantQuestionAnswered;
 import com.nexus.api.incident.application.event.IncidentOpened;
 import com.nexus.api.incident.application.event.IncidentStatusChanged;
 import com.nexus.api.team.application.event.TeamArchived;
@@ -341,6 +342,13 @@ public class AuditRecorder {
     public void on(IncidentNoteAdded e) {
         tenantScoped(e.organizationId(), AuditEventType.INCIDENT_NOTE_ADDED, e.incidentId(),
                 meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    /** ADR-050: the question and the answer are never recorded - only the tool count and the outcome code. */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AssistantQuestionAnswered e) {
+        tenantScoped(e.organizationId(), AuditEventType.ASSISTANT_QUESTION_ANSWERED, e.projectId(),
+                meta("projectId", e.projectId(), "toolCalls", e.toolCalls(), "outcome", e.outcome()), e.occurredAt());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

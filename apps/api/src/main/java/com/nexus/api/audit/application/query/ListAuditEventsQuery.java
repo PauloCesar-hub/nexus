@@ -13,6 +13,7 @@ import com.nexus.api.shared.domain.pagination.Keyset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,6 +53,20 @@ public class ListAuditEventsQuery {
                 limit + 1);
         Slice<AuditEvent> slice = Pagination.slice(page, limit, e -> new Keyset(e.occurredAt(), e.id()), fingerprint);
         return new Slice<>(slice.items().stream().map(ListAuditEventsQuery::toEntry).toList(), slice.nextCursor());
+    }
+
+    /**
+     * The newest audit records of an organization for a read-only consumer acting for a
+     * caller (the assistant, ADR-050): {@code empty()} without {@code audit.read}, a
+     * boolean check - nothing thrown to catch across a transactional bean.
+     */
+    @Transactional(readOnly = true)
+    public Optional<List<AuditEntry>> recentFor(UUID organizationId, UUID callerId, int limit) {
+        if (!organizationAccess.hasPermission(organizationId, callerId, OrganizationPermission.AUDIT_READ)) {
+            return Optional.empty();
+        }
+        return Optional.of(repository.findPage(new AuditFilter(organizationId, null, null, null), null,
+                Math.clamp(limit, 1, 20)).stream().map(ListAuditEventsQuery::toEntry).toList());
     }
 
     private static AuditEntry toEntry(AuditEvent e) {

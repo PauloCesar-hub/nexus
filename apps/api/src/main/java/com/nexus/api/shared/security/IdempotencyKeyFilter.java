@@ -45,7 +45,8 @@ import tools.jackson.databind.ObjectMapper;
  * <ul>
  *   <li>Applies to authenticated POST/PUT/PATCH/DELETE that carry the header.
  *       Never to public routes: replaying a login or refresh response would
- *       hand its tokens to whoever repeats the call.</li>
+ *       hand its tokens to whoever repeats the call. Never to
+ *       {@link LongRunningEndpoints} (ADR-050): their wait must not hold a connection.</li>
  *   <li>Keys are per USER: the same key from two users is two keys.</li>
  *   <li>First request: the key is reserved IN_PROGRESS inside the transaction.
  *       The request runs and the response (status, content type, body) is committed with the business
@@ -91,7 +92,8 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         return request.getHeader(HEADER) == null || !MUTATING.contains(request.getMethod())
-                || PublicEndpoints.isPublic(request.getMethod(), path) || CurrentPrincipalHolder.get().isEmpty();
+                || PublicEndpoints.isPublic(request.getMethod(), path) || CurrentPrincipalHolder.get().isEmpty()
+                || LongRunningEndpoints.isLongRunning(request.getMethod(), path);   // ADR-050: no tx around a model
     }
 
     @Override
