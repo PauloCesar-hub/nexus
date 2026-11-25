@@ -398,7 +398,10 @@ The schema already has most of these tables; no code uses them yet.
       build -> test -> artifact -> deploy -> health check -> **rollback on
       failure**. Define the deployment state machine; start with a fake/
       simulated executor, real integrations later.
-- [ ] **8.3 Incident management:** auto-create from a metric rule
+- [x] **8.3 Incident management:** *(done 2026-11-25, ADR-040: INCIDENT-n per
+      organization from an atomic counter; strict workflow with version
+      checks; timeline with verbatim notes; alert rules opening one
+      unresolved incident per rule under a row lock; V24.)* auto-create from a metric rule
       (e.g. `error_rate > 5%`), `INCIDENT-n` keys, state machine
       OPEN -> ACKNOWLEDGED -> INVESTIGATING -> MITIGATED -> RESOLVED, full
       timeline history.

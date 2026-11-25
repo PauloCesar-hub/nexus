@@ -251,6 +251,64 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
         return objectMapper.readTree(accepted.getContentAsString()).get("id").asString();
     }
 
+    // --- incidents (ROADMAP 8.3, ADR-040)
+
+    @Test
+    void readingAnotherTenantsIncidentsLooksExactlyLikeANonexistentProject() throws Exception {
+        String incident = aliceIncident();
+        String nowhere = "/projects/" + UUID.randomUUID() + "/incidents";
+        String alices = "/projects/" + alice.projectId + "/incidents";
+        assertIndistinguishable(get(alices + "/" + incident), get(nowhere + "/" + UUID.randomUUID()));
+        assertIndistinguishable(get(alices + "/" + incident + "/timeline"),
+                get(nowhere + "/" + UUID.randomUUID() + "/timeline"));
+        assertIndistinguishable(get(alices), get(nowhere));
+        assertIndistinguishable(get("/projects/" + alice.projectId + "/alert-rules"),
+                get("/projects/" + UUID.randomUUID() + "/alert-rules"));
+    }
+
+    @Test
+    void openingRulingOrSamplingIntoAnotherTenantsProjectIsRejectedAndWritesNothing() throws Exception {
+        int incidentsBefore = count("SELECT count(*) FROM incidents WHERE project_id = ?", alice.projectId);
+        int rulesBefore = count("SELECT count(*) FROM alert_rules WHERE project_id = ?", alice.projectId);
+        String alices = "/projects/" + alice.projectId;
+        String nowhere = "/projects/" + UUID.randomUUID();
+        assertIndistinguishable(json(post(alices + "/incidents"), Map.of("title", "sneaky")),
+                json(post(nowhere + "/incidents"), Map.of("title", "sneaky")));
+        Map<String, Object> rule = Map.of("metric", "m", "comparator", "GT", "threshold", 0, "severity", "SEV1");
+        assertIndistinguishable(json(post(alices + "/alert-rules"), rule), json(post(nowhere + "/alert-rules"), rule));
+        assertIndistinguishable(json(post(alices + "/metric-samples"), Map.of("metric", "m", "value", 1)),
+                json(post(nowhere + "/metric-samples"), Map.of("metric", "m", "value", 1)));
+        assertThat(count("SELECT count(*) FROM incidents WHERE project_id = ?", alice.projectId))
+                .isEqualTo(incidentsBefore);
+        assertThat(count("SELECT count(*) FROM alert_rules WHERE project_id = ?", alice.projectId))
+                .isEqualTo(rulesBefore);
+    }
+
+    /** Right AND wrong versions, and notes: no check may run before the tenant check. */
+    @Test
+    void changingAnotherTenantsIncidentIsRejectedAndLeavesItUntouched() throws Exception {
+        String incident = aliceIncident();
+        String sql = "SELECT status, version, updated_at, (SELECT count(*) FROM incident_timeline t "
+                + "WHERE t.incident_id = i.id) AS lines FROM incidents i WHERE id = ?::uuid";
+        Map<String, Object> before = jdbc.queryForMap(sql, incident);
+        String path = "/projects/" + alice.projectId + "/incidents/" + incident;
+        String nowhere = "/projects/" + UUID.randomUUID() + "/incidents/" + UUID.randomUUID();
+        for (long v : new long[] {0, 999}) {
+            assertIndistinguishable(json(post(path + "/status"), Map.of("status", "ACKNOWLEDGED", "expectedVersion", v)),
+                    json(post(nowhere + "/status"), Map.of("status", "ACKNOWLEDGED", "expectedVersion", v)));
+        }
+        assertIndistinguishable(json(post(path + "/notes"), Map.of("text", "sneaky")),
+                json(post(nowhere + "/notes"), Map.of("text", "sneaky")));
+        assertThat(jdbc.queryForMap(sql, incident)).isEqualTo(before);
+    }
+
+    private String aliceIncident() throws Exception {
+        MockHttpServletResponse opened = perform(json(post("/projects/" + alice.projectId + "/incidents"),
+                Map.of("title", "alice's outage")), alice);
+        assertThat(opened.getStatus()).as(opened.getContentAsString()).isEqualTo(201);
+        return objectMapper.readTree(opened.getContentAsString()).get("id").asString();
+    }
+
     // --- helpers
 
     /** Same status, same header names and values, same body - ignoring only the timestamp. */
