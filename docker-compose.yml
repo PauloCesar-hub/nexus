@@ -93,7 +93,8 @@ services:
     profiles: ["app"]
     build: ./apps/api
     environment: &app-env
-      SPRING_PROFILES_ACTIVE: docker
+      # add `otel` (and --profile observability) to export traces, metrics and logs (ADR-045)
+      SPRING_PROFILES_ACTIVE: ${NEXUS_SPRING_PROFILES:-docker}
       NEXUS_JWT_SECRET: ${NEXUS_JWT_SECRET:-}   # empty = the API refuses to boot (ADR-009)
       NEXUS_RUNTIME_ROLES: api
     ports:
@@ -111,6 +112,64 @@ services:
       <<: *app-env
       NEXUS_RUNTIME_ROLES: worker
     depends_on: *app-deps
+
+  # --- Observability (ROADMAP 9.2, ADR-045), opt-in: `docker compose --profile observability up -d`.
+  # The app exports only with the `otel` Spring profile (NEXUS_SPRING_PROFILES=docker,otel).
+  # Grafana: http://localhost:3001 (3000 is reserved for the web app). Local development only.
+  otel-collector:
+    profiles: ["observability"]
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    container_name: nexus-otel-collector
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./infra/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on: [tempo, loki]
+
+  tempo:
+    profiles: ["observability"]
+    image: grafana/tempo:2.6.1
+    container_name: nexus-tempo
+    user: "0"   # writes /var/tempo in the container; dev only
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./infra/observability/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "127.0.0.1:3200:3200"
+
+  loki:
+    profiles: ["observability"]
+    image: grafana/loki:3.3.2
+    container_name: nexus-loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.1.0
+    container_name: nexus-prometheus
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on: [otel-collector]
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:11.4.0
+    container_name: nexus-grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"   # local only, bound to 127.0.0.1
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on: [prometheus, tempo, loki]
 
 volumes:
   nexus_rabbitmq_data:

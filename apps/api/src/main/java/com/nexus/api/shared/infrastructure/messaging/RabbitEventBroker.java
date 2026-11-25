@@ -1,5 +1,6 @@
 package com.nexus.api.shared.infrastructure.messaging;
 
+import com.nexus.api.shared.infrastructure.observability.TraceParents;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import org.springframework.amqp.AmqpException;
@@ -37,6 +38,10 @@ public class RabbitEventBroker implements EventBroker {
         }
         if (event.actorId() != null) {
             props.setHeader(EventTopology.HEADER_ACTOR, event.actorId().toString());
+        }
+        String traceParent = TraceParents.current();   // the delivery span: subscribers continue the trace (9.2)
+        if (traceParent != null) {
+            props.setHeader(TraceParents.HEADER, traceParent);
         }
         Message message = new Message(event.payloadJson().getBytes(StandardCharsets.UTF_8), props);
         try {
