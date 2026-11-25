@@ -30,6 +30,9 @@ public interface IncidentRepository {
      */
     boolean changeStatus(UUID id, long expectedVersion, IncidentStatus to, Instant now);
 
+    /** The unresolved incident of this alert in this organization, if any (uq_incidents_unresolved_alert). */
+    Optional<Incident> findUnresolvedByAlert(UUID organizationId, String fingerprint);
+
     void appendTimeline(UUID incidentId, TimelineEntry entry);
 
     /** Oldest first, keyset on (occurred_at, id). */

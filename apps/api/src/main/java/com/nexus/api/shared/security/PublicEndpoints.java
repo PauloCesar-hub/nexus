@@ -29,6 +29,9 @@ final class PublicEndpoints {
             "POST /auth/logout",
             // WebSocket handshake (ADR-031): authentication happens in the STOMP CONNECT frame.
             "GET /ws",
+            // Alertmanager -> incidents (ADR-047): authenticated in the controller by its own token scheme,
+            // 404 when no token is configured. Not a user, so no JWT.
+            "POST /integrations/alertmanager",
             "GET /actuator/health");
 
     /** Health groups for orchestrator probes, e.g. /actuator/health/liveness. */

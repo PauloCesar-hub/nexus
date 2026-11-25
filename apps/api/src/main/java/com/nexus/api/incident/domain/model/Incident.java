@@ -60,6 +60,9 @@ public class Incident {
     @Column(name = "automation_id", updatable = false)
     private UUID automationId;
 
+    @Column(name = "alert_fingerprint", updatable = false, length = 64)
+    private String alertFingerprint;
+
     @Column(name = "opened_by", updatable = false)
     private UUID openedBy;
 
@@ -124,6 +127,18 @@ public class Incident {
         return incident;
     }
 
+    /** Opened by a Prometheus alert through Alertmanager (ADR-047): no author; the fingerprint dedupes. */
+    public static Incident fromAlert(UUID organizationId, UUID projectId, long number, String title,
+                                     IncidentSeverity severity, String fingerprint, Instant now) {
+        if (fingerprint == null || severity == null) {
+            throw new IllegalArgumentException("an alert incident has a fingerprint and a severity");
+        }
+        Incident incident = new Incident(organizationId, projectId, null, number, validTitle(title), severity,
+                IncidentSource.ALERTMANAGER, null, null, now);
+        incident.alertFingerprint = fingerprint;
+        return incident;
+    }
+
     /** Opened by an alert rule: no author, the rule is the reason. */
     public static Incident fromRule(AlertRule rule, UUID environmentId, long number, String title, Instant now) {
         return new Incident(rule.organizationId(), rule.projectId(), environmentId, number, validTitle(title),
@@ -184,6 +199,10 @@ public class Incident {
 
     public UUID automationId() {
         return automationId;
+    }
+
+    public String alertFingerprint() {
+        return alertFingerprint;
     }
 
     public UUID openedBy() {

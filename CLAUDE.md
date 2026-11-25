@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-047).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-048).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -179,7 +179,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V28__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V29__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
@@ -215,6 +215,10 @@ if you change a rule here, change the test.
   the outbox row, sent as the AMQP `traceparent` header, resumed with
   `TraceParents.resume` around the delivery. A new async hop must do the same.
   Telemetry exports only with the `otel` profile (docs/operations/observability.md).
+- `POST /integrations/alertmanager` is public in the JWT sense (ADR-047): its credential is
+  `Authorization: NexusWebhook <token>` - NEVER `Bearer` (the JWT filter owns that scheme) -
+  compared in constant time; 404 when no token is configured. Platform alerts open
+  incidents in the configured operations project, never in a customer tenant.
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
 - Can see it but the role may not do it = **403 `forbidden`** (ADR-013).
