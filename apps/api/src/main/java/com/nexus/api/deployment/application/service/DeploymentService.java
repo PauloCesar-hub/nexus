@@ -104,7 +104,8 @@ public class DeploymentService {
         Instant now = Instant.now();
         deployments.transition(deployment.id(), current, DeploymentStatus.CANCELLED, null, null, now);
         events.publishEvent(new DeploymentStatusChanged(deployment.organizationId(), deployment.projectId(),
-                deployment.environmentId(), deployment.id(), current, DeploymentStatus.CANCELLED, null, now));
+                deployment.environmentId(), deployment.id(), current.name(), DeploymentStatus.CANCELLED.name(), null,
+                now));
         return new DeploymentView(deployments.findById(deployment.id()).orElseThrow(),
                 deployments.timeline(deployment.id()));
     }

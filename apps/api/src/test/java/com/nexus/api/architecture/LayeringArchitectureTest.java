@@ -17,7 +17,11 @@ import org.junit.jupiter.api.Test;
  */
 class LayeringArchitectureTest {
 
-    private static final List<String> CONTEXTS = List.of("identity", "organization", "project", "issue");
+    /** EVERY bounded context. A missing one is silently unchecked: deployment, incident and team
+     *  were, until 8.5 (their events leaked domain enums to audit - R6). {@link #everyBoundedContextIsChecked}
+     *  guards it: the context packages that exist must equal this list. */
+    private static final List<String> CONTEXTS = List.of("identity", "organization", "project", "issue",
+            "audit", "notification", "realtime", "deployment", "incident", "team");
 
     private static final JavaClasses PRODUCTION = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
@@ -94,6 +98,17 @@ class LayeringArchitectureTest {
                 .and().haveSimpleNameNotEndingWith("package-info")
                 .should().beInterfaces()
                 .check(PRODUCTION);
+    }
+
+    /** The list above is complete: a new context cannot silently escape R1/R6 (ADR-042). */
+    @Test
+    void everyBoundedContextIsChecked() {
+        java.util.Set<String> onDisk = PRODUCTION.stream().map(c -> c.getPackageName())
+                .filter(p -> p.startsWith("com.nexus.api."))
+                .map(p -> p.substring("com.nexus.api.".length()).split("\\.")[0])
+                .filter(context -> !context.equals("shared"))
+                .collect(java.util.stream.Collectors.toSet());
+        assertThat(onDisk).containsExactlyInAnyOrderElementsOf(CONTEXTS);
     }
 
     /** R6 - a context reaches another only through its application layer. */

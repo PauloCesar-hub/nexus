@@ -71,7 +71,7 @@ public class IncidentService {
         incidents.appendTimeline(incident.id(), new TimelineEntry(UUID.randomUUID(), TimelineKind.OPENED, null,
                 IncidentStatus.OPEN, null, metricValue, actorId, now));
         events.publishEvent(new IncidentOpened(incident.organizationId(), incident.projectId(), incident.id(),
-                incident.severity(), incident.source(), now));
+                incident.severity().name(), incident.source().name(), now));
     }
 
     @Transactional(readOnly = true)
@@ -112,7 +112,7 @@ public class IncidentService {
         incidents.appendTimeline(incident.id(), new TimelineEntry(UUID.randomUUID(), TimelineKind.STATUS_CHANGED,
                 from, to, null, null, callerId, now));
         events.publishEvent(new IncidentStatusChanged(incident.organizationId(), incident.projectId(), incident.id(),
-                from, to, now));
+                from.name(), to.name(), now));
         return view(incidentOf(projectId, incidentId));
     }
 

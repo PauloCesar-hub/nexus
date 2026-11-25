@@ -77,7 +77,7 @@ public class DeploymentRunner implements IntegrationEventConsumer {
             }
             case DeploymentStatusChanged changed -> {
                 deploymentId = changed.deploymentId();
-                reached = changed.to();
+                reached = DeploymentStatus.valueOf(changed.to());
             }
             default -> throw new IllegalArgumentException("unexpected event " + event.getClass().getSimpleName());
         }
@@ -118,7 +118,8 @@ public class DeploymentRunner implements IntegrationEventConsumer {
             return;   // someone else moved it (cancel): their change stands, ours is dropped
         }
         events.publishEvent(new DeploymentStatusChanged(deployment.organizationId(), deployment.projectId(),
-                deployment.environmentId(), deployment.id(), from, to, failedStep, now));
+                deployment.environmentId(), deployment.id(), from.name(), to.name(),
+                failedStep == null ? null : failedStep.name(), now));
         if (to.isTerminal()) {
             afterCommit(() -> {
                 meters.counter("nexus.deployments.finished", "status", to.name()).increment();
