@@ -120,6 +120,11 @@ flowchart LR
 | **Organizations** | Create, list yours, read, manage members, roles and permissions, leave; last-OWNER invariant under a row lock. |
 | **Projects** | Create with a key, choose visibility (`ORGANIZATION` / `PRIVATE`), manage members, archive/restore. |
 | **Issues** | Human keys, filters + keyset listings, partial edits, single assignee, fixed workflow, trash/restore, comments, labels. |
+| **Automations** | Trigger -> condition -> action over closed enums; exactly once per (automation, event); acyclic by construction (a test walks the graph). |
+| **Teams** | Named groups of organization members (`team.manage`); idempotent membership; leaving the organization removes you from its teams in the same transaction. |
+| **Incidents** | `INCIDENT-n` keys, strict workflow with version checks, full timeline with notes, alert rules that open incidents from metric samples (one unresolved per rule, under a row lock). |
+| **Deployments** | Request -> outbox -> RabbitMQ -> worker; build, test, deploy, verify, automatic rollback to the last good release; one in flight per environment; timeline + audit (simulated executor). |
+| **Environments** | Per-project deployment targets (`production`, `staging-eu`...) with a tier; unique slugs, version-checked edits, archive/restore (Phase 8). |
 | **Audit** | Every state-changing action is recorded in the same transaction; the table refuses `UPDATE`, `DELETE`, `TRUNCATE`. |
 | **Events** | Integration events are written to an outbox in the business transaction and delivered at least once by a polling relay. |
 | **Platform** | Flyway-owned schema, health probes, structured logs (`trace_id`, `user_id`, `tenant_id`), 246 unit/architecture tests, honest integration suite. |
@@ -310,6 +315,10 @@ flowchart LR
         ORG["organization<br/><i>members, roles, permissions</i>"]
         PRJ["project<br/><i>visibility, members, archive</i>"]
         ISS["issue<br/><i>workflow, comments, labels</i>"]
+        DEP["deployment<br/><i>environments, deployments</i>"]
+        INC["incident<br/><i>incidents, alert rules</i>"]
+        TEAM["team<br/><i>teams, members</i>"]
+        AUTO["automation<br/><i>rules, runs</i>"]
         AUD["audit<br/><i>append-only trail, read API</i>"]
         SH["shared<br/><i>security, pagination, errors, mail, outbox</i>"]
     end
@@ -318,6 +327,13 @@ flowchart LR
     PRJ -->|"UserDirectory"| ID
     PRJ -->|"OrganizationAccessService"| ORG
     ISS -->|"UserDirectory"| ID
+    DEP -->|"ProjectAccessService → ProjectRef"| PRJ
+    INC -->|"ProjectAccessService → ProjectRef"| PRJ
+    INC -->|"EnvironmentService.belongsTo"| DEP
+    TEAM -->|"OrganizationAccessService"| ORG
+    AUTO -->|"IncidentService (system path)"| INC
+    AUTO -->|"ProjectAccessService"| PRJ
+    TEAM -->|"UserDirectory"| ID
     ISS -->|"OrganizationAccessService"| ORG
     ISS -->|"ProjectAccessService → ProjectRef"| PRJ
     ISS -->|"ProjectAccessService.canSee"| PRJ
@@ -1101,6 +1117,63 @@ Base URL `http://localhost:8080`. Bodies are JSON.
 | `DELETE` | `/projects/{id}/labels/{labelId}` | `project.manage` | Delete |
 | `POST` | `/issues/{id}/labels/{labelId}` | visibility | Attach (idempotent) |
 | `DELETE` | `/issues/{id}/labels/{labelId}` | visibility | Detach (idempotent) |
+
+### Environments (ADR-038)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/projects/{id}/environments?includeArchived=` | visibility | List, by name (at most 50: not paginated) |
+| `GET` | `/projects/{id}/environments/{envId}` | visibility | Read |
+| `POST` | `/projects/{id}/environments` | `project.manage`, not archived | Create (`name` slug, `tier` DEVELOPMENT / STAGING / PRODUCTION) |
+| `PATCH` | `/projects/{id}/environments/{envId}` | `project.manage`, `expectedVersion` | Rename / change tier |
+| `POST` | `/projects/{id}/environments/{envId}/archive` | `project.manage` | Archive (idempotent) |
+| `POST` | `/projects/{id}/environments/{envId}/restore` | `project.manage` | Restore (idempotent) |
+
+### Deployments (ADR-039)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/projects/{id}/environments/{envId}/deployments` | write; `project.manage` for PRODUCTION | Request (`202`, QUEUED; a worker runs it). Honours `Idempotency-Key` |
+| `GET` | `/projects/{id}/environments/{envId}/deployments` | visibility | History, newest first, keyset-paginated |
+| `GET` | `/projects/{id}/deployments/{deploymentId}` | visibility | Status + timeline |
+| `POST` | `/projects/{id}/deployments/{deploymentId}/cancel` | requester or `project.manage` | Stop tracking an in-flight deployment |
+
+### Teams (ADR-041)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/organizations/{id}/teams` | `team.manage` | Create (`slug` stable and unique, `name`, `description`) |
+| `GET` | `/organizations/{id}/teams` | member | Oldest first, keyset-paginated |
+| `GET` | `/organizations/{id}/teams/{teamId}` | member | Read |
+| `PATCH` | `/organizations/{id}/teams/{teamId}` | `team.manage`, `expectedVersion` | Rename / describe |
+| `POST` | `/organizations/{id}/teams/{teamId}/archive` \| `/restore` | `team.manage` | Idempotent |
+| `GET` | `/organizations/{id}/teams/{teamId}/members` | member | Members (at most 200: not paginated) |
+| `PUT` | `/organizations/{id}/teams/{teamId}/members/{userId}` | `team.manage` | Add an organization member (201 added, 204 already) |
+| `DELETE` | `/organizations/{id}/teams/{teamId}/members/{userId}` | `team.manage` | Remove (idempotent) |
+
+### Automations (ADR-042)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/projects/{id}/automations` | `project.manage` | `DEPLOYMENT_FINISHED` (statuses, environment) -> open an incident; `INCIDENT_OPENED` (min severity) -> add a note |
+| `GET` | `/projects/{id}/automations` | visibility | List (at most 50: not paginated) |
+| `POST` | `/projects/{id}/automations/{automationId}/enable` \| `/disable` | `project.manage` | Idempotent (automations are immutable otherwise) |
+| `GET` | `/projects/{id}/automations/{automationId}/runs` | visibility | DONE / SKIPPED (with reason), newest first, keyset-paginated |
+
+### Incidents (ADR-040)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/projects/{id}/incidents` | write | Open (`INCIDENT-n` per organization; `severity` SEV1-SEV4, default SEV3) |
+| `GET` | `/projects/{id}/incidents?unresolvedOnly=` | visibility | Newest first, keyset-paginated |
+| `GET` | `/projects/{id}/incidents/{incidentId}` | visibility | Detail + `allowedTransitions` |
+| `POST` | `/projects/{id}/incidents/{incidentId}/status` | write, `expectedVersion` | OPEN -> ACKNOWLEDGED -> INVESTIGATING -> MITIGATED -> RESOLVED |
+| `POST` | `/projects/{id}/incidents/{incidentId}/notes` | write | Plain-text note on the timeline |
+| `GET` | `/projects/{id}/incidents/{incidentId}/timeline` | visibility | Opened, status changes, notes; keyset-paginated |
+| `POST` | `/projects/{id}/alert-rules` | `project.manage` | `metric GT/GTE/LT/LTE threshold -> severity`, optional environment |
+| `GET` | `/projects/{id}/alert-rules` | visibility | List (at most 100: not paginated) |
+| `POST` | `/projects/{id}/alert-rules/{ruleId}/disable` | `project.manage` | Disable (idempotent) |
+| `POST` | `/projects/{id}/metric-samples` | write | Push a sample; opens incidents for breached rules (one unresolved per rule) |
 
 ### Platform
 

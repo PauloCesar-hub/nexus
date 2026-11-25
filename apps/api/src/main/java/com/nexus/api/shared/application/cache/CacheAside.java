@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -26,8 +25,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *   <li><b>Negative caching</b>: "absent" is cached too, with a shorter TTL,
  *       so made-up ids cannot hammer the database.</li>
  *   <li><b>Invalidation on write</b>, now AND after commit; a per-key
- *       generation stops a load that started before an invalidation from
- *       writing its stale value back afterwards (the classic cache-aside race).</li>
+ *       in-flight load is detached, so it cannot put a stale value back
+ *       after eviction.</li>
  *   <li><b>Metrics</b>: {@code nexus.cache.requests{cache,result=hit|miss}},
  *       {@code nexus.cache.loads}, {@code nexus.cache.invalidations}.</li>
  * </ul>
@@ -48,7 +47,6 @@ public final class CacheAside<K, V> {
     private final CacheInvalidationBus bus;
     private final Map<K, Entry<V>> entries = new ConcurrentHashMap<>();
     private final Map<K, CompletableFuture<Optional<V>>> inFlight = new ConcurrentHashMap<>();
-    private final Map<K, AtomicLong> generations = new ConcurrentHashMap<>();
     private final Counter hits;
     private final Counter misses;
     private final Counter loads;
@@ -90,14 +88,18 @@ public final class CacheAside<K, V> {
         if (running != null) {
             return running.join();   // someone is already loading this key: share the result
         }
-        long generation = generation(key).get();
         try {
             loads.increment();
             Optional<V> loaded = loader.apply(key);
-            store(key, loaded, generation);
+            inFlight.computeIfPresent(key, (k, current) -> {
+                if (current == mine) {
+                    store(k, loaded);
+                }
+                return current;
+            });
             mine.complete(loaded);
             return loaded;
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             mine.completeExceptionally(failure);
             throw failure;
         } finally {
@@ -123,8 +125,10 @@ public final class CacheAside<K, V> {
 
     /** Local eviction only (what an invalidation from ANOTHER instance does here). */
     public void evictLocally(K key) {
-        generation(key).incrementAndGet();
-        entries.remove(key);
+        inFlight.compute(key, (k, current) -> {
+            entries.remove(k);
+            return null;
+        });
         invalidations.increment();
     }
 
@@ -132,23 +136,18 @@ public final class CacheAside<K, V> {
         return entries.size();
     }
 
-    private void store(K key, Optional<V> value, long generationAtLoad) {
-        if (generation(key).get() != generationAtLoad) {
-            return;   // invalidated while we were loading: our value may be stale - don't cache it
-        }
-        if (entries.size() >= maxEntries) {
-            Instant now = clock.instant();
-            entries.entrySet().removeIf(e -> !now.isBefore(e.getValue().expiresAt()));
+    private void store(K key, Optional<V> value) {
+        synchronized (entries) {
             if (entries.size() >= maxEntries) {
-                return;
+                Instant now = clock.instant();
+                entries.entrySet().removeIf(e -> !now.isBefore(e.getValue().expiresAt()));
+                if (entries.size() >= maxEntries) {
+                    return;
+                }
             }
+            Duration base = value.isPresent() ? ttl : negativeTtl;
+            long jitter = (long) (base.toMillis() * 0.1 * (ThreadLocalRandom.current().nextDouble() * 2 - 1));
+            entries.put(key, new Entry<>(value, clock.instant().plus(base).plusMillis(jitter)));
         }
-        Duration base = value.isPresent() ? ttl : negativeTtl;
-        long jitter = (long) (base.toMillis() * 0.1 * (ThreadLocalRandom.current().nextDouble() * 2 - 1));
-        entries.put(key, new Entry<>(value, clock.instant().plus(base).plusMillis(jitter)));
-    }
-
-    private AtomicLong generation(K key) {
-        return generations.computeIfAbsent(key, k -> new AtomicLong());
     }
 }

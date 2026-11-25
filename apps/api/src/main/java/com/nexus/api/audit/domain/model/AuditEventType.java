@@ -31,6 +31,32 @@ public enum AuditEventType {
     LABEL_DELETED,
     ISSUE_LABEL_ADDED,
     ISSUE_LABEL_REMOVED,
+    // Deployment (ROADMAP 8.1)
+    ENVIRONMENT_CREATED,
+    ENVIRONMENT_UPDATED,
+    ENVIRONMENT_ARCHIVED,
+    ENVIRONMENT_RESTORED,
+    // Deployment engine (ROADMAP 8.2); status changes are made by the worker on behalf of the requester
+    DEPLOYMENT_REQUESTED,
+    DEPLOYMENT_STATUS_CHANGED,
+    // Incidents (ROADMAP 8.3)
+    INCIDENT_OPENED,
+    INCIDENT_STATUS_CHANGED,
+    INCIDENT_NOTE_ADDED,
+    ALERT_RULE_CREATED,
+    ALERT_RULE_DISABLED,
+    // Teams (ROADMAP 8.4)
+    TEAM_CREATED,
+    TEAM_UPDATED,
+    TEAM_ARCHIVED,
+    TEAM_RESTORED,
+    TEAM_MEMBER_ADDED,
+    TEAM_MEMBER_REMOVED,
+    // Automations (ROADMAP 8.5)
+    AUTOMATION_CREATED,
+    AUTOMATION_ENABLED,
+    AUTOMATION_DISABLED,
+    AUTOMATION_RAN,
     // Account security (platform level: no tenant, ROADMAP 4.5)
     LOGGED_IN,
     LOGGED_OUT,

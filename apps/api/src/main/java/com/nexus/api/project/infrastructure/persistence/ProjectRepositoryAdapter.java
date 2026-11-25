@@ -52,6 +52,11 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
     }
 
     @Override
+    public void refresh(Project project) {
+        entityManager.refresh(project);
+    }
+
+    @Override
     public boolean lockActive(UUID id) {
         return jpaRepository.lockActive(id).isPresent();
     }

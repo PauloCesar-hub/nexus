@@ -386,18 +386,35 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 8 - Operations domain (sections 19-20)
 
-- [ ] **8.1 Environments** model (the brief lists "ambientes").
-- [ ] **8.2 Deployment engine:** command -> outbox -> RabbitMQ -> worker ->
+**Status 2026-11-25: all done (8.1-8.5).**
+
+- [x] **8.1 Environments** model (the brief lists "ambientes"). *(done 2026-11-25,
+      ADR-038: new `deployment` context; per-project environments with a slug
+      name and a tier, version-checked edits, archive/restore, max 50 per
+      project under the project row lock; V22.)*
+- [x] **8.2 Deployment engine:** *(done 2026-11-25, ADR-039: one step per
+      event, decided from current state; conditional UPDATEs; rollback to the
+      last SUCCEEDED release; one in flight per environment (partial unique
+      index); simulated executor driven by semver build metadata; RabbitMQ
+      path tested; V23.)* command -> outbox -> RabbitMQ -> worker ->
       build -> test -> artifact -> deploy -> health check -> **rollback on
       failure**. Define the deployment state machine; start with a fake/
       simulated executor, real integrations later.
-- [ ] **8.3 Incident management:** auto-create from a metric rule
+- [x] **8.3 Incident management:** *(done 2026-11-25, ADR-040: INCIDENT-n per
+      organization from an atomic counter; strict workflow with version
+      checks; timeline with verbatim notes; alert rules opening one
+      unresolved incident per rule under a row lock; V24.)* auto-create from a metric rule
       (e.g. `error_rate > 5%`), `INCIDENT-n` keys, state machine
       OPEN -> ACKNOWLEDGED -> INVESTIGATING -> MITIGATED -> RESOLVED, full
       timeline history.
-- [ ] **8.4 Teams** (listed in the brief's feature set): model and APIs.
-- [ ] **8.5 Automations** (listed in the brief): rules engine, out of scope
-      until 8.2/8.3 exist - write an ADR before starting.
+- [x] **8.4 Teams** (listed in the brief's feature set): model and APIs. *(done
+      2026-11-25, ADR-041: organization-scoped teams, `team.manage` for OWNER
+      and ADMIN, idempotent membership bound to the organization membership
+      (cascade, V19 pattern), member cap under the team row lock; V25.)*
+- [x] **8.5 Automations** (listed in the brief): rules engine, out of scope
+      until 8.2/8.3 exist - write an ADR before starting. *(done 2026-11-25,
+      ADR-042: closed triggers/actions, acyclic by construction, exactly once
+      per (automation, event) via a claimed run; V26.)*
 
 ## Phase 9 - Observability (sections 21-22)
 

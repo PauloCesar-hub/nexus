@@ -128,6 +128,26 @@ class RealtimeGatewayIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void deactivatedSocketStopsReceivingEvents() throws Exception {
+        String project = project("OLD", "ORGANIZATION");
+        var memberInbox = subscribe(connect(member.token()), "/topic/projects/" + project);
+        var ownerInbox = subscribe(connect(owner.token()), "/topic/projects/" + project);
+        id(send("POST", "/issues", Map.of("projectId", project, "title", "before"), owner));
+        relay.drainAll();
+        assertThat(memberInbox.poll(5, TimeUnit.SECONDS)).isNotNull();
+        assertThat(ownerInbox.poll(5, TimeUnit.SECONDS)).isNotNull();
+        assertThat(send("POST", "/me/deactivate", Map.of("currentPassword", "s3cret1234"), member).statusCode())
+                .isEqualTo(204);
+        assertThat(send("GET", "/me", null, member).statusCode()).isEqualTo(401);
+
+        String after = id(send("POST", "/issues", Map.of("projectId", project, "title", "after"), owner));
+        relay.drainAll();
+        assertThat(ownerInbox.poll(5, TimeUnit.SECONDS)).containsEntry("issueId", after);
+        var received = memberInbox.poll(2, TimeUnit.SECONDS);
+        assertThat(received).isNull();
+    }
+
+    @Test
     void notificationsArePushedToTheirRecipientOnly() throws Exception {
         String project = project("RT4", "ORGANIZATION");
         BlockingQueue<Map<String, Object>> memberQueue = subscribe(connect(member.token()), "/user/queue/notifications");

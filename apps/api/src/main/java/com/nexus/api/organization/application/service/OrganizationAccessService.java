@@ -105,6 +105,12 @@ public class OrganizationAccessService {
         return granted(organizationId, membership(organizationId, userId).isPresent());
     }
 
+    /** Prevents role changes or removal until the protected write commits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockMembershipForAuthorization(UUID organizationId, UUID userId) {
+        return organizationMemberRepository.lockMembershipForAuthorization(organizationId, userId);
+    }
+
     /** Locks the membership generation against removal until the project grant commits. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<UUID> lockMembershipId(UUID organizationId, UUID userId) {

@@ -3,6 +3,27 @@ package com.nexus.api.audit.application.service;
 import com.nexus.api.audit.domain.model.AuditEvent;
 import com.nexus.api.audit.domain.model.AuditEventType;
 import com.nexus.api.audit.domain.repository.AuditEventRepository;
+import com.nexus.api.automation.application.event.AutomationCreated;
+import com.nexus.api.automation.application.event.AutomationDisabled;
+import com.nexus.api.automation.application.event.AutomationEnabled;
+import com.nexus.api.automation.application.event.AutomationRan;
+import com.nexus.api.deployment.application.event.DeploymentRequested;
+import com.nexus.api.deployment.application.event.DeploymentStatusChanged;
+import com.nexus.api.deployment.application.event.EnvironmentArchived;
+import com.nexus.api.deployment.application.event.EnvironmentCreated;
+import com.nexus.api.deployment.application.event.EnvironmentRestored;
+import com.nexus.api.deployment.application.event.EnvironmentUpdated;
+import com.nexus.api.incident.application.event.AlertRuleCreated;
+import com.nexus.api.incident.application.event.AlertRuleDisabled;
+import com.nexus.api.incident.application.event.IncidentNoteAdded;
+import com.nexus.api.incident.application.event.IncidentOpened;
+import com.nexus.api.incident.application.event.IncidentStatusChanged;
+import com.nexus.api.team.application.event.TeamArchived;
+import com.nexus.api.team.application.event.TeamCreated;
+import com.nexus.api.team.application.event.TeamMemberAdded;
+import com.nexus.api.team.application.event.TeamMemberRemoved;
+import com.nexus.api.team.application.event.TeamRestored;
+import com.nexus.api.team.application.event.TeamUpdated;
 import com.nexus.api.identity.application.event.AccountDeactivated;
 import com.nexus.api.identity.application.event.EmailVerified;
 import com.nexus.api.identity.application.event.ExternalAccountProvisioned;
@@ -255,6 +276,150 @@ public class AuditRecorder {
     public void on(IssueLabelRemoved e) {
         tenantScoped(null, AuditEventType.ISSUE_LABEL_REMOVED, e.issueId(), meta("labelId", e.labelId()),
                 e.occurredAt());
+    }
+
+    // --- deployment (ROADMAP 8.1). The environment name is user input: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EnvironmentCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_CREATED, e.environmentId(),
+                meta("projectId", e.projectId(), "tier", e.tier()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EnvironmentUpdated e) {
+        tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_UPDATED, e.environmentId(),
+                meta("projectId", e.projectId(), "tier", e.tier()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EnvironmentArchived e) {
+        tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_ARCHIVED, e.environmentId(),
+                meta("projectId", e.projectId(), "tier", e.tier()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EnvironmentRestored e) {
+        tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_RESTORED, e.environmentId(),
+                meta("projectId", e.projectId(), "tier", e.tier()), e.occurredAt());
+    }
+
+    // --- deployment engine (ROADMAP 8.2). The release is user input: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(DeploymentRequested e) {
+        tenantScoped(e.organizationId(), AuditEventType.DEPLOYMENT_REQUESTED, e.deploymentId(),
+                meta("projectId", e.projectId(), "environmentId", e.environmentId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(DeploymentStatusChanged e) {
+        Map<String, Object> metadata = meta("projectId", e.projectId(), "environmentId", e.environmentId(),
+                "from", e.from(), "to", e.to());
+        if (e.failedStep() != null) {
+            metadata.put("failedStep", e.failedStep());
+        }
+        tenantScoped(e.organizationId(), AuditEventType.DEPLOYMENT_STATUS_CHANGED, e.deploymentId(), metadata,
+                e.occurredAt());
+    }
+
+    // --- incidents (ROADMAP 8.3). Titles and notes are user text: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IncidentOpened e) {
+        tenantScoped(e.organizationId(), AuditEventType.INCIDENT_OPENED, e.incidentId(), meta("projectId",
+                e.projectId(), "severity", e.severity(), "source", e.source()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IncidentStatusChanged e) {
+        tenantScoped(e.organizationId(), AuditEventType.INCIDENT_STATUS_CHANGED, e.incidentId(), meta("projectId",
+                e.projectId(), "from", e.from(), "to", e.to()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IncidentNoteAdded e) {
+        tenantScoped(e.organizationId(), AuditEventType.INCIDENT_NOTE_ADDED, e.incidentId(),
+                meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AlertRuleCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.ALERT_RULE_CREATED, e.alertRuleId(),
+                meta("projectId", e.projectId(), "severity", e.severity()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AlertRuleDisabled e) {
+        tenantScoped(e.organizationId(), AuditEventType.ALERT_RULE_DISABLED, e.alertRuleId(),
+                meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    // --- teams (ROADMAP 8.4). Names and descriptions are user text: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_CREATED, e.teamId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamUpdated e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_UPDATED, e.teamId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamArchived e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_ARCHIVED, e.teamId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamRestored e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_RESTORED, e.teamId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamMemberAdded e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_MEMBER_ADDED, e.teamId(), meta("userId", e.userId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamMemberRemoved e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_MEMBER_REMOVED, e.teamId(), meta("userId", e.userId()),
+                e.occurredAt());
+    }
+
+    // --- automations (ROADMAP 8.5). Names and notes are user text: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AutomationCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.AUTOMATION_CREATED, e.automationId(), meta("projectId",
+                e.projectId(), "trigger", e.trigger(), "action", e.action()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AutomationEnabled e) {
+        tenantScoped(e.organizationId(), AuditEventType.AUTOMATION_ENABLED, e.automationId(),
+                meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AutomationDisabled e) {
+        tenantScoped(e.organizationId(), AuditEventType.AUTOMATION_DISABLED, e.automationId(),
+                meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AutomationRan e) {
+        Map<String, Object> metadata = meta("projectId", e.projectId(), "eventId", e.eventId(), "outcome",
+                e.outcome());
+        if (e.reason() != null) {
+            metadata.put("reason", e.reason());
+        }
+        if (e.incidentId() != null) {
+            metadata.put("incidentId", e.incidentId());
+        }
+        tenantScoped(e.organizationId(), AuditEventType.AUTOMATION_RAN, e.automationId(), metadata, e.occurredAt());
     }
 
     // --- helpers

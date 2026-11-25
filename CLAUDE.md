@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-038).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-044).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -117,6 +117,39 @@ if you change a rule here, change the test.
   the per-tenant one is charged only where access is GRANTED, never from the
   path (cross-tenant DoS). A 429 is transient: never stored for replay.
   `/auth/*` per-IP limits are sliding windows on the same store (ADR-037).
+- Environments (ADR-038, `deployment` context): always resolved WITHIN the
+  project in the path (foreign id = 404 `environment_not_found`); policy keys
+  on `tier`, never on the name; never hard-deleted (deployments reference
+  them). At most 50 per project, counted under the project row lock.
+- Deployments (ADR-039): the state machine lives ONLY in `DeploymentTransitions`;
+  a deployment changes ONLY through the repository's status-conditioned
+  UPDATE (`transition`); the worker runs one step per delivery and does
+  nothing if the deployment is no longer in the status the event names.
+  Executors are idempotent per (deployment, step), return true/false for a
+  definitive answer and THROW for "could not find out" (retried).
+- Incidents (ADR-040): the workflow lives ONLY in `IncidentTransitions`; status
+  changes are version-conditioned UPDATEs (access, then version, then
+  workflow). INCIDENT-n comes from the `incident_counters` upsert, never
+  max + 1. A rule opens at most ONE unresolved incident, decided under the
+  rule's row lock. People resolve incidents - nothing auto-resolves.
+- Teams (ADR-041): a team member row references the ORGANIZATION membership
+  (ON DELETE CASCADE) - any new "member of X inside an organization" table must
+  do the same, and lock the membership (`lockMembershipId`) when adding.
+- Integration events carry ids, primitives and enum NAMES only - never a domain
+  type of their context (R6: consumers in other contexts would depend on it).
+  `LayeringArchitectureTest.CONTEXTS` must list EVERY context; a test fails
+  when a context package is missing from it.
+- Automations (ADR-042): triggers and actions are closed enums; a new action
+  declares the triggers it `causes()` (the acyclicity test walks them). The
+  consumer CLAIMS (automation, event) in `automation_runs` before acting, and
+  checks preconditions with booleans (`lockActive`: locks the project, false if
+  archived or missing), never caught exceptions.
+- Operational writes (ADR-043) - deployments, environments, alert rules,
+  automations, incidents opened from samples - go through
+  `ProjectAccessService.lockForOperationalWrite` (or `...ForManaged...` when
+  `project.manage` is needed): project row lock, membership `FOR SHARE`, then
+  visibility re-checked UNDER the locks. A removal or demotion cannot land
+  between the check and the commit.
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any
@@ -146,7 +179,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V22__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V27__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
@@ -221,6 +254,10 @@ if you change a rule here, change the test.
   byte-identical (minus timestamp) to the nonexistent-id one, a rejected write
   must leave the DB untouched, and writes must also be tried with WRONG
   inputs (e.g. stale version) - error paths can run before the tenant check.
+  ALSO try the other tenant's id under the caller's OWN scope
+  (`/organizations/{mine}/teams/{theirs}`): with the other tenant's scope in the
+  path the access check fails first and never exercises the child filter
+  (ADR-041, found by mutation testing).
 
 ## Testing conventions
 
