@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * (including a foreign environmentId) are mapped globally.
  */
 @RestControllerAdvice(assignableTypes = {IncidentsController.class, AlertRulesController.class,
-        MetricSamplesController.class})
+        MetricSamplesController.class, AlertmanagerWebhookController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 10) // after FrameworkExceptionHandler, see its Javadoc
 public class IncidentExceptionHandler {
 
@@ -29,6 +29,14 @@ public class IncidentExceptionHandler {
     public ResponseEntity<Map<String, Object>> onProjectAccessDenied(ProjectAccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "project_not_found", "Project not found."));
+    }
+
+    /** Authenticated, but no operations project: 503 so Alertmanager retries (ADR-047). */
+    @ExceptionHandler(com.nexus.api.incident.application.service.AlertingNotConfiguredException.class)
+    public ResponseEntity<Map<String, Object>> onAlertingNotConfigured(
+            com.nexus.api.incident.application.service.AlertingNotConfiguredException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ProblemResponse.of(
+                HttpStatus.SERVICE_UNAVAILABLE, "alerting_not_configured", ex.getMessage()));
     }
 
     @ExceptionHandler(IncidentNotFoundException.class)

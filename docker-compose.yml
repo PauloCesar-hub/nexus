@@ -97,6 +97,10 @@ services:
       SPRING_PROFILES_ACTIVE: ${NEXUS_SPRING_PROFILES:-docker}
       NEXUS_JWT_SECRET: ${NEXUS_JWT_SECRET:-}   # empty = the API refuses to boot (ADR-009)
       NEXUS_RUNTIME_ROLES: api
+      # ROADMAP 9.4 / ADR-047: the operations project that platform alerts open incidents in.
+      NEXUS_ALERTMANAGER_TOKEN: ${NEXUS_ALERTMANAGER_TOKEN:-}
+      NEXUS_ALERTING_ORGANIZATION_ID: ${NEXUS_ALERTING_ORGANIZATION_ID:-}
+      NEXUS_ALERTING_PROJECT_ID: ${NEXUS_ALERTING_PROJECT_ID:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on: &app-deps
@@ -153,9 +157,10 @@ services:
     container_name: nexus-prometheus
     volumes:
       - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
     ports:
       - "127.0.0.1:9090:9090"
-    depends_on: [otel-collector, postgres-exporter, redis-exporter]
+    depends_on: [otel-collector, postgres-exporter, redis-exporter, alertmanager]
 
   # Server-side metrics the app cannot see (ROADMAP 9.3, ADR-046): Postgres locks/connections,
   # Redis memory/hits. RabbitMQ exposes its own (rabbitmq_prometheus, :15692).
@@ -176,6 +181,21 @@ services:
     environment:
       REDIS_ADDR: redis://redis:6379
     depends_on: [redis]
+
+  # Delivers Prometheus alerts to Nexus, which opens incidents (ROADMAP 9.4, ADR-047).
+  # NEXUS_ALERTMANAGER_TOKEN must match the API's (same variable on both).
+  alertmanager:
+    profiles: ["observability"]
+    image: prom/alertmanager:v0.28.0
+    container_name: nexus-alertmanager
+    environment:
+      NEXUS_ALERTMANAGER_TOKEN: ${NEXUS_ALERTMANAGER_TOKEN:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["printf %s \"$$NEXUS_ALERTMANAGER_TOKEN\" > /tmp/nexus-token && exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager"]
+    volumes:
+      - ./infra/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "127.0.0.1:9093:9093"
 
   grafana:
     profiles: ["observability"]

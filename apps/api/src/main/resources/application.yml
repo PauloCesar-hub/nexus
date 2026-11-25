@@ -156,6 +156,12 @@ nexus:
       enabled: true
       capacity: ${NEXUS_RATE_LIMIT_TENANT_CAPACITY:2000}
       refill-per-second: ${NEXUS_RATE_LIMIT_TENANT_REFILL:500}
+  # ROADMAP 9.4 / ADR-047: Alertmanager -> incidents. Without a token the webhook does not exist (404);
+  # with a token but no valid operations project it answers 503 (Alertmanager retries).
+  alerting:
+    webhook-token: ${NEXUS_ALERTMANAGER_TOKEN:}
+    organization-id: ${NEXUS_ALERTING_ORGANIZATION_ID:}
+    project-id: ${NEXUS_ALERTING_PROJECT_ID:}
   mail:
     from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
   # Where the (future) web app lives: links in e-mails point there.

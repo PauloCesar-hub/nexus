@@ -4,5 +4,7 @@ package com.nexus.api.incident.domain.model;
 public enum IncidentSource {
     MANUAL,
     METRIC_RULE,
-    AUTOMATION
+    AUTOMATION,
+    /** A Prometheus alert delivered by Alertmanager (ROADMAP 9.4, ADR-047). */
+    ALERTMANAGER
 }

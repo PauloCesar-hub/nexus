@@ -44,3 +44,20 @@ The infrastructure panels come from `postgres-exporter`, `redis-exporter` and
 RabbitMQ's own Prometheus plugin (`/metrics/per-object`), all in the
 `observability` profile. A `.dlq` queue with messages in it means an event
 failed every retry and needs a human.
+
+## Alerts -> incidents (ROADMAP 9.4, ADR-047)
+
+Prometheus evaluates `infra/observability/alert-rules.yml`; Alertmanager
+(http://localhost:9093) delivers firing and resolved alerts to the API, which
+opens incidents in an **operations project**. Set the same token on both
+sides, and tell the API where to open incidents:
+
+```bash
+export NEXUS_ALERTMANAGER_TOKEN="$(openssl rand -hex 24)"
+export NEXUS_ALERTING_ORGANIZATION_ID=<the operators' organization id>
+export NEXUS_ALERTING_PROJECT_ID=<a project in it, e.g. "Platform">
+```
+
+- Without a token the webhook does not exist (404).
+- With a token but no valid project it answers 503, and Alertmanager retries.
+- A resolved alert adds a note; people resolve the incident.

@@ -1,0 +1,57 @@
+# ROADMAP 9.4 / ADR-047: platform alerts. Prometheus evaluates them; Alertmanager delivers
+# them to Nexus (POST /integrations/alertmanager), which opens incidents in the operations
+# project. `severity` maps to incidents: critical -> SEV1, high -> SEV2, warning -> SEV3.
+groups:
+  - name: nexus
+    rules:
+      - alert: NexusHighErrorRate
+        expr: >
+          (sum(rate(http_server_requests_milliseconds_count{job="nexus-api",status=~"5.."}[5m])) or vector(0))
+          / clamp_min(sum(rate(http_server_requests_milliseconds_count{job="nexus-api"}[5m])), 1e-9) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 5% of API requests fail with a 5xx
+
+      - alert: NexusHighLatency
+        expr: >
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_milliseconds_bucket{job="nexus-api"}[5m])))
+          > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: API p95 latency above 1 s
+
+      - alert: NexusDeadLetters
+        expr: sum by (queue) (rabbitmq_queue_messages_ready{queue=~".*\\.dlq"}) > 0
+        for: 1m
+        labels:
+          severity: high
+        annotations:
+          summary: "{{ $labels.queue }} holds events that failed every retry - a human must look"
+
+      - alert: NexusConnectionPoolSaturated
+        expr: sum(hikaricp_connections_pending{job="nexus-api"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Requests wait for a database connection
+
+      - alert: NexusEventDeliveryFailures
+        expr: sum(rate(nexus_event_delivery_milliseconds_count{job="nexus-api",error!="none"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Event deliveries keep failing (retries, then the DLQ)
+
+      - alert: NexusTargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is not being scraped"
