@@ -73,15 +73,17 @@ Redis round trip (7.2) costs about **2000x** more (measured below; this note
 first guessed 100x before the measurement), so choose the algorithm for its
 **semantics**, not its speed.
 
-## Which one where (decided in 7.2/7.3)
+## Which one where (as built in 7.2/7.3)
 
-- `/auth/login` per e-mail or IP: a strict cap, where the boundary burst
-  matters to a brute-forcer. Use the **sliding window**.
+- `/auth/*` per IP: a strict cap, where the boundary burst matters to a
+  brute-forcer. **Sliding window** (ADR-037, `AuthRateLimitFilter`). The
+  per-ACCOUNT login throttle stays in Postgres (ADR-023): it must survive a
+  Redis outage exactly, because it is what stops a slow guess at one password.
 - The general API per user or tenant: **token bucket**. It is friendly to UI
   bursts (opening a board fires about 10 requests) and enforces the steady
   rate.
 - Daily quotas: **fixed window**. The boundary burst is irrelevant at
-  that scale.
+  that scale. None exist yet, so the fixed window is not wired to anything.
 
 ## Run the benchmark
 

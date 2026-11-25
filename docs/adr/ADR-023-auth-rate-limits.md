@@ -1,6 +1,7 @@
 # ADR-023 - Login throttling, per-IP auth limits and mail cooldown
 
-**Status:** Accepted
+**Status:** Accepted. The per-IP limiter (in-memory fixed window) was replaced by a
+distributed sliding window in ADR-037; the rules and the per-account throttle are unchanged.
 **Date:** 2026-11-24
 
 ## Context
