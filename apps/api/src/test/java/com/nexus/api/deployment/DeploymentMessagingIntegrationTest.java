@@ -85,11 +85,26 @@ class DeploymentMessagingIntegrationTest extends AbstractPostgresIntegrationTest
 
         assertThat(jdbc.queryForObject("SELECT rollback_target_id FROM deployments WHERE id = ?::uuid", UUID.class, bad))
                 .isEqualTo(UUID.fromString(good));
-        // Every step was a broker delivery, deduplicated under the runner's name (ADR-028).
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deployment_transitions WHERE deployment_id = ?::uuid",
                 Integer.class, bad)).isEqualTo(7);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_events WHERE consumer = 'DeploymentRunner'",
-                Integer.class)).isGreaterThanOrEqualTo(6 + 7);
+        // Every event of THESE two deployments was delivered to the runner exactly once (ADR-028):
+        // 6 for the success, 7 for the rollback. Eventually: reaching a terminal status does not mean
+        // the event ANNOUNCING it has been delivered yet (CI caught 12 of 13) - drain until it is.
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        int delivered = deliveredTo(good, bad);
+        while (delivered < 13 && System.nanoTime() < deadline) {
+            relay.drainAll();
+            Thread.sleep(100);
+            delivered = deliveredTo(good, bad);
+        }
+        assertThat(delivered).isEqualTo(13);
+    }
+
+    /** Runner deliveries of events whose payload names one of these deployments (other tests share the table). */
+    private int deliveredTo(String... deploymentIds) {
+        return jdbc.queryForObject("SELECT count(*) FROM processed_events p JOIN outbox_events o ON o.id = p.event_id "
+                + "WHERE p.consumer = 'DeploymentRunner' AND o.payload->>'deploymentId' = ANY (?::text[])",
+                Integer.class, (Object) deploymentIds);
     }
 
     /** The relay publishes to the broker; each step the worker commits writes the next outbox row. */
