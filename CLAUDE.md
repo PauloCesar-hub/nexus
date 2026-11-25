@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-042).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-043).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -135,6 +135,14 @@ if you change a rule here, change the test.
 - Teams (ADR-041): a team member row references the ORGANIZATION membership
   (ON DELETE CASCADE) - any new "member of X inside an organization" table must
   do the same, and lock the membership (`lockMembershipId`) when adding.
+- Integration events carry ids, primitives and enum NAMES only - never a domain
+  type of their context (R6: consumers in other contexts would depend on it).
+  `LayeringArchitectureTest.CONTEXTS` must list EVERY context; a test fails
+  when a context package is missing from it.
+- Automations (ADR-042): triggers and actions are closed enums; a new action
+  declares the triggers it `causes()` (the acyclicity test walks them). The
+  consumer CLAIMS (automation, event) in `automation_runs` before acting, and
+  checks preconditions with booleans (`isActive`), never caught exceptions.
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any
@@ -164,7 +172,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V26__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V27__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:

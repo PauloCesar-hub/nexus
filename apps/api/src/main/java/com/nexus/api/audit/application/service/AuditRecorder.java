@@ -3,6 +3,10 @@ package com.nexus.api.audit.application.service;
 import com.nexus.api.audit.domain.model.AuditEvent;
 import com.nexus.api.audit.domain.model.AuditEventType;
 import com.nexus.api.audit.domain.repository.AuditEventRepository;
+import com.nexus.api.automation.application.event.AutomationCreated;
+import com.nexus.api.automation.application.event.AutomationDisabled;
+import com.nexus.api.automation.application.event.AutomationEnabled;
+import com.nexus.api.automation.application.event.AutomationRan;
 import com.nexus.api.deployment.application.event.DeploymentRequested;
 import com.nexus.api.deployment.application.event.DeploymentStatusChanged;
 import com.nexus.api.deployment.application.event.EnvironmentArchived;
@@ -383,6 +387,39 @@ public class AuditRecorder {
     public void on(TeamMemberRemoved e) {
         tenantScoped(e.organizationId(), AuditEventType.TEAM_MEMBER_REMOVED, e.teamId(), meta("userId", e.userId()),
                 e.occurredAt());
+    }
+
+    // --- automations (ROADMAP 8.5). Names and notes are user text: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AutomationCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.AUTOMATION_CREATED, e.automationId(), meta("projectId",
+                e.projectId(), "trigger", e.trigger(), "action", e.action()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AutomationEnabled e) {
+        tenantScoped(e.organizationId(), AuditEventType.AUTOMATION_ENABLED, e.automationId(),
+                meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AutomationDisabled e) {
+        tenantScoped(e.organizationId(), AuditEventType.AUTOMATION_DISABLED, e.automationId(),
+                meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(AutomationRan e) {
+        Map<String, Object> metadata = meta("projectId", e.projectId(), "eventId", e.eventId(), "outcome",
+                e.outcome());
+        if (e.reason() != null) {
+            metadata.put("reason", e.reason());
+        }
+        if (e.incidentId() != null) {
+            metadata.put("incidentId", e.incidentId());
+        }
+        tenantScoped(e.organizationId(), AuditEventType.AUTOMATION_RAN, e.automationId(), metadata, e.occurredAt());
     }
 
     // --- helpers

@@ -386,6 +386,8 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 8 - Operations domain (sections 19-20)
 
+**Status 2026-11-25: all done (8.1-8.5).**
+
 - [x] **8.1 Environments** model (the brief lists "ambientes"). *(done 2026-11-25,
       ADR-038: new `deployment` context; per-project environments with a slug
       name and a tier, version-checked edits, archive/restore, max 50 per
@@ -409,8 +411,10 @@ The schema already has most of these tables; no code uses them yet.
       2026-11-25, ADR-041: organization-scoped teams, `team.manage` for OWNER
       and ADMIN, idempotent membership bound to the organization membership
       (cascade, V19 pattern), member cap under the team row lock; V25.)*
-- [ ] **8.5 Automations** (listed in the brief): rules engine, out of scope
-      until 8.2/8.3 exist - write an ADR before starting.
+- [x] **8.5 Automations** (listed in the brief): rules engine, out of scope
+      until 8.2/8.3 exist - write an ADR before starting. *(done 2026-11-25,
+      ADR-042: closed triggers/actions, acyclic by construction, exactly once
+      per (automation, event) via a claimed run; V26.)*
 
 ## Phase 9 - Observability (sections 21-22)
 

@@ -57,6 +57,9 @@ public class Incident {
     @Column(name = "alert_rule_id", updatable = false)
     private UUID alertRuleId;
 
+    @Column(name = "automation_id", updatable = false)
+    private UUID automationId;
+
     @Column(name = "opened_by", updatable = false)
     private UUID openedBy;
 
@@ -107,6 +110,18 @@ public class Incident {
         }
         return new Incident(organizationId, projectId, environmentId, number, validTitle(title),
                 severity == null ? IncidentSeverity.SEV3 : severity, IncidentSource.MANUAL, null, openedBy, now);
+    }
+
+    /** Opened by an automation (ADR-042): no author, the automation is the reason. */
+    public static Incident fromAutomation(UUID organizationId, UUID projectId, UUID environmentId, long number,
+                                          String title, IncidentSeverity severity, UUID automationId, Instant now) {
+        if (automationId == null || severity == null) {
+            throw new IllegalArgumentException("an automation incident names its automation and severity");
+        }
+        Incident incident = new Incident(organizationId, projectId, environmentId, number, validTitle(title), severity,
+                IncidentSource.AUTOMATION, null, null, now);
+        incident.automationId = automationId;
+        return incident;
     }
 
     /** Opened by an alert rule: no author, the rule is the reason. */
@@ -165,6 +180,10 @@ public class Incident {
 
     public UUID alertRuleId() {
         return alertRuleId;
+    }
+
+    public UUID automationId() {
+        return automationId;
     }
 
     public UUID openedBy() {

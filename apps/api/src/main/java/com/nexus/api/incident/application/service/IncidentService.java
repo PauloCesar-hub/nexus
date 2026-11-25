@@ -74,6 +74,38 @@ public class IncidentService {
                 incident.severity().name(), incident.source().name(), now));
     }
 
+    /**
+     * SYSTEM path for automations (ADR-042): no caller, no access check - the consumer
+     * stays inside the triggering event's tenant and checked the project is active.
+     * Runs in the delivery's transaction (MANDATORY). Severity as an enum NAME (R6).
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public UUID openForAutomation(UUID organizationId, UUID projectId, UUID environmentId, String title,
+                                  String severity, UUID automationId) {
+        Instant now = Instant.now();
+        Incident incident = incidents.insert(Incident.fromAutomation(organizationId, projectId, environmentId,
+                incidents.nextNumber(organizationId), title, IncidentSeverity.valueOf(severity), automationId, now));
+        opened(incident, null, null, now);
+        return incident.id();   // an id, never the entity: callers live in other contexts (R6)
+    }
+
+    /**
+     * SYSTEM path for automations (ADR-042): a note on an incident the triggering event named.
+     * @return false if there is no such incident (nothing written)
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean addAutomationNote(UUID projectId, UUID incidentId, String text) {
+        java.util.Optional<Incident> incident = incidents.findById(incidentId).filter(i -> i.projectId().equals(projectId));
+        if (incident.isEmpty()) {
+            return false;
+        }
+        Instant now = Instant.now();
+        incidents.appendTimeline(incidentId, new TimelineEntry(UUID.randomUUID(), TimelineKind.NOTE, null, null, text,
+                null, null, now));
+        events.publishEvent(new IncidentNoteAdded(incident.get().organizationId(), projectId, incidentId, now));
+        return true;
+    }
+
     @Transactional(readOnly = true)
     public IncidentView get(UUID projectId, UUID incidentId, UUID callerId) {
         projects.refForMember(projectId, callerId);
