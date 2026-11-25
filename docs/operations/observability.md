@@ -36,7 +36,8 @@ Every Postgres statement is a span (SQL with `?`, never values). Sampling is
 ## Dashboards (ROADMAP 9.3, ADR-046)
 
 Grafana opens on **Nexus - API**. The folder "Nexus" also has **Database**,
-**Redis and caches** and **RabbitMQ**. They are provisioned from
+**Redis and caches**, **RabbitMQ** and **Business** (ADR-048: business events,
+409s by code, login failures, throttling, deployments and incidents). They are provisioned from
 `infra/observability/grafana/provisioning/dashboards/nexus/*.json` and
 read-only in the UI: change the JSON in a PR.
 
