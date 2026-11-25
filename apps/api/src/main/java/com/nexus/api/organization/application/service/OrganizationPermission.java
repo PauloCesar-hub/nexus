@@ -12,7 +12,8 @@ public enum OrganizationPermission {
     MEMBER_MANAGE("member.manage"),
     OWNER_MANAGE("owner.manage"),
     PROJECT_MANAGE("project.manage"),
-    AUDIT_READ("audit.read");
+    AUDIT_READ("audit.read"),
+    TEAM_MANAGE("team.manage");
 
     private final String code;
 

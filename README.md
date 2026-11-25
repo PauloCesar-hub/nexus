@@ -120,6 +120,7 @@ flowchart LR
 | **Organizations** | Create, list yours, read, manage members, roles and permissions, leave; last-OWNER invariant under a row lock. |
 | **Projects** | Create with a key, choose visibility (`ORGANIZATION` / `PRIVATE`), manage members, archive/restore. |
 | **Issues** | Human keys, filters + keyset listings, partial edits, single assignee, fixed workflow, trash/restore, comments, labels. |
+| **Teams** | Named groups of organization members (`team.manage`); idempotent membership; leaving the organization removes you from its teams in the same transaction. |
 | **Incidents** | `INCIDENT-n` keys, strict workflow with version checks, full timeline with notes, alert rules that open incidents from metric samples (one unresolved per rule, under a row lock). |
 | **Deployments** | Request -> outbox -> RabbitMQ -> worker; build, test, deploy, verify, automatic rollback to the last good release; one in flight per environment; timeline + audit (simulated executor). |
 | **Environments** | Per-project deployment targets (`production`, `staging-eu`...) with a tier; unique slugs, version-checked edits, archive/restore (Phase 8). |
@@ -315,6 +316,7 @@ flowchart LR
         ISS["issue<br/><i>workflow, comments, labels</i>"]
         DEP["deployment<br/><i>environments, deployments</i>"]
         INC["incident<br/><i>incidents, alert rules</i>"]
+        TEAM["team<br/><i>teams, members</i>"]
         AUD["audit<br/><i>append-only trail, read API</i>"]
         SH["shared<br/><i>security, pagination, errors, mail, outbox</i>"]
     end
@@ -326,6 +328,8 @@ flowchart LR
     DEP -->|"ProjectAccessService → ProjectRef"| PRJ
     INC -->|"ProjectAccessService → ProjectRef"| PRJ
     INC -->|"EnvironmentService.belongsTo"| DEP
+    TEAM -->|"OrganizationAccessService"| ORG
+    TEAM -->|"UserDirectory"| ID
     ISS -->|"OrganizationAccessService"| ORG
     ISS -->|"ProjectAccessService → ProjectRef"| PRJ
     ISS -->|"ProjectAccessService.canSee"| PRJ
@@ -1129,6 +1133,19 @@ Base URL `http://localhost:8080`. Bodies are JSON.
 | `GET` | `/projects/{id}/environments/{envId}/deployments` | visibility | History, newest first, keyset-paginated |
 | `GET` | `/projects/{id}/deployments/{deploymentId}` | visibility | Status + timeline |
 | `POST` | `/projects/{id}/deployments/{deploymentId}/cancel` | requester or `project.manage` | Stop tracking an in-flight deployment |
+
+### Teams (ADR-041)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/organizations/{id}/teams` | `team.manage` | Create (`slug` stable and unique, `name`, `description`) |
+| `GET` | `/organizations/{id}/teams` | member | Oldest first, keyset-paginated |
+| `GET` | `/organizations/{id}/teams/{teamId}` | member | Read |
+| `PATCH` | `/organizations/{id}/teams/{teamId}` | `team.manage`, `expectedVersion` | Rename / describe |
+| `POST` | `/organizations/{id}/teams/{teamId}/archive` \| `/restore` | `team.manage` | Idempotent |
+| `GET` | `/organizations/{id}/teams/{teamId}/members` | member | Members (at most 200: not paginated) |
+| `PUT` | `/organizations/{id}/teams/{teamId}/members/{userId}` | `team.manage` | Add an organization member (201 added, 204 already) |
+| `DELETE` | `/organizations/{id}/teams/{teamId}/members/{userId}` | `team.manage` | Remove (idempotent) |
 
 ### Incidents (ADR-040)
 
