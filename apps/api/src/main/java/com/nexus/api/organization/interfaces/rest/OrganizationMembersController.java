@@ -1,5 +1,6 @@
 package com.nexus.api.organization.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.organization.application.query.ListMembersQuery;
 import com.nexus.api.organization.application.service.OrganizationMembershipService;
 import com.nexus.api.organization.application.service.OrganizationRole;
@@ -43,6 +44,7 @@ public class OrganizationMembersController {
                 MemberResponse::from);
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<MembershipResponse> add(@PathVariable UUID organizationId,
                                                   @Valid @RequestBody AddMemberRequest request) {
@@ -60,6 +62,7 @@ public class OrganizationMembersController {
         return ResponseEntity.ok(new MembershipResponse(userId, OrganizationRole.parse(request.role()).name()));
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/{userId}")
     public ResponseEntity<Void> remove(@PathVariable UUID organizationId, @PathVariable UUID userId) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();

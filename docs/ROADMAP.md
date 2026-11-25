@@ -468,8 +468,12 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 12 - Platform, delivery, hardening
 
-- [ ] **12.1 API documentation:** springdoc-openapi, committed spec in
+- [x] **12.1 API documentation:** springdoc-openapi, committed spec in
       `docs/api/`, examples for the 404-uniformity and 409 conflict contracts.
+      *(ADR-051: `docs/api/openapi.json` checked in CI, versioned with
+      `nexus.api.version` (MAJOR on removals); security mirrors
+      `PublicEndpoints`; real 201/202/204; `Problem` schema; stable operation
+      ids.)*
 - [ ] **12.2 Docker image** build in CI -> registry -> deploy (the CI has the
       `docker build` step only on `main`; nothing is pushed).
 - [ ] **12.3 Kubernetes** (`infrastructure/kubernetes`): Deployment, Service,

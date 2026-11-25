@@ -1,5 +1,6 @@
 package com.nexus.api.incident.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.incident.application.service.IncidentService;
 import com.nexus.api.incident.domain.model.IncidentSeverity;
 import com.nexus.api.incident.domain.model.IncidentStatus;
@@ -30,6 +31,7 @@ public class IncidentsController {
         this.incidents = incidents;
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<IncidentResponse> open(@PathVariable UUID projectId,
                                                  @Valid @RequestBody OpenIncidentRequest request) {
@@ -66,6 +68,7 @@ public class IncidentsController {
                 request.expectedVersion()));
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping("/{incidentId}/notes")
     public ResponseEntity<TimelineEntryResponse> addNote(@PathVariable UUID projectId, @PathVariable UUID incidentId,
                                                          @Valid @RequestBody NoteRequest request) {

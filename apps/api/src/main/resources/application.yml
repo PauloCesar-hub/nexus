@@ -130,7 +130,17 @@ management:
       export:
         enabled: ${NEXUS_OTLP_METRICS_EXPORT:false}
 
+# ADR-051: the contract is docs/api/openapi.json (checked in CI). The live endpoint is OFF by
+# default; when enabled it still requires a JWT (not in PublicEndpoints).
+springdoc:
+  api-docs:
+    enabled: ${NEXUS_OPENAPI_ENABLED:false}
+  writer-with-order-by-keys: true
+  default-produces-media-type: application/json
+
 nexus:
+  api:
+    version: 1.0.0   # the contract version (ADR-051): bump with every change to docs/api/openapi.json
   # ADR-030: one artifact, two roles. api = HTTP; worker = outbox relay +
   # broker consumers. Default both (dev, small deployments).
   runtime:

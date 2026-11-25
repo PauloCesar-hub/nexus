@@ -1,5 +1,6 @@
 package com.nexus.api.notification.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.notification.application.query.MyNotificationsQuery;
 import com.nexus.api.notification.application.query.NotificationView;
 import com.nexus.api.notification.application.service.ReadNotificationsService;
@@ -40,6 +41,7 @@ public class NotificationsController {
         return Map.of("unread", query.unreadCount(caller));
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @PostMapping("/me/notifications/{id}/read")
     public ResponseEntity<Void> markRead(@PathVariable UUID id) {
         UUID caller = CurrentPrincipalHolder.require().userId();
