@@ -1,5 +1,8 @@
 package com.nexus.api.shared.interfaces.rest;
 
+import com.nexus.api.shared.application.ratelimit.RateLimitExceededException;
+import com.nexus.api.shared.security.TooManyRequests;
+import org.springframework.http.HttpHeaders;
 import com.nexus.api.shared.application.pagination.InvalidCursorException;
 import com.nexus.api.shared.domain.DomainValidationException;
 import com.nexus.api.shared.domain.StateConflictException;
@@ -55,6 +58,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> onStateConflict(StateConflictException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ProblemResponse.of(HttpStatus.CONFLICT, ex.code(), ex.getMessage()));
+    }
+
+    /** Per-tenant budget exhausted (ADR-036). Same body and header as the filters. */
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<Map<String, Object>> onRateLimited(RateLimitExceededException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, TooManyRequests.retryAfterSeconds(ex.retryAfter()))
+                .body(ProblemResponse.of(HttpStatus.TOO_MANY_REQUESTS, "rate_limited", "Too many requests. Try again later."));
     }
 
     @ExceptionHandler(InvalidCursorException.class)

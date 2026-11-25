@@ -69,7 +69,8 @@ Caveats:
   the state record.
 
 The real conclusion is that every option costs well under a microsecond. A
-Redis round trip (7.2) costs about 100x more, so choose the algorithm for its
+Redis round trip (7.2) costs about **2000x** more (measured below; this note
+first guessed 100x before the measurement), so choose the algorithm for its
 **semantics**, not its speed.
 
 ## Which one where (decided in 7.2/7.3)
@@ -86,4 +87,55 @@ Redis round trip (7.2) costs about 100x more, so choose the algorithm for its
 
 ```bash
 cd apps/api && ./mvnw test -Dtest=RateLimiterBenchmark -Dnexus.benchmark=true -Dgroups='!integration'
+```
+
+## Distributed (7.2, ADR-036): Redis + Lua
+
+What I measured (`RedisRateLimiterBenchmark`, opt-in): Redis 7 in Docker
+Desktop on the same M1 Pro, one Lettuce connection.
+
+| | p50 | p99 | 16 threads |
+|---|---|---|---|
+| token bucket script | 228 µs | 556 µs | ~29k decisions/s |
+| sliding window script | 215 µs | 335 µs | ~32k decisions/s |
+
+- Docker Desktop on macOS routes through a VM. Same-host Linux, or a Redis in
+  the same zone, is usually faster, so read these as upper bounds.
+- 220 µs against ~0.1 µs in memory: the network hop *is* the cost. The script
+  itself is a handful of hash operations.
+- 30k decisions/s from one instance is far above what one api instance serves.
+  If it ever were not enough, a local pre-check can absorb most calls (grant
+  locally while the shared budget is far from empty).
+
+### What was not obvious
+
+1. **The TTL refills the bucket.**
+   - The key expires when the bucket would be full again, so "no key" and
+     "full bucket" mean the same thing.
+   - A mutant that removed refilling entirely passed my first refill test,
+     which slept past the TTL: the key expired and came back full.
+   - The test now checks a *partial* refill while the key still exists.
+   - The `min(capacity, ...)` cap cannot be observed at all: by the time it
+     would apply, the key is gone. It stays as a guard; the mutation report
+     marks it as an equivalent mutant.
+2. **Fixing one bug can hide another test's purpose.**
+   - Making a 429 transient for `Idempotency-Key` (it was stored for replay:
+     see ADR-036) also made "per-user limit runs before idempotency"
+     unobservable in the database. Moving the filter after idempotency still
+     left no rows behind.
+   - The real property is "a refused request costs the database nothing", so
+     the test now counts pool borrows (`hikaricp.connections.usage`).
+3. **Where you count is a security decision, again.**
+   - Per-tenant budgets keyed on the organization *in the path* let any account
+     exhaust any tenant with requests that only ever get 404.
+   - Counting where access is *granted* closes that.
+4. **Redis down is neither open nor closed.**
+   - Falling back to per-instance limits keeps the limit, only N times looser.
+   - The circuit breaker makes a hung Redis cost one timeout per 5 s, not one
+     per request.
+
+## Run the Redis benchmark
+
+```bash
+cd apps/api && ./mvnw test -Dtest=RedisRateLimiterBenchmark -Dnexus.benchmark=true
 ```
