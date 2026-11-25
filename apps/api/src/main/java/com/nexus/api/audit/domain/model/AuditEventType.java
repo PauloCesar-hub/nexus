@@ -52,6 +52,11 @@ public enum AuditEventType {
     TEAM_RESTORED,
     TEAM_MEMBER_ADDED,
     TEAM_MEMBER_REMOVED,
+    // Automations (ROADMAP 8.5)
+    AUTOMATION_CREATED,
+    AUTOMATION_ENABLED,
+    AUTOMATION_DISABLED,
+    AUTOMATION_RAN,
     // Account security (platform level: no tenant, ROADMAP 4.5)
     LOGGED_IN,
     LOGGED_OUT,

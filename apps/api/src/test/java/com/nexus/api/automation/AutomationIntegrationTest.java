@@ -1,0 +1,269 @@
+package com.nexus.api.automation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.nexus.api.automation.application.service.AutomationConsumer;
+import com.nexus.api.automation.application.service.AutomationService;
+import com.nexus.api.deployment.application.event.DeploymentStatusChanged;
+import com.nexus.api.shared.infrastructure.outbox.OutboxRelay;
+import com.nexus.api.support.AbstractPostgresIntegrationTest;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * ROADMAP 8.5 / ADR-042 on the real stack: deployments finish through the worker,
+ * events flow through the outbox ({@code relay.drainAll()} plays the relay), and
+ * automations act. Tenant escape: TenantIsolationIntegrationTest.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+@AutoConfigureMockMvc
+class AutomationIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private OutboxRelay relay;
+
+    @Autowired
+    private AutomationConsumer consumer;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    private String owner;
+    private String member;
+    private String org;
+    private String project;
+    private String production;
+    private String staging;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        owner = login("o-" + UUID.randomUUID() + "@example.com");
+        String memberEmail = "m-" + UUID.randomUUID() + "@example.com";
+        member = login(memberEmail);
+        org = id(call(post("/organizations"), Map.of("name", "A", "slug", "au-" + UUID.randomUUID().toString()
+                .substring(0, 8)), owner));
+        ok(call(post("/organizations/" + org + "/members"), Map.of("email", memberEmail, "role", "MEMBER"), owner));
+        project = id(call(post("/projects"), Map.of("organizationId", org, "name", "P", "key", "AUT",
+                "visibility", "ORGANIZATION"), owner));
+        production = id(call(post(path("/environments")), Map.of("name", "production", "tier", "PRODUCTION"), owner));
+        staging = id(call(post(path("/environments")), Map.of("name", "staging", "tier", "STAGING"), owner));
+        relay.drainAll();
+    }
+
+    @Test
+    void aFailedDeploymentOpensAnIncidentAndTheIncidentGetsItsRunbookNote() throws Exception {
+        String opener = automation(Map.of("name", "page on prod failures", "trigger", "DEPLOYMENT_FINISHED",
+                "statuses", List.of("FAILED", "ROLLBACK_FAILED"), "environmentId", production, "severity", "SEV1"));
+        String runbook = automation(Map.of("name", "runbook", "trigger", "INCIDENT_OPENED", "minSeverity", "SEV2",
+                "note", "Runbook: https://runbooks.example/deploys <check the canary>"));
+
+        deploy(production, "2.0.0+fail-test");
+
+        JsonNode incidents = json(call(get(path("/incidents")), null, member)).get("items");
+        assertThat(incidents).hasSize(1);
+        JsonNode incident = incidents.get(0);
+        assertThat(incident.get("source").asString()).isEqualTo("AUTOMATION");
+        assertThat(incident.get("automationId").asString()).isEqualTo(opener);
+        assertThat(incident.get("severity").asString()).isEqualTo("SEV1");
+        assertThat(incident.get("environmentId").asString()).isEqualTo(production);
+        assertThat(incident.get("openedBy").isNull()).isTrue();
+        assertThat(incident.get("title").asString()).isEqualTo("Deployment FAILED (automation: page on prod failures)");
+
+        // The chain: the automation-opened incident fired INCIDENT_OPENED, and the runbook note landed (verbatim).
+        JsonNode timeline = json(call(get(path("/incidents/" + incident.get("id").asString() + "/timeline")), null,
+                member)).get("items");
+        assertThat(timeline).extracting(e -> e.get("kind").asString()).containsExactly("OPENED", "NOTE");
+        assertThat(timeline.get(1).get("note").asString()).isEqualTo("Runbook: https://runbooks.example/deploys "
+                + "<check the canary>");
+
+        JsonNode openerRuns = json(call(get(path("/automations/" + opener + "/runs")), null, member)).get("items");
+        assertThat(openerRuns).hasSize(1);
+        assertThat(openerRuns.get(0).get("outcome").asString()).isEqualTo("DONE");
+        assertThat(openerRuns.get(0).get("incidentId").asString()).isEqualTo(incident.get("id").asString());
+        assertThat(json(call(get(path("/automations/" + runbook + "/runs")), null, member)).get("items")).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE type = 'AUTOMATION_RAN' "
+                + "AND tenant_id = ?::uuid", Integer.class, org)).isEqualTo(2);
+    }
+
+    @Test
+    void conditionsFilterStatusesEnvironmentsAndSeverity() throws Exception {
+        automation(Map.of("name", "prod failures", "trigger", "DEPLOYMENT_FINISHED", "statuses", List.of("FAILED"),
+                "environmentId", production, "severity", "SEV2"));
+        automation(Map.of("name", "sev1 only", "trigger", "INCIDENT_OPENED", "minSeverity", "SEV1", "note", "n"));
+        deploy(production, "1.0.0");                 // SUCCEEDED: not in statuses
+        deploy(staging, "1.0.1+fail-build");         // FAILED, but in staging
+        assertThat(json(call(get(path("/incidents")), null, member)).get("items")).isEmpty();
+
+        deploy(production, "1.0.2+fail-build");      // FAILED in production: opens a SEV2
+        JsonNode incident = json(call(get(path("/incidents")), null, member)).get("items").get(0);
+        JsonNode timeline = json(call(get(path("/incidents/" + incident.get("id").asString() + "/timeline")), null,
+                member)).get("items");
+        assertThat(timeline).as("SEV2 is not at least SEV1: no note").hasSize(1);
+    }
+
+    @Test
+    void aRedeliveredEventActsOnce() throws Exception {
+        String opener = automation(Map.of("name", "any", "trigger", "DEPLOYMENT_FINISHED", "severity", "SEV3"));
+        DeploymentStatusChanged finished = new DeploymentStatusChanged(UUID.fromString(org), UUID.fromString(project),
+                UUID.fromString(production), UUID.randomUUID(), "VERIFYING", "FAILED", "VERIFY", Instant.now());
+        UUID eventId = UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {   // what ProcessedEvents would also stop: the claim is the safety net under it
+            transactions.executeWithoutResult(s -> consumer.consume(finished, eventId));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM incidents WHERE automation_id = ?::uuid", Integer.class,
+                opener)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM automation_runs WHERE automation_id = ?::uuid",
+                Integer.class, opener)).isEqualTo(1);
+    }
+
+    @Test
+    void disabledAutomationsDoNothingAndTogglesAreIdempotent() throws Exception {
+        String opener = automation(Map.of("name", "any", "trigger", "DEPLOYMENT_FINISHED", "severity", "SEV3"));
+        assertThat(json(call(post(path("/automations/" + opener + "/disable")), null, owner)).get("enabled").asBoolean())
+                .isFalse();
+        ok(call(post(path("/automations/" + opener + "/disable")), null, owner));
+        deploy(staging, "1.0.0+fail-build");
+        assertThat(json(call(get(path("/incidents")), null, member)).get("items")).isEmpty();
+        assertThat(json(call(post(path("/automations/" + opener + "/enable")), null, owner)).get("enabled").asBoolean())
+                .isTrue();
+        deploy(staging, "1.0.1+fail-build");
+        assertThat(json(call(get(path("/incidents")), null, member)).get("items")).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE resource_id = ?::uuid "
+                + "AND type = 'AUTOMATION_DISABLED'", Integer.class, opener)).isEqualTo(1);
+    }
+
+    @Test
+    void anArchivedProjectIsSkippedWithAReasonAndNothingIsWritten() throws Exception {
+        String opener = automation(Map.of("name", "any", "trigger", "DEPLOYMENT_FINISHED", "severity", "SEV3"));
+        ok(call(post(path("/environments/" + staging + "/deployments")), Map.of("release", "1.0.0+fail-build"), owner));
+        ok(call(post("/projects/" + project + "/archive"), null, owner));
+        relay.drainAll();   // the deployment fails in an archived project
+        JsonNode run = json(call(get(path("/automations/" + opener + "/runs")), null, member)).get("items").get(0);
+        assertThat(run.get("outcome").asString()).isEqualTo("SKIPPED");
+        assertThat(run.get("reason").asString()).isEqualTo("project_archived");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM incidents WHERE project_id = ?::uuid", Integer.class,
+                project)).isZero();
+    }
+
+    @Test
+    void managingNeedsProjectManageAndValidDefinitions() throws Exception {
+        Map<String, Object> valid = Map.of("name", "x", "trigger", "DEPLOYMENT_FINISHED", "severity", "SEV3");
+        assertError(call(post(path("/automations")), valid, member), 403, "forbidden");
+        String id = automation(valid);
+        assertError(call(post(path("/automations/" + id + "/disable")), null, member), 403, "forbidden");
+        assertThat(json(call(get(path("/automations")), null, member))).hasSize(1);
+
+        assertError(call(post(path("/automations")), Map.of("name", "x", "trigger", "WHENEVER", "severity", "SEV1"),
+                owner), 400, "invalid_request");
+        assertError(call(post(path("/automations")), Map.of("name", "x", "trigger", "DEPLOYMENT_FINISHED"), owner), 400,
+                "invalid_request");
+        assertError(call(post(path("/automations")), Map.of("name", "x", "trigger", "DEPLOYMENT_FINISHED",
+                "severity", "SEV1", "note", "wrong trigger's field"), owner), 400, "invalid_request");
+        assertError(call(post(path("/automations")), Map.of("name", "x", "trigger", "INCIDENT_OPENED", "note", "n",
+                "statuses", List.of("FAILED")), owner), 400, "invalid_request");
+        assertError(call(post(path("/automations")), Map.of("name", "x", "trigger", "DEPLOYMENT_FINISHED",
+                "severity", "SEV1", "statuses", List.of("DEPLOYING")), owner), 400, "invalid_request");
+        String other = id(call(post("/projects"), Map.of("organizationId", org, "name", "Q", "key", "OTH"), owner));
+        String foreignEnv = id(call(post("/projects/" + other + "/environments"), Map.of("name", "e", "tier",
+                "STAGING"), owner));
+        assertError(call(post(path("/automations")), Map.of("name", "x", "trigger", "DEPLOYMENT_FINISHED",
+                "severity", "SEV1", "environmentId", foreignEnv), owner), 400, "invalid_request");
+        String foreignAutomation = id(call(post("/projects/" + other + "/automations"), valid, owner));
+        assertError(call(post(path("/automations/" + foreignAutomation + "/disable")), null, owner), 404,
+                "automation_not_found");
+    }
+
+    @Test
+    void theLimitCountsDisabledOnes() throws Exception {
+        String first = automation(Map.of("name", "x", "trigger", "DEPLOYMENT_FINISHED", "severity", "SEV3"));
+        ok(call(post(path("/automations/" + first + "/disable")), null, owner));
+        jdbc.update("INSERT INTO automations (id, organization_id, project_id, name, trigger_type, action_type, "
+                + "action_severity, created_by) SELECT gen_random_uuid(), organization_id, project_id, 'bulk', "
+                + "trigger_type, action_type, action_severity, created_by FROM automations, generate_series(1, ?) "
+                + "WHERE id = ?::uuid", AutomationService.MAX_PER_PROJECT - 1, first);
+        assertError(call(post(path("/automations")), Map.of("name", "y", "trigger", "DEPLOYMENT_FINISHED",
+                "severity", "SEV3"), owner), 409, "automation_limit_reached");
+    }
+
+    // --- helpers
+
+    private void deploy(String environment, String release) throws Exception {
+        MockHttpServletResponse r = call(post(path("/environments/" + environment + "/deployments")),
+                Map.of("release", release), owner);
+        assertThat(r.getStatus()).as(r.getContentAsString()).isEqualTo(202);
+        relay.drainAll();   // worker steps, then automations, then chained automations
+    }
+
+    private String automation(Map<String, Object> body) throws Exception {
+        MockHttpServletResponse r = call(post(path("/automations")), new HashMap<>(body), owner);
+        assertThat(r.getStatus()).as(r.getContentAsString()).isEqualTo(201);
+        return json(r).get("id").asString();
+    }
+
+    private String path(String suffix) {
+        return "/projects/" + project + suffix;
+    }
+
+    private void assertError(MockHttpServletResponse r, int status, String code) throws Exception {
+        assertThat(r.getStatus()).as(r.getContentAsString()).isEqualTo(status);
+        assertThat(json(r).get("error").asString()).isEqualTo(code);
+    }
+
+    private JsonNode json(MockHttpServletResponse r) throws Exception {
+        return objectMapper.readTree(r.getContentAsString());
+    }
+
+    private String login(String email) throws Exception {
+        call(post("/auth/register"), Map.of("email", email, "password", "s3cret1234", "displayName", "A"), null);
+        return "Bearer " + objectMapper.readTree(call(post("/auth/login"), Map.of("email", email, "password",
+                "s3cret1234"), null).getContentAsString()).get("accessToken").asString();
+    }
+
+    private MockHttpServletResponse call(MockHttpServletRequestBuilder request, Object body, String bearer)
+            throws Exception {
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));
+        }
+        if (bearer != null) {
+            request.header(HttpHeaders.AUTHORIZATION, bearer);
+        }
+        return mockMvc.perform(request).andReturn().getResponse();
+    }
+
+    private static void ok(MockHttpServletResponse r) throws Exception {
+        assertThat(r.getStatus()).as(r.getContentAsString()).isBetween(200, 299);
+    }
+
+    private String id(MockHttpServletResponse r) throws Exception {
+        ok(r);
+        return objectMapper.readTree(r.getContentAsString()).get("id").asString();
+    }
+}

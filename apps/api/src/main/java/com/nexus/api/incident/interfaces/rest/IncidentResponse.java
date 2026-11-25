@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /** {@code allowedTransitions} only on the detail and after a change (lists omit it: null). */
 public record IncidentResponse(UUID id, String key, UUID projectId, UUID environmentId, String title, String severity,
-                               String status, String source, UUID alertRuleId, UUID openedBy, Instant openedAt,
+                               String status, String source, UUID alertRuleId, UUID automationId, UUID openedBy, Instant openedAt,
                                Instant acknowledgedAt, Instant mitigatedAt, Instant resolvedAt, long version,
                                List<String> allowedTransitions) {
 
@@ -22,7 +22,7 @@ public record IncidentResponse(UUID id, String key, UUID projectId, UUID environ
 
     private static IncidentResponse from(Incident i, List<String> allowed) {
         return new IncidentResponse(i.id(), i.key(), i.projectId(), i.environmentId(), i.title(), i.severity().name(),
-                i.status().name(), i.source().name(), i.alertRuleId(), i.openedBy(), i.openedAt(), i.acknowledgedAt(),
+                i.status().name(), i.source().name(), i.alertRuleId(), i.automationId(), i.openedBy(), i.openedAt(), i.acknowledgedAt(),
                 i.mitigatedAt(), i.resolvedAt(), i.version(), allowed);
     }
 }

@@ -407,6 +407,54 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
         return team;
     }
 
+    // --- automations (ROADMAP 8.5, ADR-042)
+
+    @Test
+    void readingAndChangingAnotherTenantsAutomationsIsRejectedAndLeavesThemUntouched() throws Exception {
+        String automation = aliceAutomation();
+        String alices = "/projects/" + alice.projectId + "/automations";
+        String nowhere = "/projects/" + UUID.randomUUID() + "/automations";
+        String sql = "SELECT enabled, version FROM automations WHERE id = ?::uuid";
+        Map<String, Object> before = jdbc.queryForMap(sql, automation);
+        int count = count("SELECT count(*) FROM automations WHERE project_id = ?", alice.projectId);
+
+        assertIndistinguishable(get(alices), get(nowhere));
+        assertIndistinguishable(get(alices + "/" + automation + "/runs"), get(nowhere + "/" + UUID.randomUUID() + "/runs"));
+        Map<String, Object> body = Map.of("name", "x", "trigger", "DEPLOYMENT_FINISHED", "severity", "SEV1");
+        assertIndistinguishable(json(post(alices), body), json(post(nowhere), body));
+        assertIndistinguishable(post(alices + "/" + automation + "/disable"),
+                post(nowhere + "/" + UUID.randomUUID() + "/disable"));
+
+        assertThat(jdbc.queryForMap(sql, automation)).isEqualTo(before);
+        assertThat(count("SELECT count(*) FROM automations WHERE project_id = ?", alice.projectId)).isEqualTo(count);
+    }
+
+    /** Both shapes (CLAUDE.md): Bob's OWN project in the path, Alice's automation id. */
+    @Test
+    void anotherTenantsAutomationIdUnderMyOwnProjectIsJustNotFound() throws Exception {
+        String automation = aliceAutomation();
+        String sql = "SELECT enabled, version FROM automations WHERE id = ?::uuid";
+        Map<String, Object> before = jdbc.queryForMap(sql, automation);
+        String foreign = "/projects/" + bob.projectId + "/automations/" + automation;
+        String unknown = "/projects/" + bob.projectId + "/automations/" + UUID.randomUUID();
+        for (String action : new String[] {"/disable", "/enable", "/runs"}) {
+            MockHttpServletRequestBuilder a = action.equals("/runs") ? get(foreign + action) : post(foreign + action);
+            MockHttpServletRequestBuilder b = action.equals("/runs") ? get(unknown + action) : post(unknown + action);
+            MockHttpServletResponse ra = perform(a, bob);
+            MockHttpServletResponse rb = perform(b, bob);
+            assertThat(ra.getStatus()).as(action).isEqualTo(404).isEqualTo(rb.getStatus());
+            assertThat(withoutTimestamp(ra.getContentAsString())).isEqualTo(withoutTimestamp(rb.getContentAsString()));
+        }
+        assertThat(jdbc.queryForMap(sql, automation)).isEqualTo(before);
+    }
+
+    private String aliceAutomation() throws Exception {
+        MockHttpServletResponse created = perform(json(post("/projects/" + alice.projectId + "/automations"),
+                Map.of("name", "alice's", "trigger", "INCIDENT_OPENED", "note", "runbook")), alice);
+        assertThat(created.getStatus()).as(created.getContentAsString()).isEqualTo(201);
+        return objectMapper.readTree(created.getContentAsString()).get("id").asString();
+    }
+
     // --- helpers
 
     /** Same status, same header names and values, same body - ignoring only the timestamp. */

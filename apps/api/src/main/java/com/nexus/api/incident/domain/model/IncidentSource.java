@@ -1,7 +1,8 @@
 package com.nexus.api.incident.domain.model;
 
-/** Who opened it: a person, or an alert rule breached by a metric sample. */
+/** Who opened it: a person, an alert rule breached by a metric sample, or an automation (ADR-042). */
 public enum IncidentSource {
     MANUAL,
-    METRIC_RULE
+    METRIC_RULE,
+    AUTOMATION
 }

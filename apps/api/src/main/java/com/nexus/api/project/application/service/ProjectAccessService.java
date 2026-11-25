@@ -104,6 +104,16 @@ public class ProjectAccessService {
     }
 
     /**
+     * Non-throwing: is the project there and NOT archived? For system consumers that must skip
+     * content writes into archived projects (ADR-017/042) without an exception - a caught
+     * exception from a transactional bean would mark their transaction rollback-only.
+     */
+    @Transactional(readOnly = true)
+    public boolean isActive(UUID projectId) {
+        return facts(projectId).map(f -> !f.archived()).orElse(false);
+    }
+
+    /**
      * Does the project belong to that organization? For system consumers that
      * must stay inside one tenant (ADR-022) - no visibility check, no tenant entered.
      */
