@@ -84,20 +84,25 @@ class RedisRateLimiterIntegrationTest {
      * would pass this test even with no refill logic at all (a mutant did).
      * The cap itself is not observable: the key expires exactly when the
      * bucket would reach capacity (ADR-036).
+     *
+     * <p>Every phase has a wide margin under load: draining 5 tokens takes a few
+     * ms (~0.01 tokens' worth at 2/s - a first version drained 100 at 10/s,
+     * and under a full-suite load those 100 round trips took > 100 ms, refilling a
+     * token before the "empty" assertion); 1.6 s refills ~3.2; the key lives 2.5 s.
      */
     @Test
     void tokenBucketRefillsPartiallyWhileTheKeyLives() throws InterruptedException {
-        RateLimiter limiter = RedisRateLimiter.tokenBucket(instanceA, name(), 100, 10.0);  // 1 token / 100 ms
-        for (int i = 0; i < 100; i++) {
-            limiter.tryAcquire("k");
+        RateLimiter limiter = RedisRateLimiter.tokenBucket(instanceA, name(), 5, 2.0);   // 1 token / 500 ms
+        for (int i = 0; i < 5; i++) {
+            assertThat(limiter.tryAcquire("k").allowed()).isTrue();
         }
-        assertThat(limiter.tryAcquire("k").allowed()).isFalse();   // empty; key lives ~10 s
-        Thread.sleep(350);                                         // ~3.5 tokens
+        assertThat(limiter.tryAcquire("k").allowed()).isFalse();   // empty; key lives 2.5 s
+        Thread.sleep(1_600);                                       // ~3.2 tokens
         long allowed = 0;
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 10; i++) {
             allowed += limiter.tryAcquire("k").allowed() ? 1 : 0;
         }
-        assertThat(allowed).isBetween(2L, 6L);
+        assertThat(allowed).isBetween(2L, 4L);
     }
 
     @Test
