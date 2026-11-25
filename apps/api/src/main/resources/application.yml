@@ -144,6 +144,18 @@ nexus:
   cache:
     enabled: ${NEXUS_CACHE_ENABLED:true}
     invalidation: ${NEXUS_CACHE_INVALIDATION:${nexus.realtime.fanout}}
+  # ADR-036: distributed rate limits. Same rule again: more than one process -> redis,
+  # or each instance grants the whole budget. While Redis is down: per-instance limits.
+  rate-limit:
+    store: ${NEXUS_RATE_LIMIT_STORE:${nexus.realtime.fanout}}
+    user:     # token bucket per authenticated user, every request
+      enabled: true
+      capacity: ${NEXUS_RATE_LIMIT_USER_CAPACITY:200}
+      refill-per-second: ${NEXUS_RATE_LIMIT_USER_REFILL:50}
+    tenant:   # token bucket per organization, charged when access is granted
+      enabled: true
+      capacity: ${NEXUS_RATE_LIMIT_TENANT_CAPACITY:2000}
+      refill-per-second: ${NEXUS_RATE_LIMIT_TENANT_REFILL:500}
   mail:
     from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
   # Where the (future) web app lives: links in e-mails point there.

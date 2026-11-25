@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-035).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-038).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -106,6 +106,17 @@ if you change a rule here, change the test.
   membership+permissions are cached ONLY in read-only transactions - writes
   ask the database (ADR-034); any new membership write must call
   `membershipChanged`. Project memberships are never cached (V19 cascade).
+- Rate limiting (ADR-035): implement `shared.application.ratelimit.RateLimiter`
+  (atomic per key, injected `Clock`, bounded keys; a full table fails OPEN
+  for new keys only). Idle = indistinguishable from a fresh key. Cleanup is
+  bounded by time, never "every N calls" over an unbounded scan.
+  Distributed (ADR-036): `nexus.rate-limit.store` follows `nexus.realtime.fanout`;
+  Redis via ONE Lua script per decision (Redis `TIME`, one key per script,
+  TTL = "indistinguishable from fresh"); Redis down = per-instance limits,
+  never open, never closed. Per-user limit runs BEFORE idempotency (+15);
+  the per-tenant one is charged only where access is GRANTED, never from the
+  path (cross-tenant DoS). A 429 is transient: never stored for replay.
+  `/auth/*` per-IP limits are sliding windows on the same store (ADR-037).
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any

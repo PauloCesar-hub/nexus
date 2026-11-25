@@ -373,11 +373,15 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 7 - Rate limiting (section 18)
 
-- [ ] **7.1** Three in-memory implementations: fixed window, sliding window,
+**Status 2026-11-24: all done (7.1-7.3).**
+
+- [x] **7.1** *(done 2026-11-24, ADR-035)* Three in-memory implementations: fixed window, sliding window,
       token bucket; unit-tested and benchmarked against each other.
-- [ ] **7.2** Redis-backed distributed limiter (Lua script for atomicity),
+- [x] **7.2** *(done 2026-11-24, ADR-036)* Redis-backed distributed limiter (Lua script for atomicity),
       applied per user / per tenant / per IP; `429` with `Retry-After`.
-- [ ] **7.3** Apply to `/auth/*` first. Document the comparison in
+- [x] **7.3** *(done 2026-11-24, ADR-037: the per-IP auth limits run on the
+      distributed store as sliding windows; comparison in
+      `docs/learning/rate-limiting.md`)* Apply to `/auth/*` first. Document the comparison in
       `docs/learning/`.
 
 ## Phase 8 - Operations domain (sections 19-20)

@@ -81,8 +81,25 @@ class RuntimeRolesIntegrationTest {
                     + "available_at = now() - interval '1 hour' WHERE published_at IS NULL AND dead_at IS NULL");
             relay.drainAll();
             UUID id = pendingEvent(jdbc);
-            relay.poll();   // what the scheduler calls
+            // The scheduler's startup run (fixedDelay fires once immediately) may still be going and
+            // may claim OUR event: our poll() then skips it (leased) and the other thread commits it
+            // a moment later. The property is "a worker-only instance delivers the outbox" - so
+            // assert delivery within a deadline, whichever relay thread does it.
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+            while (!published(jdbc, id) && System.nanoTime() < deadline) {
+                relay.poll();   // what the scheduler calls
+                pause();
+            }
             assertThat(published(jdbc, id)).isTrue();
+        }
+
+        private static void pause() {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
         }
     }
 
