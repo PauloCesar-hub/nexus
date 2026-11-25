@@ -1,0 +1,10 @@
+# ROADMAP 9.3 / ADR-046: the Nexus dashboards, versioned with the code.
+apiVersion: 1
+providers:
+  - name: nexus
+    folder: Nexus
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards/nexus

@@ -427,7 +427,8 @@ The schema already has most of these tables; no code uses them yet.
       profile `observability`; verified live in Tempo, Prometheus and Loki.)* Add to compose: OpenTelemetry Collector, Prometheus, Grafana,
       Loki, Tempo. Trace across HTTP -> Postgres -> RabbitMQ -> worker ->
       Redis.
-- [ ] **9.3** Dashboards: API (rps, p50/p95/p99, errors), DB (connections,
+- [x] **9.3** *(done 2026-11-25, ADR-046: postgres/redis exporters + rabbitmq_prometheus;
+      4 provisioned dashboards, every one of the 39 queries proven against live data.)* Dashboards: API (rps, p50/p95/p99, errors), DB (connections,
       query latency, locks, slow queries), Redis (hit rate, memory, ops),
       RabbitMQ (queue depth, consumer/publish rate, retries, DLQ).
 - [ ] **9.4** Alert rules feeding Incident auto-creation (8.3).

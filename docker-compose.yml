@@ -155,7 +155,27 @@ services:
       - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
       - "127.0.0.1:9090:9090"
-    depends_on: [otel-collector]
+    depends_on: [otel-collector, postgres-exporter, redis-exporter]
+
+  # Server-side metrics the app cannot see (ROADMAP 9.3, ADR-046): Postgres locks/connections,
+  # Redis memory/hits. RabbitMQ exposes its own (rabbitmq_prometheus, :15692).
+  postgres-exporter:
+    profiles: ["observability"]
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0
+    container_name: nexus-postgres-exporter
+    environment:
+      DATA_SOURCE_URI: postgres:5432/nexus?sslmode=disable
+      DATA_SOURCE_USER: nexus
+      DATA_SOURCE_PASS: nexus_local_dev
+    depends_on: [postgres]
+
+  redis-exporter:
+    profiles: ["observability"]
+    image: oliver006/redis_exporter:v1.66.0
+    container_name: nexus-redis-exporter
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    depends_on: [redis]
 
   grafana:
     profiles: ["observability"]
@@ -165,6 +185,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"   # local only, bound to 127.0.0.1
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/nexus/api.json
     volumes:
       - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
     ports:
