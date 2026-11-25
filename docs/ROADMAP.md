@@ -442,7 +442,10 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 10 - AI (sections 23-24) - only after the above
 
-- [ ] **10.1** Provider abstraction; start with Ollama (local), cloud later.
+- [x] **10.1** Provider abstraction; start with Ollama (local), cloud later.
+      *(ADR-049: own `ChatModel` port, `nexus.ai.provider=none|ollama`, one
+      deadline per exchange + byte cap, metrics without content; the Phase 10
+      security model. Cloud providers need their own ADR.)*
 - [ ] **10.2** Tool calling only: `get_project, get_issue, search_issues,
       get_incidents, get_deployments, get_metrics, get_audit_events`. The LLM
       never touches the database; every tool call goes through the same

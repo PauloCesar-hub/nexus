@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-049).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-050).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -168,6 +168,15 @@ if you change a rule here, change the test.
   unmapped event). Metadata: ids and enums ONLY - never user text
   or e-mails. `audit_events` is append-only (trigger); never write tests that
   UPDATE/DELETE it.
+- AI (ADR-049): models only through `ai.application.service.ChatModel`;
+  `nexus.ai.provider` = none (default) | ollama, anything else fails startup;
+  a cloud provider needs its own ADR (tenant data leaves). Provider URL from
+  config only. ONE deadline for the whole exchange + a byte cap while reading.
+  Never log/trace/tag prompts, replies, tool arguments or results, and never
+  put a provider's error body in an exception. The model never touches the DB:
+  tools are read-only wrappers over application services called with the END
+  USER's principal; tool calls are untrusted input; tenant text goes in TOOL
+  messages, never the system prompt.
 - Invariants spanning several rows (e.g. "at least one OWNER") are checked
   under a row lock of the aggregate root (`lockById`, SELECT ... FOR UPDATE),
   and permissions are re-checked under that lock (ADR-013).

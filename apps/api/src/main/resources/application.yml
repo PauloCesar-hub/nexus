@@ -162,6 +162,16 @@ nexus:
     webhook-token: ${NEXUS_ALERTMANAGER_TOKEN:}
     organization-id: ${NEXUS_ALERTING_ORGANIZATION_ID:}
     project-id: ${NEXUS_ALERTING_PROJECT_ID:}
+  # ROADMAP 10.1 / ADR-049: none (default, AI off) | ollama. Any other value fails startup.
+  # The Ollama URL is configuration only - never taken from a request.
+  ai:
+    provider: ${NEXUS_AI_PROVIDER:none}
+    ollama:
+      base-url: ${NEXUS_AI_OLLAMA_URL:http://localhost:11434}
+      model: "${NEXUS_AI_OLLAMA_MODEL:qwen2.5:0.5b}"
+      connect-timeout: 2s
+      request-timeout: ${NEXUS_AI_REQUEST_TIMEOUT:60s}   # the WHOLE exchange, body included
+      max-response-bytes: 1048576
   mail:
     from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
   # Where the (future) web app lives: links in e-mails point there.
