@@ -46,6 +46,14 @@ RabbitMQ's own Prometheus plugin (`/metrics/per-object`), all in the
 `observability` profile. A `.dlq` queue with messages in it means an event
 failed every retry and needs a human.
 
+## AI provider (ROADMAP 10.1, ADR-049)
+
+With `NEXUS_AI_PROVIDER=ollama`, every model call is timed as
+`nexus.ai.requests{provider, model, outcome}`. The outcome is `text`,
+`tool_calls`, or a failure reason (`timeout`, `connection`, `http_status`,
+`too_large`, `unreadable`). Token usage is `nexus.ai.tokens{provider, model, kind}`.
+Prompts and replies are never logged, traced or tagged: they are tenant data.
+
 ## Alerts -> incidents (ROADMAP 9.4, ADR-047)
 
 Prometheus evaluates `infra/observability/alert-rules.yml`; Alertmanager
