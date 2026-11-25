@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-048).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-049).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -219,6 +219,10 @@ if you change a rule here, change the test.
   `Authorization: NexusWebhook <token>` - NEVER `Bearer` (the JWT filter owns that scheme) -
   compared in constant time; 404 when no token is configured. Platform alerts open
   incidents in the configured operations project, never in a customer tenant.
+- Business metrics (ADR-048) come for free from integration events
+  (`nexus.business.events{type}`, after commit) and error bodies
+  (`nexus.api.errors{status,code}`, via `ProblemResponse`). Never add an id,
+  tenant or user as a metric tag; error codes must match `[a-z_]{1,40}`.
 - Access denial for a resource the caller can't see = **404**, same
   exception and body as "doesn't exist" (no tenant existence leak).
 - Can see it but the role may not do it = **403 `forbidden`** (ADR-013).
