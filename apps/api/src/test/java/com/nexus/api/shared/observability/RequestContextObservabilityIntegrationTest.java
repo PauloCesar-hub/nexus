@@ -14,6 +14,7 @@ import com.nexus.api.support.AbstractPostgresIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.sdk.common.CompletableResultCode;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
@@ -169,7 +170,7 @@ class RequestContextObservabilityIntegrationTest extends AbstractPostgresIntegra
     }
 
     @Test
-    void everyDeliveredEventHasItsOwnSpanWithItsIdUserAndTenantAndATimer() throws Exception {
+    void everyDeliveredEventIsAChildSpanOfTheRequestThatWroteItWithItsIdUserTenantAndATimer() throws Exception {
         String email = "obs-" + UUID.randomUUID() + "@example.com";
         String bearer = login(email);
         String user = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email).toString();
@@ -192,9 +193,29 @@ class RequestContextObservabilityIntegrationTest extends AbstractPostgresIntegra
             assertThat(delivery.getAttributes().get(AttributeKey.stringKey("nexus.tenant_id"))).isEqualTo(org);
             assertThat(delivery.getAttributes().get(AttributeKey.stringKey("event.type"))).isEqualTo("IssueCreated");
         }
+        // 9.2: each delivery CONTINUES the trace of the request that wrote the event (traceparent on the row).
+        for (String eventId : issueEvents) {
+            String traceParent = jdbc.queryForObject("SELECT trace_parent FROM outbox_events WHERE id = ?::uuid",
+                    String.class, eventId);
+            assertThat(traceParent).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}");
+            String[] parts = traceParent.split("-");
+            SpanData delivery = awaitSpan(s -> eventId.equals(s.getAttributes().get(AttributeKey.stringKey(
+                    "nexus.event_id"))));
+            assertThat(delivery.getTraceId()).as("same trace as the request").isEqualTo(parts[1]);
+            assertThat(delivery.getParentSpanId()).as("child of the span that wrote it").isEqualTo(parts[2]);
+            SpanData request = awaitSpan(s -> s.getTraceId().equals(parts[1]) && s.getKind() == SpanKind.SERVER);
+            assertThat(request.getAttributes().get(AttributeKey.stringKey("user.id"))).isEqualTo(user);
+            // Postgres inside the same trace (datasource-micrometer): statements as CLIENT spans - with the SQL
+            // text only, never the bound VALUES (user data must not reach a tracing backend).
+            List<SpanData> queries = SPANS.stream().filter(s -> s.getTraceId().equals(parts[1])
+                    && s.getKind() == SpanKind.CLIENT && "query".equals(s.getName())).toList();
+            assertThat(queries).as("Postgres spans in the request's trace").isNotEmpty();
+            assertThat(queries).allSatisfy(q -> assertThat(q.getAttributes().asMap().toString())
+                    .doesNotContain(email).doesNotContain("Bearer"));
+        }
         List<String> traces = SPANS.stream().filter(s -> issueEvents.contains(s.getAttributes().get(
                 AttributeKey.stringKey("nexus.event_id")))).map(SpanData::getTraceId).distinct().toList();
-        assertThat(traces).as("each event its own trace, not one per poll").hasSize(2);
+        assertThat(traces).as("two requests, two traces").hasSize(2);
         assertThat(meters.find("nexus.event.delivery").tag("event.type", "IssueCreated").tag("transport", "outbox")
                 .timer()).isNotNull().satisfies(t -> assertThat(t.count()).isGreaterThanOrEqualTo(2));
         assertThat(MDC.get("event_id")).isNull();

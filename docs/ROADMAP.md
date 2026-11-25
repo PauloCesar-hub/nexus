@@ -422,7 +422,9 @@ The schema already has most of these tables; no code uses them yet.
       attributes together; one `nexus.event.delivery` span + timer per delivered
       event.)* Every request carries `trace_id`, `span_id`, `tenant_id`,
       `user_id` (MDC + trace attributes; log pattern already has trace/span).
-- [ ] **9.2** Add to compose: OpenTelemetry Collector, Prometheus, Grafana,
+- [x] **9.2** *(done 2026-11-25, ADR-045: W3C traceparent through outbox (V27) and
+      AMQP; JDBC + Lettuce spans; `otel` profile exports traces/metrics/logs; compose
+      profile `observability`; verified live in Tempo, Prometheus and Loki.)* Add to compose: OpenTelemetry Collector, Prometheus, Grafana,
       Loki, Tempo. Trace across HTTP -> Postgres -> RabbitMQ -> worker ->
       Redis.
 - [ ] **9.3** Dashboards: API (rps, p50/p95/p99, errors), DB (connections,

@@ -17,6 +17,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import com.nexus.api.shared.security.RequestContextTags;
 import com.nexus.api.shared.infrastructure.observability.EventDeliveryObservation;
+import com.nexus.api.shared.infrastructure.observability.TraceParents;
+import io.opentelemetry.context.Scope;
 import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,8 +83,10 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
             }
             return;
         }
-        try {
-            // One span per delivery (9.1), tagged with the event's tenant, actor and id.
+        Object traceParent = message.getMessageProperties().getHeaders().get(TraceParents.HEADER);
+        try (Scope parent = TraceParents.resume(traceParent == null ? null : traceParent.toString())) {
+            // One span per delivery (9.1), a CHILD of the publishing delivery (9.2), tagged with the
+            // event's tenant, actor and id.
             EventDeliveryObservation.of(observations, message.getMessageProperties().getType(), "broker", eventId)
                     .observe(() -> {
                         enterContext(message, eventId);

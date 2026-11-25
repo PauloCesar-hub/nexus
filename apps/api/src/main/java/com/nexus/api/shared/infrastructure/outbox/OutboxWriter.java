@@ -1,5 +1,6 @@
 package com.nexus.api.shared.infrastructure.outbox;
 
+import com.nexus.api.shared.infrastructure.observability.TraceParents;
 import com.nexus.api.shared.application.event.IntegrationEvent;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
@@ -35,11 +36,12 @@ public class OutboxWriter {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(IntegrationEvent event) {
-        jdbc.update("INSERT INTO outbox_events (id, event_type, payload, tenant_id, actor_id, occurred_at) "
-                        + "VALUES (?, ?, ?::jsonb, ?, ?, ?)",
+        jdbc.update("INSERT INTO outbox_events (id, event_type, payload, tenant_id, actor_id, occurred_at, "
+                        + "trace_parent) VALUES (?, ?, ?::jsonb, ?, ?, ?, ?)",
                 UUID.randomUUID(), types.nameOf(event), JSON.writeValueAsString(event),
                 TenantContext.current().orElse(null),
                 CurrentPrincipalHolder.get().map(AuthenticatedPrincipal::userId).orElse(null),
-                Timestamp.from(event.occurredAt()));
+                Timestamp.from(event.occurredAt()),
+                TraceParents.current());   // the delivery continues this trace (9.2)
     }
 }

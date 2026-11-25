@@ -1,0 +1,34 @@
+# Running with observability (ROADMAP 9.2, ADR-045)
+
+```bash
+# 1. The stack: collector, Tempo, Loki, Prometheus, Grafana (all on 127.0.0.1)
+docker compose --profile observability up -d
+
+# 2a. The app in compose, exporting to it (the dev JWT secret is refused with `otel`)
+export NEXUS_JWT_SECRET="$(openssl rand -base64 48)"
+NEXUS_SPRING_PROFILES=docker,otel docker compose --profile app up -d
+
+# 2b. ...or from the IDE / a shell
+NEXUS_OTEL_COLLECTOR=localhost NEXUS_JWT_SECRET="$(openssl rand -base64 48)" \
+  ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,otel
+```
+
+| What | Where |
+|---|---|
+| Grafana (Explore: Tempo / Loki / Prometheus) | http://localhost:3001 |
+| Tempo API | http://localhost:3200 (e.g. `/api/traces/<trace id>`) |
+| Prometheus | http://localhost:9090 |
+| Loki API | http://localhost:3100 |
+
+Useful starting points:
+- **A request's whole story:** take a `trace_id` from a log line (console
+  `[nexus-api,<trace>,<span>]`, or the `trace_id` field in Loki) and open it
+  in Tempo. The HTTP span, its Postgres and Redis calls, and every event
+  delivery it caused (outbox, then broker) are in one trace.
+- **Logs of one tenant:** `{service_name="nexus-api"} | tenant_id="<org id>"`
+  in Loki.
+- **Event delivery latency:**
+  `histogram_quantile(0.95, sum by (le, event_type) (rate(nexus_event_delivery_milliseconds_bucket[5m])))`.
+
+Every Postgres statement is a span (SQL with `?`, never values). Sampling is
+100 % locally (`management.tracing.sampling.probability`).
