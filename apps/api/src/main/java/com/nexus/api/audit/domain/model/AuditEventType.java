@@ -31,6 +31,11 @@ public enum AuditEventType {
     LABEL_DELETED,
     ISSUE_LABEL_ADDED,
     ISSUE_LABEL_REMOVED,
+    // Deployment (ROADMAP 8.1)
+    ENVIRONMENT_CREATED,
+    ENVIRONMENT_UPDATED,
+    ENVIRONMENT_ARCHIVED,
+    ENVIRONMENT_RESTORED,
     // Account security (platform level: no tenant, ROADMAP 4.5)
     LOGGED_IN,
     LOGGED_OUT,

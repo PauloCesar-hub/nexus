@@ -120,6 +120,7 @@ flowchart LR
 | **Organizations** | Create, list yours, read, manage members, roles and permissions, leave; last-OWNER invariant under a row lock. |
 | **Projects** | Create with a key, choose visibility (`ORGANIZATION` / `PRIVATE`), manage members, archive/restore. |
 | **Issues** | Human keys, filters + keyset listings, partial edits, single assignee, fixed workflow, trash/restore, comments, labels. |
+| **Environments** | Per-project deployment targets (`production`, `staging-eu`...) with a tier; unique slugs, version-checked edits, archive/restore (Phase 8). |
 | **Audit** | Every state-changing action is recorded in the same transaction; the table refuses `UPDATE`, `DELETE`, `TRUNCATE`. |
 | **Events** | Integration events are written to an outbox in the business transaction and delivered at least once by a polling relay. |
 | **Platform** | Flyway-owned schema, health probes, structured logs (`trace_id`, `user_id`, `tenant_id`), 246 unit/architecture tests, honest integration suite. |
@@ -310,6 +311,7 @@ flowchart LR
         ORG["organization<br/><i>members, roles, permissions</i>"]
         PRJ["project<br/><i>visibility, members, archive</i>"]
         ISS["issue<br/><i>workflow, comments, labels</i>"]
+        DEP["deployment<br/><i>environments</i>"]
         AUD["audit<br/><i>append-only trail, read API</i>"]
         SH["shared<br/><i>security, pagination, errors, mail, outbox</i>"]
     end
@@ -318,6 +320,7 @@ flowchart LR
     PRJ -->|"UserDirectory"| ID
     PRJ -->|"OrganizationAccessService"| ORG
     ISS -->|"UserDirectory"| ID
+    DEP -->|"ProjectAccessService → ProjectRef"| PRJ
     ISS -->|"OrganizationAccessService"| ORG
     ISS -->|"ProjectAccessService → ProjectRef"| PRJ
     ISS -->|"ProjectAccessService.canSee"| PRJ
@@ -1101,6 +1104,17 @@ Base URL `http://localhost:8080`. Bodies are JSON.
 | `DELETE` | `/projects/{id}/labels/{labelId}` | `project.manage` | Delete |
 | `POST` | `/issues/{id}/labels/{labelId}` | visibility | Attach (idempotent) |
 | `DELETE` | `/issues/{id}/labels/{labelId}` | visibility | Detach (idempotent) |
+
+### Environments (ADR-038)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/projects/{id}/environments?includeArchived=` | visibility | List, by name (at most 50: not paginated) |
+| `GET` | `/projects/{id}/environments/{envId}` | visibility | Read |
+| `POST` | `/projects/{id}/environments` | `project.manage`, not archived | Create (`name` slug, `tier` DEVELOPMENT / STAGING / PRODUCTION) |
+| `PATCH` | `/projects/{id}/environments/{envId}` | `project.manage`, `expectedVersion` | Rename / change tier |
+| `POST` | `/projects/{id}/environments/{envId}/archive` | `project.manage` | Archive (idempotent) |
+| `POST` | `/projects/{id}/environments/{envId}/restore` | `project.manage` | Restore (idempotent) |
 
 ### Platform
 
