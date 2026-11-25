@@ -47,8 +47,8 @@ import tools.jackson.databind.ObjectMapper;
  *       Never to public routes: replaying a login or refresh response would
  *       hand its tokens to whoever repeats the call.</li>
  *   <li>Keys are per USER: the same key from two users is two keys.</li>
- *   <li>First request: the key is reserved IN_PROGRESS, the request runs, the
- *       response (status, content type, body) is committed with the business
+ *   <li>First request: the key is reserved IN_PROGRESS inside the transaction.
+ *       The request runs and the response (status, content type, body) is committed with the business
  *       writes and stored for 24 h. A 5xx rolls back and releases the key, and so
  *       does a 429 (ADR-036): it is transient - stored, it would answer every
  *       retry with the same key with "too many requests" for 24 h.</li>
@@ -56,8 +56,8 @@ import tools.jackson.databind.ObjectMapper;
  *       {@code Idempotent-Replayed: true}; nothing runs again.</li>
  *   <li>Same key, different request: 422 {@code idempotency_key_reused}.</li>
  *   <li>Same key while the first is still running: 409
- *       {@code idempotency_request_in_progress}. A reservation older than
- *       5 minutes is abandoned (crashed process) and may run again.</li>
+ *       {@code idempotency_request_in_progress}. PostgreSQL releases the lock
+ *       and rolls back the reservation if the transaction is interrupted.</li>
  * </ul>
  * Runs right after {@link JwtAuthenticationFilter} (it needs the principal).
  */
@@ -74,7 +74,7 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
     private static final Set<String> MUTATING = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final Pattern KEY = Pattern.compile("^[\\x21-\\x7E]{1,255}$");
     private static final Duration TTL = Duration.ofHours(24);
-    private static final Duration ABANDONED = Duration.ofMinutes(5);
+    private static final Duration LEGACY_RESERVATION_LEASE = Duration.ofMinutes(5);
     private static final int MAX_STORED_BODY = 1_000_000;
 
     private final JdbcTemplate jdbc;
@@ -111,44 +111,38 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
         }
         String hash = hash(request, body);
 
-        Timestamp reservation;
-        try {
-            reservation = reserve(user, key, hash);
-            if (reservation == null) {
-                replayOrRefuse(user, key, hash, response);
-                return;
-            }
-        } catch (DataAccessException unavailable) {
-            fail(response, unavailable, HttpStatus.SERVICE_UNAVAILABLE);
-            return;
-        }
         ContentCachingResponseWrapper captured = new ContentCachingResponseWrapper(response);
-        boolean completed = false;
+        RequestOutcome outcome;
         try {
-            completed = Boolean.TRUE.equals(transactions.execute(status -> {
-                lockReservation(user, key, reservation);
+            outcome = transactions.execute(status -> {
+                if (!tryLockKey(user, key)) {
+                    return RequestOutcome.LOOKUP;
+                }
+                Timestamp reservation = reserve(user, key, hash);
+                if (reservation == null) {
+                    return RequestOutcome.LOOKUP;
+                }
                 try {
                     chain.doFilter(new CachedBodyRequest(request, body), captured);
                 } catch (IOException | ServletException failure) {
                     throw new IllegalStateException("Failed to run idempotent request", failure);
                 }
-                if (isTransient(captured) || (isClientError(captured) && status.isRollbackOnly())) {
+                if (isTransient(captured)) {
                     status.setRollbackOnly();
-                    return false;
+                    return RequestOutcome.RESPONSE;
                 }
                 if (status.isRollbackOnly()) {
+                    if (isClientError(captured)) {
+                        status.setRollbackOnly();
+                        return RequestOutcome.CLIENT_ERROR_ROLLBACK;
+                    }
                     throw new IllegalStateException("Idempotent business transaction must roll back");
                 }
                 storeResponse(user, key, reservation, captured);
-                return true;
-            }));
-            if (!completed && isClientError(captured) && !isTransient(captured)) {
-                // MVC generated a 4xx after the business transaction had to roll back.
-                transactions.executeWithoutResult(status -> {
-                    lockReservation(user, key, reservation);
-                    storeResponse(user, key, reservation, captured);
-                });
-                completed = true;
+                return RequestOutcome.RESPONSE;
+            });
+            if (outcome == RequestOutcome.CLIENT_ERROR_ROLLBACK) {
+                rememberClientError(user, key, hash, captured);
             }
         } catch (ResponseStorageException | DataAccessResourceFailureException | CannotCreateTransactionException failure) {
             fail(response, failure, HttpStatus.SERVICE_UNAVAILABLE);
@@ -156,12 +150,39 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
         } catch (RuntimeException failure) {
             fail(response, failure, HttpStatus.INTERNAL_SERVER_ERROR);
             return;
-        } finally {
-            if (!completed) {
-                release(user, key, reservation);
-            }
         }
-        captured.copyBodyToResponse();
+        if (outcome == RequestOutcome.LOOKUP) {
+            try {
+                replayOrRefuse(user, key, hash, response);
+            } catch (DataAccessException unavailable) {
+                fail(response, unavailable, HttpStatus.SERVICE_UNAVAILABLE);
+            }
+        } else {
+            captured.copyBodyToResponse();
+        }
+    }
+
+    private enum RequestOutcome {
+        LOOKUP, RESPONSE, CLIENT_ERROR_ROLLBACK
+    }
+
+    private boolean tryLockKey(UUID user, String key) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT pg_try_advisory_xact_lock(hashtextextended(
+                    'nexus:idempotency:' || CAST(? AS text) || ':' || ?, 0))
+                """, Boolean.class, user, key));
+    }
+
+    private void rememberClientError(UUID user, String key, String hash, ContentCachingResponseWrapper captured) {
+        // The business transaction rolled back. Another request may have won since then.
+        transactions.executeWithoutResult(status -> {
+            if (tryLockKey(user, key)) {
+                Timestamp reservation = reserve(user, key, hash);
+                if (reservation != null) {
+                    storeResponse(user, key, reservation, captured);
+                }
+            }
+        });
     }
 
     /** Never stored: the same request may succeed later. */
@@ -187,24 +208,6 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
         }
     }
 
-    private void lockReservation(UUID user, String key, Timestamp reservation) {
-        List<UUID> locked = jdbc.queryForList("SELECT user_id FROM idempotency_keys WHERE user_id = ? "
-                + "AND idempotency_key = ? AND created_at = ? AND state = 'IN_PROGRESS' FOR UPDATE",
-                UUID.class, user, key, reservation);
-        if (locked.isEmpty()) {
-            throw new IllegalStateException("Idempotency reservation is no longer owned by this request");
-        }
-    }
-
-    private void release(UUID user, String key, Timestamp reservation) {
-        try {
-            jdbc.update("DELETE FROM idempotency_keys WHERE user_id = ? AND idempotency_key = ? "
-                    + "AND created_at = ? AND state = 'IN_PROGRESS'", user, key, reservation);
-        } catch (RuntimeException unavailable) {
-            log.warn("Idempotency reservation release deferred: {}", unavailable.getClass().getSimpleName());
-        }
-    }
-
     private void fail(HttpServletResponse response, RuntimeException failure, HttpStatus status) throws IOException {
         log.warn("Idempotent request transaction failed: {}", failure.getClass().getSimpleName());
         response.reset();
@@ -224,7 +227,10 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
         jdbc.update("DELETE FROM idempotency_keys WHERE expires_at < now()");
     }
 
-    /** Returns the reservation identity, or null if another request owns the key. */
+    /**
+     * Called under the transaction lock. Retain the lease only for IN_PROGRESS rows
+     * committed by older versions, including old replicas during a rolling deploy.
+     */
     private Timestamp reserve(UUID user, String key, String hash) {
         return jdbc.query("""
                 INSERT INTO idempotency_keys (user_id, idempotency_key, request_hash, state, expires_at)
@@ -242,15 +248,14 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
                            AND idempotency_keys.created_at < now() - make_interval(secs => ?))
                 RETURNING created_at
                 """, (rs, row) -> rs.getTimestamp(1), user, key, hash, TTL.toSeconds(),
-                user, key, ABANDONED.toSeconds(), ABANDONED.toSeconds()).stream().findFirst().orElse(null);
+                user, key, LEGACY_RESERVATION_LEASE.toSeconds(), LEGACY_RESERVATION_LEASE.toSeconds()).stream().findFirst().orElse(null);
     }
 
     private void replayOrRefuse(UUID user, String key, String hash, HttpServletResponse response) throws IOException {
         List<Map<String, Object>> rows = jdbc.queryForList("SELECT request_hash, state, response_status, response_type, "
                 + "response_body FROM idempotency_keys WHERE user_id = ? AND idempotency_key = ?", user, key);
-        if (rows.isEmpty()) {   // released between our insert and this read (a 5xx): ask for a retry
-            problem(response, HttpStatus.CONFLICT, "idempotency_request_in_progress",
-                    "A request with this Idempotency-Key is being processed. Retry shortly.");
+        if (rows.isEmpty()) {
+            inProgress(response);
             return;
         }
         Map<String, Object> row = rows.get(0);
@@ -260,9 +265,7 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
             return;
         }
         if (!"COMPLETED".equals(row.get("state"))) {
-            response.setHeader("Retry-After", "1");
-            problem(response, HttpStatus.CONFLICT, "idempotency_request_in_progress",
-                    "A request with this Idempotency-Key is being processed. Retry shortly.");
+            inProgress(response);
             return;
         }
         response.setStatus((Integer) row.get("response_status"));
@@ -274,6 +277,12 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
         if (stored != null && stored.length > 0) {
             response.getOutputStream().write(stored);
         }
+    }
+
+    private void inProgress(HttpServletResponse response) throws IOException {
+        response.setHeader("Retry-After", "1");
+        problem(response, HttpStatus.CONFLICT, "idempotency_request_in_progress",
+                "A request with this Idempotency-Key is being processed. Retry shortly.");
     }
 
     private void problem(HttpServletResponse response, HttpStatus status, String error, String message)

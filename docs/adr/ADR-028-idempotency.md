@@ -44,11 +44,13 @@ created" from "created, answer lost", and a blind retry creates two issues.
     independent keys.
 - **Protocol** (Stripe-style):
   - **New key:** reserved `IN_PROGRESS` with `request_hash` = SHA-256 of
-    method, path, query and body. The filter locks the reservation during
-    the request. Business writes and the response (status, content type,
+    method, path, query and body. A PostgreSQL transaction-scoped advisory
+    lock serializes requests for this user and key. The reservation, business
+    writes and the response (status, content type,
     body up to 1 MB) commit together before the response is sent. Completed
     responses are kept for **24 hours**. A handled 4xx can also be stored
-    after the business transaction rolls back.
+    after the business transaction rolls back, if a concurrent retry has not
+    already taken ownership.
   - **5xx or exception:** business writes roll back and the reservation is
     released for retry.
   - **Same key, same request:** the stored response is replayed **without
@@ -63,10 +65,12 @@ created" from "created, answer lost", and a blind retry creates two issues.
   principal, and must run inside the authentication filter's cleanup scope.
 
 ## Known limits
-- **Abandoned reservations.** A crash before the commit leaves no business
-  write and may leave an `IN_PROGRESS` reservation. A retry can reclaim it
-  after five minutes. A successful commit stores the response together with
-  the write, so a lost HTTP response can be replayed.
+- **Interrupted transactions.** PostgreSQL releases the advisory lock and
+  rolls back the reservation and the business write together. A retry can
+  proceed as soon as the database accepts requests again. A successful commit
+  stores the response together with the write, so a lost HTTP response can be
+  replayed. The five-minute lease applies to legacy reservations persisted by
+  older replicas during upgrade.
 - **The stored responses hold the data that was returned** (for example a
   created issue) for 24 hours, in the same database and under the same user
   scope.

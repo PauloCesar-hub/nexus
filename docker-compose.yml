@@ -86,8 +86,8 @@ services:
       retries: 10
 
   # The application itself (ADR-030), opt-in: `docker compose --profile app up -d`.
-  # The SAME image runs twice: `api` serves HTTP, `worker` relays the outbox and
-  # consumes RabbitMQ. Scale them independently (`--scale worker=2`).
+  # The SAME image runs twice: `api` serves HTTP and `worker` relays the outbox.
+  # Set NEXUS_MESSAGING_ENABLED=true to route subscribed events through RabbitMQ.
   # Set NEXUS_JWT_SECRET in your shell first (>= 32 random bytes, ADR-009).
   api:
     profiles: ["app"]
@@ -97,6 +97,7 @@ services:
       SPRING_PROFILES_ACTIVE: ${NEXUS_SPRING_PROFILES:-docker}
       NEXUS_JWT_SECRET: ${NEXUS_JWT_SECRET:-}   # empty = the API refuses to boot (ADR-009)
       NEXUS_RUNTIME_ROLES: api
+      NEXUS_MESSAGING_ENABLED: ${NEXUS_MESSAGING_ENABLED:-false}
       # ROADMAP 9.4 / ADR-047: the operations project that platform alerts open incidents in.
       NEXUS_ALERTMANAGER_TOKEN: ${NEXUS_ALERTMANAGER_TOKEN:-}
       NEXUS_ALERTING_ORGANIZATION_ID: ${NEXUS_ALERTING_ORGANIZATION_ID:-}
@@ -216,7 +217,3 @@ volumes:
   nexus_rabbitmq_data:
   nexus_postgres_data:
   nexus_redis_data:
-
-# NOTE (Sprint 0 scope): RabbitMQ, Kubernetes, Prometheus/Grafana/Loki/Tempo
-# are intentionally not here yet. They get added with their own ADR when a
-# real bounded context needs them (see project brief, sections 13-14, 21-22).

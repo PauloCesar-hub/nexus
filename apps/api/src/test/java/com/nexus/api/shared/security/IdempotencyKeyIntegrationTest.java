@@ -16,12 +16,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** ROADMAP 5.3 / ADR-028: Idempotency-Key on mutating requests, over real HTTP. */
@@ -36,6 +38,9 @@ class IdempotencyKeyIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private String owner;
@@ -180,6 +185,55 @@ class IdempotencyKeyIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void aDisconnectedDatabaseSessionDoesNotLeaveAnOrphanedKey() throws Exception {
+        String key = UUID.randomUUID().toString();
+        var payload = Map.of("projectId", project, "title", "interrupted");
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            var first = transactions.execute(status -> {
+                jdbc.execute("LOCK TABLE issues IN SHARE MODE");
+                var interrupted = pool.submit(() -> send("POST", "/issues", payload, owner, key));
+                int pid = waitingIssueInsert();
+                try {
+                    var competing = send("POST", "/issues", payload, owner, key);
+                    assertThat(competing.statusCode()).isEqualTo(409);
+                    assertThat(competing.headers().firstValue("Retry-After")).contains("1");
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+                assertThat(jdbc.queryForObject("SELECT pg_terminate_backend(?)", Boolean.class, pid)).isTrue();
+                return interrupted;
+            });
+            assertThat(first.get(10, TimeUnit.SECONDS).statusCode()).isBetween(500, 599);
+        }
+        assertThat(issues("interrupted")).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM idempotency_keys WHERE idempotency_key = ?", Integer.class,
+                key)).isZero();
+
+        var retry = send("POST", "/issues", payload, owner, key);
+        assertThat(retry.statusCode()).isEqualTo(201);
+        var replay = send("POST", "/issues", payload, owner, key);
+        assertThat(replay.body()).isEqualTo(retry.body());
+        assertThat(replay.headers().firstValue("Idempotent-Replayed")).contains("true");
+        assertThat(issues("interrupted")).isEqualTo(1);
+    }
+
+    private int waitingIssueInsert() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            List<Integer> pids = jdbc.queryForList("""
+                    SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+                    AND query ILIKE '%insert into issues%'
+                    """, Integer.class);
+            if (!pids.isEmpty()) {
+                return pids.getFirst();
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        throw new AssertionError("The first request never reached the issue insert");
+    }
+
+    @Test
     void invalidKeysAreRejectedAndReadsAndPublicRoutesIgnoreTheHeader() throws Exception {
         HttpResponse<String> bad = send("POST", "/issues", Map.of("projectId", project, "title", "k"), owner,
                 "x".repeat(256));
@@ -215,6 +269,7 @@ class IdempotencyKeyIntegrationTest extends AbstractPostgresIntegrationTest {
             throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Content-Type", "application/json")
+                .timeout(java.time.Duration.ofSeconds(10))
                 .method(method, HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
         if (bearer != null) {
             request.header("Authorization", bearer);

@@ -28,10 +28,8 @@ state-changing action lands in an append-only **audit trail**, every reaction
 survives crashes through a **transactional outbox**, and every request is
 traceable through logs and spans that carry the same ids.
 
-This README describes **what the code actually does** at roadmap **9.1**, plus
-the 9.2 trace-continuity work that is already in the tree. The last section is
-an honest list of what it does not do yet — including the few places where
-documentation and code disagree.
+This README covers the backend through roadmap **9.4**. Dated verification
+sections identify the revision and environment used for their measurements.
 
 <br>
 
@@ -41,7 +39,7 @@ documentation and code disagree.
 | **Shape** | Modular monolith, **11 bounded contexts + shared kernel**, 631 Java files, 44 ADRs, 27 migrations |
 | **Delivery** | Docker Compose locally; one image with two runtime roles (`api`, `worker`); GitHub Actions (compile, Checkstyle, unit, integration, OWASP) |
 | **Verification** | **394** unit/architecture tests and **448** integration tests green on Temurin **25.0.5.1** (2026-11-25) — see [Testing](#testing) |
-| **Status** | Roadmap phases 0–8 complete, 9.1 complete, 9.2 in progress; 54 of 81 checkboxes done |
+| **Status** | Roadmap phases 0–8 and 9.1–9.4 implemented |
 
 ---
 
@@ -161,8 +159,9 @@ flowchart LR
 ### Deliberately not here yet
 
 No web client (Phase 11), no AI tool-calling (Phase 10), no Kubernetes or
-Terraform (Phase 12), no load/chaos numbers (Phase 13), no observability stack
-in compose (Phase 9.2–9.5), no OpenAPI document (12.1). Deployments run a
+Terraform (Phase 12), no production load qualification (Phase 13), no OpenAPI
+document (12.1). Local load and recovery tests are available in
+[`tests/operational`](tests/operational/). Deployments run a
 **simulated executor**; see [Deployments](#deployments).
 
 ---
@@ -1583,15 +1582,15 @@ For HTTP mutations, `IdempotencyKeyFilter` gives the same guarantee:
 
 - Only on **authenticated, mutating** requests, never on `/auth/*` (replaying a
   login response would leak a token).
-- The whole request runs in **one transaction opened by the filter**. Every
-  service joins it; a failure marks it rollback-only; the response is stored in
-  the same commit.
+- A PostgreSQL transaction lock coordinates requests for the same user and
+  key. The reservation, business operation and stored response commit together.
+  If the database connection is interrupted before commit, the same key can be
+  retried once the database accepts traffic.
 - Same key + same body → the stored status, content type and body are replayed
   with `Idempotent-Replayed: true`. Same key + different body →
   `422 idempotency_key_reused`. Still running → `409
   idempotency_request_in_progress` with `Retry-After: 1`.
-- A `5xx` or a `429` is **not stored**: it is transient, and storing it would
-  make every retry fail forever. The key is released.
+- A `5xx` or a `429` rolls back the transaction so a later retry can run.
 - Keys expire after 24 h; expired rows are deleted opportunistically.
 - A client that sends an `Idempotency-Key` while the database is unreachable
   gets `503 idempotency_unavailable` rather than an unsafe retry.
@@ -2153,7 +2152,7 @@ Production notes:
 
 ## Observability
 
-What is implemented at **9.1**:
+Request and event context introduced in **9.1**:
 
 ```mermaid
 flowchart LR
@@ -2184,12 +2183,11 @@ flowchart LR
   buffered/best-effort, and a DOWN health would pull healthy instances
   (ADR-006/027/032).
 - **Metrics**: Micrometer with percentile histograms for HTTP server requests,
-  recorded but not exposed (Phase 9.2 moves scraping to a management port).
-- **Tracing**: OpenTelemetry bridge, 100 % sampling locally, **export disabled**
-  until a collector exists. Enabling it is one property:
-  `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT`.
+  exported over OTLP with the `otel` Spring profile.
+- **Tracing**: OpenTelemetry bridge, 100% sampling in the local setup. The
+  `otel` profile sends traces and logs to the Collector.
 
-#### Trace continuity (9.2, in flight)
+#### Trace continuity (9.2)
 
 A span that ends at the HTTP response cannot explain what happened after the
 commit. The work in the tree threads one trace through the outbox and the
@@ -2216,14 +2214,20 @@ flowchart LR
   (Boot 4 has no JDBC observation of its own), so Postgres appears inside the
   request's trace rather than next to it.
 
-**Status, honestly:** this is uncommitted work in the working tree at the time
-of writing, with no ADR-045 yet, and **nothing is exported** — there is still no
-collector in compose. It is described here because the code is there, not
-because 9.2 is done.
+To start the local stack, set a random `NEXUS_JWT_SECRET` of at least
+32 bytes, then run:
 
-Still missing (9.2–9.5): Collector/Prometheus/Grafana/Loki/Tempo in compose,
-dashboards, alert rules feeding incidents, custom business metrics. The
-`nexus.event.delivery` timer is the hook those dashboards will use.
+```bash
+NEXUS_SPRING_PROFILES=docker,otel NEXUS_MESSAGING_ENABLED=true \
+  docker compose --profile app --profile observability up -d
+```
+
+Grafana runs on `http://localhost:3001`. The Collector forwards traces to
+Tempo and logs to Loki. Prometheus scrapes application and infrastructure
+metrics. The dashboards cover the API, PostgreSQL, Redis and RabbitMQ.
+Alertmanager can open incidents when configured with a matching token and an
+operations project. See [ADR-045](docs/adr/ADR-045-trace-propagation-and-observability-stack.md),
+[ADR-046](docs/adr/ADR-046-dashboards.md) and [ADR-047](docs/adr/ADR-047-alerts-to-incidents.md).
 
 ---
 
@@ -2334,17 +2338,8 @@ flowchart LR
 
 ## Roadmap
 
-Phases 0–8 and 9.1 are complete; **9.2 is in progress in the working tree**
-(trace continuity through outbox and broker — see
-[Observability](#observability)). The rest is listed, in order, in
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
-
-```mermaid
-pie showData
-    title Roadmap checkboxes (81 items)
-    "done" : 54
-    "todo" : 27
-```
+Phases 0–8 and roadmap items 9.1–9.4 are complete. See
+[`docs/ROADMAP.md`](docs/ROADMAP.md) for the remaining work.
 
 ```mermaid
 flowchart LR
@@ -2371,18 +2366,8 @@ flowchart LR
     class p10,p11,p12,p13,p14 todo
 ```
 
-Next five, in order:
-
-1. **9.2** Collector, Prometheus, Grafana, Loki, Tempo in compose; trace
-   HTTP → Postgres → RabbitMQ → worker → Redis. The trace-continuity half
-   (`trace_parent` in the outbox, `traceparent` on the broker, JDBC spans) is
-   already in the working tree.
-2. **9.3** Dashboards: API rps/latency/errors, DB connections and locks, Redis
-   hit rate, RabbitMQ depth/retries/DLQ.
-3. **9.4** Alert rules that feed incident auto-creation.
-4. **9.5** Custom business metrics: issues created, 409 conflicts, login
-   failures, cache hits.
-5. **10.1** AI provider abstraction, starting with local Ollama.
+Next in the roadmap are custom business metrics (9.5), the AI provider
+abstraction (10.1) and the web client (Phase 11).
 
 ---
 
@@ -2475,17 +2460,14 @@ quadrantChart
   `application.yml`, and the `@ConditionalOnProperty(..., havingValue = "true")`
   beans do not match a missing property. So the default (and the compose `app`
   profile) delivers every consumer locally through the outbox relay; RabbitMQ is
-  only used with `NEXUS_MESSAGING_ENABLED=true`. Consequence: the
-  `worker consumes RabbitMQ` comment in `docker-compose.yml` is wrong for the
-  default configuration.
-- **No observability stack** (9.2–9.5): no collector, dashboards, alert rules or
-  business metrics. Traces are produced and stitched across outbox and broker,
-  but **export is disabled**, so nothing leaves the process. Metrics are
-  recorded but not scrapeable through a management port. Dead outbox rows still
-  need a human; `backlog()` is the only signal.
-- **Access tokens are not individually revocable.** Deactivation and password
-  changes revoke refresh sessions; an already-issued access token remains valid
-  for up to 15 minutes.
+  enabled for both containers by setting `NEXUS_MESSAGING_ENABLED=true`
+  in the shell or `.env`.
+- **Observability is opt-in.** The Compose `observability` profile starts the
+  local stack. The application exports when its `otel` profile is enabled.
+  Custom business metrics are tracked in 9.5.
+- **Access tokens expire after 15 minutes by default.** Deactivation blocks
+  further use through the active-account check. A password change revokes
+  refresh sessions, while an already-issued access token expires on schedule.
 - **Rate limits degrade with Redis down** to per-instance budgets. With N
   instances, the effective per-user and per-tenant limits are N × the configured
   one. This is documented and deliberate (never open, never closed), but not
@@ -2512,20 +2494,8 @@ quadrantChart
 - **ADR-024 says 30 event types** (its own update after 4.5); `AuditEventType`
   now has **55**. The ADR's historical first line ("16 event types") is older
   still.
-- **ADR-027 says `nexus.messaging.enabled` defaults to `true`**; the code
-  defaults to off, as described above. One of the two must change.
-- **`V27` cites ADR-045, which does not exist yet.** The migration and the
-  trace-continuity code are in the working tree; the record that explains the
-  decision is not. Until it is written, the only description is the Javadoc of
-  `TraceParents` and the comment at the top of `V27`.
-- **9.2 is half-landed and uncommitted.** `TraceParents`, the `trace_parent`
-  column, the broker header and the JDBC-span dependency are working-tree
-  changes; `docs/ROADMAP.md` still shows 9.2 unticked, which is correct until
-  they merge.
-- `application.yml` still carries `info.app.milestone:
-  sprint-0-engineering-foundation`, and the bottom comment of
-  `docker-compose.yml` says RabbitMQ is "not here yet" while the service above
-  it exists.
+- `application.yml` still labels the app milestone
+  `sprint-0-engineering-foundation`.
 - Some Javadocs understate later phases. The behaviour is correct; the prose is
   stale.
 
@@ -2539,9 +2509,9 @@ quadrantChart
 - `AuditEventType` is a single flat enum with area comments. That is fine at 55
   values, but the next domain will make the audit → coverage mapping harder to
   read; splitting by area would not change the stored names.
-- The compose `app` profile does not set `NEXUS_MESSAGING_ENABLED`, so its
-  `worker` uses the local relay. If the intent is to exercise the broker in
-  compose, set it explicitly on both services.
+- The Compose `app` profile uses the local relay by default. Set
+  `NEXUS_MESSAGING_ENABLED=true` in the shell or `.env` to enable RabbitMQ
+  transport and subscriptions in both app containers.
 
 ---
 
