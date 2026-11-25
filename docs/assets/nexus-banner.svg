@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="NEXUS - Distributed Engineering and Operations Platform, a modular monolith with five bounded contexts">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="NEXUS - Distributed Engineering and Operations Platform: eleven bounded contexts plus a shared kernel in one modular monolith">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#060911"/>
@@ -24,73 +24,111 @@
 
   <rect width="1200" height="340" fill="url(#bg)"/>
   <rect width="1200" height="340" fill="url(#grid)"/>
-  <circle cx="405" cy="70" r="230" fill="url(#glow)"/>
-  <circle cx="1010" cy="300" r="240" fill="url(#glow2)"/>
+  <circle cx="360" cy="70" r="230" fill="url(#glow)"/>
+  <circle cx="1050" cy="320" r="240" fill="url(#glow2)"/>
 
   <!-- wordmark -->
-  <text x="64" y="88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
-        letter-spacing="3.2" fill="#38bdf8">API CORE · MODULAR MONOLITH</text>
+  <text x="64" y="80" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
+        letter-spacing="3.2" fill="#38bdf8">API CORE · 11 BOUNDED CONTEXTS + SHARED KERNEL</text>
 
-  <text x="60" y="160" font-family="ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+  <text x="60" y="152" font-family="ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif"
         font-size="74" font-weight="700" letter-spacing="11" fill="#e8eef7">NEXUS</text>
 
-  <text x="64" y="192" font-family="ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+  <text x="64" y="184" font-family="ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif"
         font-size="16" fill="#93a4bd">Distributed Engineering &amp; Operations Platform</text>
 
-  <text x="64" y="220" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5"
-        fill="#64748b">Java 25 · Spring Boot 4.2 · PostgreSQL 16 · RabbitMQ 4.1</text>
+  <text x="64" y="212" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5"
+        fill="#64748b">Java 25 · Spring Boot 4.2 · PostgreSQL 16 · RabbitMQ 4.1 · Redis 7</text>
 
-  <rect x="64" y="240" width="196" height="2.5" rx="1.25" fill="url(#accent)"/>
+  <rect x="64" y="232" width="196" height="2.5" rx="1.25" fill="url(#accent)"/>
 
-  <text x="64" y="272" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5"
-        fill="#475569">one process · one schema · strict tenant boundaries</text>
+  <text x="64" y="264" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5"
+        fill="#475569">roadmap 9.1 · 9.2 in flight · observability</text>
+  <text x="64" y="284" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5"
+        fill="#475569">one deployable · one schema · strict tenant boundaries</text>
 
-  <!-- layered contexts -->
-  <g opacity="0.95">
+  <!-- context grid: 4 x 3 -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <!-- row 1 -->
     <g>
-      <rect x="620" y="246" width="512" height="26" rx="7" fill="#38bdf8" fill-opacity="0.10"
-            stroke="#38bdf8" stroke-opacity="0.55"/>
-      <text x="638" y="264" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
-            fill="#9fdcf7">identity</text>
-      <text x="1112" y="264" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-            font-size="10" fill="#38bdf8" opacity="0.75">auth · tokens · oidc</text>
+      <rect x="548" y="78" width="140" height="54" rx="9" fill="#38bdf8" fill-opacity="0.08" stroke="#38bdf8" stroke-opacity="0.45"/>
+      <circle cx="566" cy="96" r="3.5" fill="#38bdf8"/>
+      <text x="578" y="100" font-size="11" fill="#9fdcf7">identity</text>
+      <text x="566" y="118" font-size="9" fill="#64748b">auth · tokens · oidc</text>
     </g>
     <g>
-      <rect x="612" y="212" width="512" height="26" rx="7" fill="#34d399" fill-opacity="0.10"
-            stroke="#34d399" stroke-opacity="0.55"/>
-      <text x="630" y="230" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
-            fill="#a7f3d0">organization</text>
-      <text x="1104" y="230" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-            font-size="10" fill="#34d399" opacity="0.75">members · rbac</text>
+      <rect x="700" y="78" width="140" height="54" rx="9" fill="#34d399" fill-opacity="0.08" stroke="#34d399" stroke-opacity="0.45"/>
+      <circle cx="718" cy="96" r="3.5" fill="#34d399"/>
+      <text x="730" y="100" font-size="11" fill="#a7f3d0">organization</text>
+      <text x="718" y="118" font-size="9" fill="#64748b">rbac · members</text>
     </g>
     <g>
-      <rect x="604" y="178" width="512" height="26" rx="7" fill="#fbbf24" fill-opacity="0.10"
-            stroke="#fbbf24" stroke-opacity="0.55"/>
-      <text x="622" y="196" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
-            fill="#fde68a">project</text>
-      <text x="1096" y="196" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-            font-size="10" fill="#fbbf24" opacity="0.75">visibility · archive</text>
+      <rect x="852" y="78" width="140" height="54" rx="9" fill="#fbbf24" fill-opacity="0.08" stroke="#fbbf24" stroke-opacity="0.45"/>
+      <circle cx="870" cy="96" r="3.5" fill="#fbbf24"/>
+      <text x="882" y="100" font-size="11" fill="#fde68a">project</text>
+      <text x="870" y="118" font-size="9" fill="#64748b">visibility · archive</text>
     </g>
     <g>
-      <rect x="596" y="144" width="512" height="26" rx="7" fill="#f472b6" fill-opacity="0.10"
-            stroke="#f472b6" stroke-opacity="0.55"/>
-      <text x="614" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
-            fill="#fbcfe8">issue</text>
-      <text x="1088" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-            font-size="10" fill="#f472b6" opacity="0.75">workflow · comments · labels</text>
+      <rect x="1004" y="78" width="140" height="54" rx="9" fill="#f472b6" fill-opacity="0.08" stroke="#f472b6" stroke-opacity="0.45"/>
+      <circle cx="1022" cy="96" r="3.5" fill="#f472b6"/>
+      <text x="1034" y="100" font-size="11" fill="#fbcfe8">issue</text>
+      <text x="1022" y="118" font-size="9" fill="#64748b">workflow · labels</text>
+    </g>
+
+    <!-- row 2 -->
+    <g>
+      <rect x="548" y="144" width="140" height="54" rx="9" fill="#fb923c" fill-opacity="0.08" stroke="#fb923c" stroke-opacity="0.45"/>
+      <circle cx="566" cy="162" r="3.5" fill="#fb923c"/>
+      <text x="578" y="166" font-size="11" fill="#fdba74">deployment</text>
+      <text x="566" y="184" font-size="9" fill="#64748b">envs · rollouts</text>
     </g>
     <g>
-      <rect x="588" y="110" width="512" height="26" rx="7" fill="#a78bfa" fill-opacity="0.10"
-            stroke="#a78bfa" stroke-opacity="0.55"/>
-      <text x="606" y="128" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11"
-            fill="#ddd6fe">audit</text>
-      <text x="1080" y="128" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-            font-size="10" fill="#a78bfa" opacity="0.75">append-only trail</text>
+      <rect x="700" y="144" width="140" height="54" rx="9" fill="#f87171" fill-opacity="0.08" stroke="#f87171" stroke-opacity="0.45"/>
+      <circle cx="718" cy="162" r="3.5" fill="#f87171"/>
+      <text x="730" y="166" font-size="11" fill="#fecaca">incident</text>
+      <text x="718" y="184" font-size="9" fill="#64748b">alerts · timeline</text>
+    </g>
+    <g>
+      <rect x="852" y="144" width="140" height="54" rx="9" fill="#a78bfa" fill-opacity="0.08" stroke="#a78bfa" stroke-opacity="0.45"/>
+      <circle cx="870" cy="162" r="3.5" fill="#a78bfa"/>
+      <text x="882" y="166" font-size="11" fill="#ddd6fe">automation</text>
+      <text x="870" y="184" font-size="9" fill="#64748b">trigger · action</text>
+    </g>
+    <g>
+      <rect x="1004" y="144" width="140" height="54" rx="9" fill="#60a5fa" fill-opacity="0.08" stroke="#60a5fa" stroke-opacity="0.45"/>
+      <circle cx="1022" cy="162" r="3.5" fill="#60a5fa"/>
+      <text x="1034" y="166" font-size="11" fill="#bfdbfe">notification</text>
+      <text x="1022" y="184" font-size="9" fill="#64748b">inbox · read</text>
+    </g>
+
+    <!-- row 3 -->
+    <g>
+      <rect x="548" y="210" width="140" height="54" rx="9" fill="#2dd4bf" fill-opacity="0.08" stroke="#2dd4bf" stroke-opacity="0.45"/>
+      <circle cx="566" cy="228" r="3.5" fill="#2dd4bf"/>
+      <text x="578" y="232" font-size="11" fill="#99f6e4">realtime</text>
+      <text x="566" y="250" font-size="9" fill="#64748b">stomp · redis fan-out</text>
+    </g>
+    <g>
+      <rect x="700" y="210" width="140" height="54" rx="9" fill="#c084fc" fill-opacity="0.08" stroke="#c084fc" stroke-opacity="0.45"/>
+      <circle cx="718" cy="228" r="3.5" fill="#c084fc"/>
+      <text x="730" y="232" font-size="11" fill="#e9d5ff">audit</text>
+      <text x="718" y="250" font-size="9" fill="#64748b">append-only</text>
+    </g>
+    <g>
+      <rect x="852" y="210" width="140" height="54" rx="9" fill="#94a3b8" fill-opacity="0.08" stroke="#94a3b8" stroke-opacity="0.45"/>
+      <circle cx="870" cy="228" r="3.5" fill="#94a3b8"/>
+      <text x="882" y="232" font-size="11" fill="#e2e8f0">team</text>
+      <text x="870" y="250" font-size="9" fill="#64748b">groups · members</text>
+    </g>
+    <g>
+      <rect x="1004" y="210" width="140" height="54" rx="9" fill="#e2e8f0" fill-opacity="0.05" stroke="#64748b" stroke-opacity="0.55" stroke-dasharray="4 3"/>
+      <circle cx="1022" cy="228" r="3.5" fill="#94a3b8"/>
+      <text x="1034" y="232" font-size="11" fill="#cbd5e1">shared</text>
+      <text x="1022" y="250" font-size="9" fill="#64748b">kernel · no context deps</text>
     </g>
   </g>
 
-  <!-- event spine label -->
-  <path d="M1100 276 V296 H620" stroke="#334155" stroke-width="1.2" fill="none"/>
-  <text x="860" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-        font-size="10" fill="#475569">contexts talk through application services only</text>
+  <path d="M548 280 H1144" stroke="#1e293b" stroke-width="1" fill="none"/>
+  <text x="548" y="300" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5"
+        fill="#475569">contexts call each other's application services only · reactions travel through the outbox</text>
 </svg>
