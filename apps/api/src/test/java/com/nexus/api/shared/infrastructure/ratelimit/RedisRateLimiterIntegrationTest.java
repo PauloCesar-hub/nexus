@@ -146,10 +146,10 @@ class RedisRateLimiterIntegrationTest {
     @Test
     void keysExpireOnceTheyAreIndistinguishableFromAFreshKey() {
         String bucket = name();
-        RedisRateLimiter.tokenBucket(instanceA, bucket, 10, 100.0).tryAcquire("k");
-        // 1 token short, refilled at 100/s: equal to a fresh bucket within 10 ms.
+        RedisRateLimiter.tokenBucket(instanceA, bucket, 10, 0.1).tryAcquire("k");
+        // One token short at 0.1/s: allow time for a separate PTTL round trip under load.
         assertThat(instanceA.getExpire("nexus:rl:" + bucket + ":k", java.util.concurrent.TimeUnit.MILLISECONDS))
-                .isBetween(1L, 10L);
+                .isBetween(1L, 10_000L);
 
         String window = name();
         RedisRateLimiter.slidingWindow(instanceA, window, 10, Duration.ofSeconds(30)).tryAcquire("k");
