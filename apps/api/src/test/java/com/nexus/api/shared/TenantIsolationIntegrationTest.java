@@ -152,6 +152,61 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
                 .isEqualTo(before);
     }
 
+    // --- environments (ROADMAP 8.1, ADR-038)
+
+    @Test
+    void readingAnotherTenantsEnvironmentsLooksExactlyLikeANonexistentProject() throws Exception {
+        assertIndistinguishable(
+                get("/projects/" + alice.projectId + "/environments/" + alice.environmentId),
+                get("/projects/" + UUID.randomUUID() + "/environments/" + UUID.randomUUID()));
+        assertIndistinguishable(
+                get("/projects/" + alice.projectId + "/environments"),
+                get("/projects/" + UUID.randomUUID() + "/environments"));
+    }
+
+    /** Bob's OWN project in the path, Alice's environment id: must look like any unknown environment. */
+    @Test
+    void anotherTenantsEnvironmentIdUnderMyOwnProjectIsJustNotFound() throws Exception {
+        MockHttpServletResponse foreign = perform(
+                get("/projects/" + bob.projectId + "/environments/" + alice.environmentId), bob);
+        MockHttpServletResponse unknown = perform(
+                get("/projects/" + bob.projectId + "/environments/" + UUID.randomUUID()), bob);
+        assertThat(foreign.getStatus()).isEqualTo(404).isEqualTo(unknown.getStatus());
+        assertThat(withoutTimestamp(foreign.getContentAsString()))
+                .isEqualTo(withoutTimestamp(unknown.getContentAsString()));
+    }
+
+    @Test
+    void creatingAnEnvironmentInAnotherTenantsProjectIsRejectedAndWritesNothing() throws Exception {
+        int before = count("SELECT count(*) FROM environments WHERE project_id = ?", alice.projectId);
+
+        assertIndistinguishable(
+                json(post("/projects/" + alice.projectId + "/environments"), Map.of("name", "sneaky", "tier", "STAGING")),
+                json(post("/projects/" + UUID.randomUUID() + "/environments"), Map.of("name", "sneaky", "tier", "STAGING")));
+
+        assertThat(count("SELECT count(*) FROM environments WHERE project_id = ?", alice.projectId)).isEqualTo(before);
+    }
+
+    /** Right AND wrong versions, and archive/restore: no check may run before the tenant check. */
+    @Test
+    void changingAnotherTenantsEnvironmentIsRejectedAndLeavesItUntouched() throws Exception {
+        String sql = "SELECT name, tier, archived_at, version, updated_at FROM environments WHERE id = ?";
+        Map<String, Object> before = jdbc.queryForMap(sql, alice.environmentId);
+        long version = ((Number) before.get("version")).longValue();
+        String path = "/projects/" + alice.projectId + "/environments/" + alice.environmentId;
+        String nowhere = "/projects/" + UUID.randomUUID() + "/environments/" + UUID.randomUUID();
+
+        for (long v : new long[] {version, 999}) {
+            assertIndistinguishable(
+                    json(patch(path), Map.of("tier", "DEVELOPMENT", "expectedVersion", v)),
+                    json(patch(nowhere), Map.of("tier", "DEVELOPMENT", "expectedVersion", v)));
+        }
+        assertIndistinguishable(post(path + "/archive"), post(nowhere + "/archive"));
+        assertIndistinguishable(post(path + "/restore"), post(nowhere + "/restore"));
+
+        assertThat(jdbc.queryForMap(sql, alice.environmentId)).isEqualTo(before);
+    }
+
     // --- helpers
 
     /** Same status, same header names and values, same body - ignoring only the timestamp. */
@@ -199,6 +254,8 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
         t.orgId = id(json(post("/organizations"), Map.of("name", name, "slug", name + "-" + suffix)), bearer);
         t.projectId = id(json(post("/projects"), Map.of("organizationId", t.orgId, "name", name, "key", "PRJ")), bearer);
         t.issueId = id(json(post("/issues"), Map.of("projectId", t.projectId, "title", name + " issue")), bearer);
+        t.environmentId = id(json(post("/projects/" + t.projectId + "/environments"),
+                Map.of("name", "production", "tier", "PRODUCTION")), bearer);
         return t;
     }
 
@@ -214,6 +271,7 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
         private UUID orgId;
         private UUID projectId;
         private UUID issueId;
+        private UUID environmentId;
 
         private Tenant(String bearer) {
             this.bearer = bearer;

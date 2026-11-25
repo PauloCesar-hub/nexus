@@ -3,6 +3,10 @@ package com.nexus.api.audit.application.service;
 import com.nexus.api.audit.domain.model.AuditEvent;
 import com.nexus.api.audit.domain.model.AuditEventType;
 import com.nexus.api.audit.domain.repository.AuditEventRepository;
+import com.nexus.api.deployment.application.event.EnvironmentArchived;
+import com.nexus.api.deployment.application.event.EnvironmentCreated;
+import com.nexus.api.deployment.application.event.EnvironmentRestored;
+import com.nexus.api.deployment.application.event.EnvironmentUpdated;
 import com.nexus.api.identity.application.event.AccountDeactivated;
 import com.nexus.api.identity.application.event.EmailVerified;
 import com.nexus.api.identity.application.event.ExternalAccountProvisioned;
@@ -255,6 +259,32 @@ public class AuditRecorder {
     public void on(IssueLabelRemoved e) {
         tenantScoped(null, AuditEventType.ISSUE_LABEL_REMOVED, e.issueId(), meta("labelId", e.labelId()),
                 e.occurredAt());
+    }
+
+    // --- deployment (ROADMAP 8.1). The environment name is user input: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EnvironmentCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_CREATED, e.environmentId(),
+                meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EnvironmentUpdated e) {
+        tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_UPDATED, e.environmentId(),
+                meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EnvironmentArchived e) {
+        tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_ARCHIVED, e.environmentId(),
+                meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(EnvironmentRestored e) {
+        tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_RESTORED, e.environmentId(),
+                meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
     }
 
     // --- helpers

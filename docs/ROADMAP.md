@@ -386,7 +386,10 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 8 - Operations domain (sections 19-20)
 
-- [ ] **8.1 Environments** model (the brief lists "ambientes").
+- [x] **8.1 Environments** model (the brief lists "ambientes"). *(done 2026-11-25,
+      ADR-038: new `deployment` context; per-project environments with a slug
+      name and a tier, version-checked edits, archive/restore, max 50 per
+      project under the project row lock; V22.)*
 - [ ] **8.2 Deployment engine:** command -> outbox -> RabbitMQ -> worker ->
       build -> test -> artifact -> deploy -> health check -> **rollback on
       failure**. Define the deployment state machine; start with a fake/
