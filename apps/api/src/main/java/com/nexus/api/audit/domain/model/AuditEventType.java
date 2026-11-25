@@ -36,6 +36,9 @@ public enum AuditEventType {
     ENVIRONMENT_UPDATED,
     ENVIRONMENT_ARCHIVED,
     ENVIRONMENT_RESTORED,
+    // Deployment engine (ROADMAP 8.2); status changes are made by the worker on behalf of the requester
+    DEPLOYMENT_REQUESTED,
+    DEPLOYMENT_STATUS_CHANGED,
     // Account security (platform level: no tenant, ROADMAP 4.5)
     LOGGED_IN,
     LOGGED_OUT,

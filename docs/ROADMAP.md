@@ -390,7 +390,11 @@ The schema already has most of these tables; no code uses them yet.
       ADR-038: new `deployment` context; per-project environments with a slug
       name and a tier, version-checked edits, archive/restore, max 50 per
       project under the project row lock; V22.)*
-- [ ] **8.2 Deployment engine:** command -> outbox -> RabbitMQ -> worker ->
+- [x] **8.2 Deployment engine:** *(done 2026-11-25, ADR-039: one step per
+      event, decided from current state; conditional UPDATEs; rollback to the
+      last SUCCEEDED release; one in flight per environment (partial unique
+      index); simulated executor driven by semver build metadata; RabbitMQ
+      path tested; V23.)* command -> outbox -> RabbitMQ -> worker ->
       build -> test -> artifact -> deploy -> health check -> **rollback on
       failure**. Define the deployment state machine; start with a fake/
       simulated executor, real integrations later.

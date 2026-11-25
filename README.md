@@ -120,6 +120,7 @@ flowchart LR
 | **Organizations** | Create, list yours, read, manage members, roles and permissions, leave; last-OWNER invariant under a row lock. |
 | **Projects** | Create with a key, choose visibility (`ORGANIZATION` / `PRIVATE`), manage members, archive/restore. |
 | **Issues** | Human keys, filters + keyset listings, partial edits, single assignee, fixed workflow, trash/restore, comments, labels. |
+| **Deployments** | Request -> outbox -> RabbitMQ -> worker; build, test, deploy, verify, automatic rollback to the last good release; one in flight per environment; timeline + audit (simulated executor). |
 | **Environments** | Per-project deployment targets (`production`, `staging-eu`...) with a tier; unique slugs, version-checked edits, archive/restore (Phase 8). |
 | **Audit** | Every state-changing action is recorded in the same transaction; the table refuses `UPDATE`, `DELETE`, `TRUNCATE`. |
 | **Events** | Integration events are written to an outbox in the business transaction and delivered at least once by a polling relay. |
@@ -311,7 +312,7 @@ flowchart LR
         ORG["organization<br/><i>members, roles, permissions</i>"]
         PRJ["project<br/><i>visibility, members, archive</i>"]
         ISS["issue<br/><i>workflow, comments, labels</i>"]
-        DEP["deployment<br/><i>environments</i>"]
+        DEP["deployment<br/><i>environments, deployments</i>"]
         AUD["audit<br/><i>append-only trail, read API</i>"]
         SH["shared<br/><i>security, pagination, errors, mail, outbox</i>"]
     end
@@ -1115,6 +1116,15 @@ Base URL `http://localhost:8080`. Bodies are JSON.
 | `PATCH` | `/projects/{id}/environments/{envId}` | `project.manage`, `expectedVersion` | Rename / change tier |
 | `POST` | `/projects/{id}/environments/{envId}/archive` | `project.manage` | Archive (idempotent) |
 | `POST` | `/projects/{id}/environments/{envId}/restore` | `project.manage` | Restore (idempotent) |
+
+### Deployments (ADR-039)
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/projects/{id}/environments/{envId}/deployments` | write; `project.manage` for PRODUCTION | Request (`202`, QUEUED; a worker runs it). Honours `Idempotency-Key` |
+| `GET` | `/projects/{id}/environments/{envId}/deployments` | visibility | History, newest first, keyset-paginated |
+| `GET` | `/projects/{id}/deployments/{deploymentId}` | visibility | Status + timeline |
+| `POST` | `/projects/{id}/deployments/{deploymentId}/cancel` | requester or `project.manage` | Stop tracking an in-flight deployment |
 
 ### Platform
 
