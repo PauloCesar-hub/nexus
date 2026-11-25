@@ -405,7 +405,10 @@ The schema already has most of these tables; no code uses them yet.
       (e.g. `error_rate > 5%`), `INCIDENT-n` keys, state machine
       OPEN -> ACKNOWLEDGED -> INVESTIGATING -> MITIGATED -> RESOLVED, full
       timeline history.
-- [ ] **8.4 Teams** (listed in the brief's feature set): model and APIs.
+- [x] **8.4 Teams** (listed in the brief's feature set): model and APIs. *(done
+      2026-11-25, ADR-041: organization-scoped teams, `team.manage` for OWNER
+      and ADMIN, idempotent membership bound to the organization membership
+      (cascade, V19 pattern), member cap under the team row lock; V25.)*
 - [ ] **8.5 Automations** (listed in the brief): rules engine, out of scope
       until 8.2/8.3 exist - write an ADR before starting.
 

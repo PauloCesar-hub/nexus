@@ -14,6 +14,12 @@ import com.nexus.api.incident.application.event.AlertRuleDisabled;
 import com.nexus.api.incident.application.event.IncidentNoteAdded;
 import com.nexus.api.incident.application.event.IncidentOpened;
 import com.nexus.api.incident.application.event.IncidentStatusChanged;
+import com.nexus.api.team.application.event.TeamArchived;
+import com.nexus.api.team.application.event.TeamCreated;
+import com.nexus.api.team.application.event.TeamMemberAdded;
+import com.nexus.api.team.application.event.TeamMemberRemoved;
+import com.nexus.api.team.application.event.TeamRestored;
+import com.nexus.api.team.application.event.TeamUpdated;
 import com.nexus.api.identity.application.event.AccountDeactivated;
 import com.nexus.api.identity.application.event.EmailVerified;
 import com.nexus.api.identity.application.event.ExternalAccountProvisioned;
@@ -343,6 +349,40 @@ public class AuditRecorder {
     public void on(AlertRuleDisabled e) {
         tenantScoped(e.organizationId(), AuditEventType.ALERT_RULE_DISABLED, e.alertRuleId(),
                 meta("projectId", e.projectId()), e.occurredAt());
+    }
+
+    // --- teams (ROADMAP 8.4). Names and descriptions are user text: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamCreated e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_CREATED, e.teamId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamUpdated e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_UPDATED, e.teamId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamArchived e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_ARCHIVED, e.teamId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamRestored e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_RESTORED, e.teamId(), meta(), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamMemberAdded e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_MEMBER_ADDED, e.teamId(), meta("userId", e.userId()),
+                e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(TeamMemberRemoved e) {
+        tenantScoped(e.organizationId(), AuditEventType.TEAM_MEMBER_REMOVED, e.teamId(), meta("userId", e.userId()),
+                e.occurredAt());
     }
 
     // --- helpers

@@ -45,6 +45,13 @@ public enum AuditEventType {
     INCIDENT_NOTE_ADDED,
     ALERT_RULE_CREATED,
     ALERT_RULE_DISABLED,
+    // Teams (ROADMAP 8.4)
+    TEAM_CREATED,
+    TEAM_UPDATED,
+    TEAM_ARCHIVED,
+    TEAM_RESTORED,
+    TEAM_MEMBER_ADDED,
+    TEAM_MEMBER_REMOVED,
     // Account security (platform level: no tenant, ROADMAP 4.5)
     LOGGED_IN,
     LOGGED_OUT,
