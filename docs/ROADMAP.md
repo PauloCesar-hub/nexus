@@ -418,7 +418,9 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 9 - Observability (sections 21-22)
 
-- [ ] **9.1** Every request carries `trace_id`, `span_id`, `tenant_id`,
+- [x] **9.1** *(done 2026-11-25, ADR-044: `RequestContextTags` writes MDC + span
+      attributes together; one `nexus.event.delivery` span + timer per delivered
+      event.)* Every request carries `trace_id`, `span_id`, `tenant_id`,
       `user_id` (MDC + trace attributes; log pattern already has trace/span).
 - [ ] **9.2** Add to compose: OpenTelemetry Collector, Prometheus, Grafana,
       Loki, Tempo. Trace across HTTP -> Postgres -> RabbitMQ -> worker ->

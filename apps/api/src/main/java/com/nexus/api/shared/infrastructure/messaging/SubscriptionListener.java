@@ -15,9 +15,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.nexus.api.shared.security.RequestContextTags;
+import com.nexus.api.shared.infrastructure.observability.EventDeliveryObservation;
+import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.listener.api.ChannelAwareMessageListener;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,9 +50,11 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
     private final IntegrationEventTypes types;
     private final TransactionTemplate transactions;
     private final ProcessedEvents processedEvents;
+    private final ObservationRegistry observations;
 
     SubscriptionListener(EventSubscription subscription, IntegrationEventTypes types, TransactionTemplate transactions,
-                         ProcessedEvents processedEvents) {
+                         ProcessedEvents processedEvents, ObservationRegistry observations) {
+        this.observations = observations;
         this.subscription = subscription;
         this.types = types;
         this.transactions = transactions;
@@ -78,10 +82,14 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
             return;
         }
         try {
-            enterContext(message, eventId);
-            // Duplicate deliveries (crash before ack, outbox re-publish) are skipped here (ADR-028).
-            transactions.executeWithoutResult(status ->
-                    processedEvents.consumeOnce(subscription.consumer(), event, eventId));
+            // One span per delivery (9.1), tagged with the event's tenant, actor and id.
+            EventDeliveryObservation.of(observations, message.getMessageProperties().getType(), "broker", eventId)
+                    .observe(() -> {
+                        enterContext(message, eventId);
+                        // Duplicate deliveries (crash before ack, outbox re-publish) are skipped here (ADR-028).
+                        transactions.executeWithoutResult(status ->
+                                processedEvents.consumeOnce(subscription.consumer(), event, eventId));
+                    });
             channel.basicAck(tag, false);
         } catch (RuntimeException failure) {
             boolean exhausted = attempt >= subscription.maxAttempts();
@@ -167,15 +175,14 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
         }
         if (actor != null) {
             CurrentPrincipalHolder.set(new AuthenticatedPrincipal(UUID.fromString(actor.toString())));
-            MDC.put("user_id", actor.toString());
+            RequestContextTags.user(UUID.fromString(actor.toString()));
         }
-        MDC.put("event_id", eventId.toString());
+        RequestContextTags.event(eventId);
     }
 
     private static void clearContext() {
         TenantContext.clear();
         CurrentPrincipalHolder.clear();
-        MDC.remove("user_id");
-        MDC.remove("event_id");
+        RequestContextTags.clearUserAndEvent();
     }
 }
