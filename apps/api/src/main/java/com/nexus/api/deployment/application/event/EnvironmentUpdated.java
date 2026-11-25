@@ -1,11 +1,10 @@
 package com.nexus.api.deployment.application.event;
 
-import com.nexus.api.deployment.domain.model.EnvironmentTier;
 import com.nexus.api.shared.application.event.IntegrationEvent;
 import java.time.Instant;
 import java.util.UUID;
 
-/** An environment was updated (ADR-038). Ids and the tier only: the name is user input. */
-public record EnvironmentUpdated(UUID organizationId, UUID projectId, UUID environmentId, EnvironmentTier tier,
+/** An environment was updated (ADR-038). Ids and the tier (an enum NAME: integration events never carry another context's domain types, R6). */
+public record EnvironmentUpdated(UUID organizationId, UUID projectId, UUID environmentId, String tier,
                               Instant occurredAt) implements IntegrationEvent {
 }

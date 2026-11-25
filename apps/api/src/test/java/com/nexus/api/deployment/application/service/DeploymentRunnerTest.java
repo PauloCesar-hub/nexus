@@ -63,7 +63,7 @@ class DeploymentRunnerTest {
     }
 
     private DeploymentStatusChanged reached(Deployment d, DeploymentStatus to) {
-        return new DeploymentStatusChanged(org, project, environment.id(), d.id(), null, to, null, Instant.now());
+        return new DeploymentStatusChanged(org, project, environment.id(), d.id(), null, to.name(), null, Instant.now());
     }
 
     private DeploymentStatusChanged onlyPublished() {
@@ -78,7 +78,7 @@ class DeploymentRunnerTest {
         verify(deployments).transition(eq(d.id()), eq(DeploymentStatus.QUEUED), eq(DeploymentStatus.BUILDING),
                 isNull(), isNull(), any());
         verifyNoInteractions(executor);
-        assertThat(onlyPublished().to()).isEqualTo(DeploymentStatus.BUILDING);
+        assertThat(onlyPublished().to()).isEqualTo("BUILDING");
     }
 
     @Test
@@ -87,8 +87,8 @@ class DeploymentRunnerTest {
         when(executor.execute(eq(DeploymentStep.TEST), any())).thenReturn(true);
         runner.consume(reached(d, DeploymentStatus.TESTING), UUID.randomUUID());
         DeploymentStatusChanged next = onlyPublished();
-        assertThat(next.from()).isEqualTo(DeploymentStatus.TESTING);
-        assertThat(next.to()).isEqualTo(DeploymentStatus.DEPLOYING);
+        assertThat(next.from()).isEqualTo("TESTING");
+        assertThat(next.to()).isEqualTo("DEPLOYING");
         assertThat(next.failedStep()).isNull();
     }
 
@@ -116,8 +116,8 @@ class DeploymentRunnerTest {
         when(executor.execute(eq(DeploymentStep.BUILD), any())).thenReturn(false);
         runner.consume(reached(d, DeploymentStatus.BUILDING), UUID.randomUUID());
         verify(deployments, never()).lastSucceeded(any(), any());
-        assertThat(onlyPublished().to()).isEqualTo(DeploymentStatus.FAILED);
-        assertThat(onlyPublished().failedStep()).isEqualTo(DeploymentStep.BUILD);
+        assertThat(onlyPublished().to()).isEqualTo("FAILED");
+        assertThat(onlyPublished().failedStep()).isEqualTo("BUILD");
         assertThat(meters.counter("nexus.deployments.finished", "status", "FAILED").count()).isEqualTo(1);
     }
 
@@ -130,7 +130,7 @@ class DeploymentRunnerTest {
         runner.consume(reached(d, DeploymentStatus.VERIFYING), UUID.randomUUID());
         verify(deployments).transition(eq(d.id()), eq(DeploymentStatus.VERIFYING), eq(DeploymentStatus.ROLLING_BACK),
                 eq(DeploymentStep.VERIFY), eq(previous.id()), any());
-        assertThat(onlyPublished().to()).isEqualTo(DeploymentStatus.ROLLING_BACK);
+        assertThat(onlyPublished().to()).isEqualTo("ROLLING_BACK");
     }
 
     @Test
@@ -139,7 +139,7 @@ class DeploymentRunnerTest {
         when(executor.execute(eq(DeploymentStep.DEPLOY), any())).thenReturn(false);
         when(deployments.lastSucceeded(environment.id(), d.id())).thenReturn(Optional.empty());
         runner.consume(reached(d, DeploymentStatus.DEPLOYING), UUID.randomUUID());
-        assertThat(onlyPublished().to()).isEqualTo(DeploymentStatus.FAILED);
+        assertThat(onlyPublished().to()).isEqualTo("FAILED");
     }
 
     @Test
@@ -157,7 +157,7 @@ class DeploymentRunnerTest {
             return true;
         });
         runner.consume(reached(d, DeploymentStatus.ROLLING_BACK), UUID.randomUUID());
-        assertThat(onlyPublished().to()).isEqualTo(DeploymentStatus.ROLLED_BACK);
+        assertThat(onlyPublished().to()).isEqualTo("ROLLED_BACK");
     }
 
     @Test

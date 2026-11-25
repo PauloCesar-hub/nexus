@@ -279,25 +279,25 @@ public class AuditRecorder {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(EnvironmentCreated e) {
         tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_CREATED, e.environmentId(),
-                meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
+                meta("projectId", e.projectId(), "tier", e.tier()), e.occurredAt());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(EnvironmentUpdated e) {
         tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_UPDATED, e.environmentId(),
-                meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
+                meta("projectId", e.projectId(), "tier", e.tier()), e.occurredAt());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(EnvironmentArchived e) {
         tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_ARCHIVED, e.environmentId(),
-                meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
+                meta("projectId", e.projectId(), "tier", e.tier()), e.occurredAt());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(EnvironmentRestored e) {
         tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_RESTORED, e.environmentId(),
-                meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
+                meta("projectId", e.projectId(), "tier", e.tier()), e.occurredAt());
     }
 
     // --- deployment engine (ROADMAP 8.2). The release is user input: not recorded.
@@ -311,9 +311,9 @@ public class AuditRecorder {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(DeploymentStatusChanged e) {
         Map<String, Object> metadata = meta("projectId", e.projectId(), "environmentId", e.environmentId(),
-                "from", e.from().name(), "to", e.to().name());
+                "from", e.from(), "to", e.to());
         if (e.failedStep() != null) {
-            metadata.put("failedStep", e.failedStep().name());
+            metadata.put("failedStep", e.failedStep());
         }
         tenantScoped(e.organizationId(), AuditEventType.DEPLOYMENT_STATUS_CHANGED, e.deploymentId(), metadata,
                 e.occurredAt());
@@ -324,13 +324,13 @@ public class AuditRecorder {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(IncidentOpened e) {
         tenantScoped(e.organizationId(), AuditEventType.INCIDENT_OPENED, e.incidentId(), meta("projectId",
-                e.projectId(), "severity", e.severity().name(), "source", e.source().name()), e.occurredAt());
+                e.projectId(), "severity", e.severity(), "source", e.source()), e.occurredAt());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(IncidentStatusChanged e) {
         tenantScoped(e.organizationId(), AuditEventType.INCIDENT_STATUS_CHANGED, e.incidentId(), meta("projectId",
-                e.projectId(), "from", e.from().name(), "to", e.to().name()), e.occurredAt());
+                e.projectId(), "from", e.from(), "to", e.to()), e.occurredAt());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -342,7 +342,7 @@ public class AuditRecorder {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(AlertRuleCreated e) {
         tenantScoped(e.organizationId(), AuditEventType.ALERT_RULE_CREATED, e.alertRuleId(),
-                meta("projectId", e.projectId(), "severity", e.severity().name()), e.occurredAt());
+                meta("projectId", e.projectId(), "severity", e.severity()), e.occurredAt());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

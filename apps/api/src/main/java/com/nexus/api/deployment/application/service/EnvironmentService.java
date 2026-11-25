@@ -69,7 +69,7 @@ public class EnvironmentService {
         Environment saved = environments.save(
                 Environment.create(project.organizationId(), project.id(), name, tier, Instant.now()));
         events.publishEvent(new EnvironmentCreated(saved.organizationId(), saved.projectId(), saved.id(),
-                saved.tier(), Instant.now()));
+                saved.tier().name(), Instant.now()));
         return saved;
     }
 
@@ -84,7 +84,7 @@ public class EnvironmentService {
         environment.update(name, tier, Instant.now());
         Environment saved = environments.save(environment);   // @Version also guards the race after this read
         events.publishEvent(new EnvironmentUpdated(saved.organizationId(), saved.projectId(), saved.id(),
-                saved.tier(), Instant.now()));
+                saved.tier().name(), Instant.now()));
         return saved;
     }
 
@@ -97,7 +97,7 @@ public class EnvironmentService {
         }
         Environment saved = environments.save(environment);
         events.publishEvent(new EnvironmentArchived(saved.organizationId(), saved.projectId(), saved.id(),
-                saved.tier(), Instant.now()));
+                saved.tier().name(), Instant.now()));
         return saved;
     }
 
@@ -110,7 +110,7 @@ public class EnvironmentService {
         }
         Environment saved = environments.save(environment);
         events.publishEvent(new EnvironmentRestored(saved.organizationId(), saved.projectId(), saved.id(),
-                saved.tier(), Instant.now()));
+                saved.tier().name(), Instant.now()));
         return saved;
     }
 

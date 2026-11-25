@@ -54,8 +54,8 @@ public class AlertRuleService {
         Instant now = Instant.now();
         AlertRule rule = rules.save(AlertRule.create(project.organizationId(), project.id(), environmentId, metric,
                 comparator, threshold, severity, callerId, now));
-        events.publishEvent(new AlertRuleCreated(rule.organizationId(), rule.projectId(), rule.id(), rule.severity(),
-                now));
+        events.publishEvent(new AlertRuleCreated(rule.organizationId(), rule.projectId(), rule.id(),
+                rule.severity().name(), now));
         return rule;
     }
 
