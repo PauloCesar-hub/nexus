@@ -87,8 +87,9 @@ promises a Kafka comparison; it is in `docs/learning/rabbitmq-vs-kafka.md`.
   the queue, so a long delay would block shorter ones behind it.
 
 ### Configuration
-- `nexus.messaging.enabled` (default `true`) switches off the broker
-  entirely. With it off, the relay only delivers locally, as before.
+- `nexus.messaging.enabled=true` enables the broker. The relay delivers
+  locally by default. Set `NEXUS_MESSAGING_ENABLED=true` in the shell or
+  `.env` to enable it for both application containers in Compose.
 - Credentials and host come from `NEXUS_RABBIT_*`; the `docker` profile uses
   the compose service.
 - Integration tests run with messaging off. `MessagingIntegrationTest`

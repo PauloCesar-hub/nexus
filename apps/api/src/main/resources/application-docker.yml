@@ -9,10 +9,8 @@ spring:
     redis:
       host: redis
 
-# OTLP export intentionally not configured: docker-compose has no
-# otel-collector service yet (ROADMAP Phase 9). When it is added, restore:
-# management.opentelemetry.tracing.export.otlp.endpoint: http://otel-collector:4318/v1/traces
-# management.otlp.metrics.export.enabled: true   (+ management.otlp.metrics.export.url)
+# Set NEXUS_SPRING_PROFILES=docker,otel and enable the observability Compose
+# profile to export traces, metrics and logs to the local collector.
 
 # Keycloak from docker compose (ADR-021). Keys are fetched over the compose
 # network (plain HTTP, allowed explicitly); tokens are issued for localhost:8180.

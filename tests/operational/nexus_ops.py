@@ -619,7 +619,7 @@ def postgres_recovery(lab):
                 raise AssertionError((status, code))
             return None
 
-        after_restart = eventually(retry, seconds=360, interval=2)
+        after_restart = eventually(retry, seconds=lab.args.postgres_retry_deadline, interval=2)
         assert incident(lab, key) == (201, after_restart, "true")
         lab.emit("postgres_retry_succeeded", operation=key, seconds=round(time.monotonic() - begin_retry, 2),
                  attempts=dict(attempts))
@@ -701,6 +701,8 @@ def main():
     parser.add_argument("--requests-per-client", type=float, default=2)
     parser.add_argument("--stage-seconds", type=int, default=30)
     parser.add_argument("--event-burst", type=int, default=1000)
+    parser.add_argument("--postgres-retry-deadline", type=int, default=30,
+                        help="maximum seconds to accept the same operation after PostgreSQL recovery")
     parser.add_argument("--faults", nargs="+", choices=["rabbit", "worker", "postgres"],
                         default=["rabbit", "worker", "postgres"])
     parser.add_argument("--soak-seconds", type=int, default=7200)
@@ -711,7 +713,7 @@ def main():
     args = parser.parse_args()
     if (args.users < (2 if args.only in ("all", "chaos") and "rabbit" in args.faults else 1) or args.event_burst < 0 or not math.isfinite(args.requests_per_client)
             or args.requests_per_client <= 0 or not all(1 <= n <= 512 for n in args.steps + args.paced_steps)) or min(
-            args.stage_seconds, args.soak_interval, args.soak_rps) < 1 or args.soak_seconds < 0:
+            args.stage_seconds, args.soak_interval, args.soak_rps, args.postgres_retry_deadline) < 1 or args.soak_seconds < 0:
         parser.error("invalid user count, concurrency or duration")
     if args.websocket and shutil.which("node") is None:
         parser.error("--websocket requires Node.js 22 or later")
