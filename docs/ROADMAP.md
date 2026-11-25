@@ -373,7 +373,7 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 7 - Rate limiting (section 18)
 
-- [ ] **7.1** Three in-memory implementations: fixed window, sliding window,
+- [x] **7.1** Three in-memory implementations: fixed window, sliding window,
       token bucket; unit-tested and benchmarked against each other.
 - [ ] **7.2** Redis-backed distributed limiter (Lua script for atomicity),
       applied per user / per tenant / per IP; `429` with `Retry-After`.
