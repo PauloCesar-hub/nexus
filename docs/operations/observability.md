@@ -32,3 +32,15 @@ Useful starting points:
 
 Every Postgres statement is a span (SQL with `?`, never values). Sampling is
 100 % locally (`management.tracing.sampling.probability`).
+
+## Dashboards (ROADMAP 9.3, ADR-046)
+
+Grafana opens on **Nexus - API**. The folder "Nexus" also has **Database**,
+**Redis and caches** and **RabbitMQ**. They are provisioned from
+`infra/observability/grafana/provisioning/dashboards/nexus/*.json` and
+read-only in the UI: change the JSON in a PR.
+
+The infrastructure panels come from `postgres-exporter`, `redis-exporter` and
+RabbitMQ's own Prometheus plugin (`/metrics/per-object`), all in the
+`observability` profile. A `.dlq` queue with messages in it means an event
+failed every retry and needs a human.
