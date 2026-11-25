@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-050).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-051).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -177,6 +177,14 @@ if you change a rule here, change the test.
   tools are read-only wrappers over application services called with the END
   USER's principal; tool calls are untrusted input; tenant text goes in TOOL
   messages, never the system prompt.
+- Assistant (ADR-050): `POST /projects/{id}/assistant/questions`. The scope
+  (org, project, caller) is fixed by the SERVER - no tool takes an id. Tools are
+  the closed `AssistantTool` enum over each context's read model
+  (`*SummaryQuery`/`*Digest`), which checks the caller's access with BOOLEANS
+  and returns `empty()` (never caught exceptions). The model loop runs with NO
+  transaction (`LongRunningEndpoints` skips the Idempotency-Key transaction);
+  a new slow endpoint goes there too. New tool = enum entry + read model with
+  its own access check + tests (scripted-model integration test).
 - Invariants spanning several rows (e.g. "at least one OWNER") are checked
   under a row lock of the aggregate root (`lockById`, SELECT ... FOR UPDATE),
   and permissions are re-checked under that lock (ADR-013).

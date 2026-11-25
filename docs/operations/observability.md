@@ -53,6 +53,9 @@ With `NEXUS_AI_PROVIDER=ollama`, every model call is timed as
 `tool_calls`, or a failure reason (`timeout`, `connection`, `http_status`,
 `too_large`, `unreadable`). Token usage is `nexus.ai.tokens{provider, model, kind}`.
 Prompts and replies are never logged, traced or tagged: they are tenant data.
+Each assistant tool call counts in `nexus.ai.tool.calls{tool, outcome}`. Many
+`forbidden` or `invalid_arguments` outcomes can mean someone is trying prompt
+injection.
 
 ## Alerts -> incidents (ROADMAP 9.4, ADR-047)
 

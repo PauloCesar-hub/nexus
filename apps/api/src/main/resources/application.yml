@@ -172,6 +172,16 @@ nexus:
       connect-timeout: 2s
       request-timeout: ${NEXUS_AI_REQUEST_TIMEOUT:60s}   # the WHOLE exchange, body included
       max-response-bytes: 1048576
+    # ROADMAP 10.2 / ADR-050: POST /projects/{id}/assistant/questions
+    assistant:
+      max-concurrent: ${NEXUS_AI_MAX_CONCURRENT:4}   # per instance; beyond -> 503 ai_busy
+      per-user:                                       # its own budget: a question costs seconds of model time
+        capacity: 10
+        refill-per-second: 0.1
+      max-rounds: 4            # model calls with tools, then one without to force an answer
+      max-tool-calls: 8        # per question
+      max-tool-result-chars: 16000
+      max-answer-tokens: 512
   mail:
     from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
   # Where the (future) web app lives: links in e-mails point there.
