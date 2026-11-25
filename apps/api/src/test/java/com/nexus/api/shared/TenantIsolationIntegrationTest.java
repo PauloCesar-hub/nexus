@@ -207,6 +207,50 @@ class TenantIsolationIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(jdbc.queryForMap(sql, alice.environmentId)).isEqualTo(before);
     }
 
+    // --- deployments (ROADMAP 8.2, ADR-039)
+
+    @Test
+    void readingAnotherTenantsDeploymentsLooksExactlyLikeANonexistentProject() throws Exception {
+        String deployment = aliceDeployment();
+        assertIndistinguishable(
+                get("/projects/" + alice.projectId + "/deployments/" + deployment),
+                get("/projects/" + UUID.randomUUID() + "/deployments/" + UUID.randomUUID()));
+        assertIndistinguishable(
+                get("/projects/" + alice.projectId + "/environments/" + alice.environmentId + "/deployments"),
+                get("/projects/" + UUID.randomUUID() + "/environments/" + UUID.randomUUID() + "/deployments"));
+    }
+
+    @Test
+    void deployingToAnotherTenantsEnvironmentIsRejectedAndWritesNothing() throws Exception {
+        int before = count("SELECT count(*) FROM deployments WHERE environment_id = ?", alice.environmentId);
+        assertIndistinguishable(
+                json(post("/projects/" + alice.projectId + "/environments/" + alice.environmentId + "/deployments"),
+                        Map.of("release", "1.0.0")),
+                json(post("/projects/" + UUID.randomUUID() + "/environments/" + UUID.randomUUID() + "/deployments"),
+                        Map.of("release", "1.0.0")));
+        assertThat(count("SELECT count(*) FROM deployments WHERE environment_id = ?", alice.environmentId))
+                .isEqualTo(before);
+    }
+
+    @Test
+    void cancellingAnotherTenantsDeploymentIsRejectedAndLeavesItRunning() throws Exception {
+        String deployment = aliceDeployment();
+        String sql = "SELECT status, version, updated_at FROM deployments WHERE id = ?::uuid";
+        Map<String, Object> before = jdbc.queryForMap(sql, deployment);
+        assertIndistinguishable(
+                post("/projects/" + alice.projectId + "/deployments/" + deployment + "/cancel"),
+                post("/projects/" + UUID.randomUUID() + "/deployments/" + UUID.randomUUID() + "/cancel"));
+        assertThat(jdbc.queryForMap(sql, deployment)).isEqualTo(before);
+    }
+
+    /** A QUEUED deployment of Alice's (the relay is off in tests: it stays queued). */
+    private String aliceDeployment() throws Exception {
+        MockHttpServletResponse accepted = perform(json(post("/projects/" + alice.projectId + "/environments/"
+                + alice.environmentId + "/deployments"), Map.of("release", "1.0.0")), alice);
+        assertThat(accepted.getStatus()).as(accepted.getContentAsString()).isEqualTo(202);
+        return objectMapper.readTree(accepted.getContentAsString()).get("id").asString();
+    }
+
     // --- helpers
 
     /** Same status, same header names and values, same body - ignoring only the timestamp. */

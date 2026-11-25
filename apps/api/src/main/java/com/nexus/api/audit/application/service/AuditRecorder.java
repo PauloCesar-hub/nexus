@@ -3,6 +3,8 @@ package com.nexus.api.audit.application.service;
 import com.nexus.api.audit.domain.model.AuditEvent;
 import com.nexus.api.audit.domain.model.AuditEventType;
 import com.nexus.api.audit.domain.repository.AuditEventRepository;
+import com.nexus.api.deployment.application.event.DeploymentRequested;
+import com.nexus.api.deployment.application.event.DeploymentStatusChanged;
 import com.nexus.api.deployment.application.event.EnvironmentArchived;
 import com.nexus.api.deployment.application.event.EnvironmentCreated;
 import com.nexus.api.deployment.application.event.EnvironmentRestored;
@@ -285,6 +287,25 @@ public class AuditRecorder {
     public void on(EnvironmentRestored e) {
         tenantScoped(e.organizationId(), AuditEventType.ENVIRONMENT_RESTORED, e.environmentId(),
                 meta("projectId", e.projectId(), "tier", e.tier().name()), e.occurredAt());
+    }
+
+    // --- deployment engine (ROADMAP 8.2). The release is user input: not recorded.
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(DeploymentRequested e) {
+        tenantScoped(e.organizationId(), AuditEventType.DEPLOYMENT_REQUESTED, e.deploymentId(),
+                meta("projectId", e.projectId(), "environmentId", e.environmentId()), e.occurredAt());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(DeploymentStatusChanged e) {
+        Map<String, Object> metadata = meta("projectId", e.projectId(), "environmentId", e.environmentId(),
+                "from", e.from().name(), "to", e.to().name());
+        if (e.failedStep() != null) {
+            metadata.put("failedStep", e.failedStep().name());
+        }
+        tenantScoped(e.organizationId(), AuditEventType.DEPLOYMENT_STATUS_CHANGED, e.deploymentId(), metadata,
+                e.occurredAt());
     }
 
     // --- helpers

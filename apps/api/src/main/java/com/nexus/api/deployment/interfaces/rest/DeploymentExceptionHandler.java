@@ -1,5 +1,6 @@
 package com.nexus.api.deployment.interfaces.rest;
 
+import com.nexus.api.deployment.application.service.DeploymentNotFoundException;
 import com.nexus.api.deployment.application.service.EnvironmentNameTakenException;
 import com.nexus.api.deployment.application.service.EnvironmentNotFoundException;
 import com.nexus.api.deployment.application.service.EnvironmentVersionConflictException;
@@ -15,10 +16,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Domain exceptions of the deployment context (layer 2). 403 forbidden, 409
- * project_archived / environment_archived / environment_limit_reached and 400
+ * project_archived / environment_archived / environment_limit_reached /
+ * deployment_in_progress / deployment_finished and 400
  * invalid_request are mapped globally.
  */
-@RestControllerAdvice(assignableTypes = EnvironmentsController.class)
+@RestControllerAdvice(assignableTypes = {EnvironmentsController.class, DeploymentsController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 10) // after FrameworkExceptionHandler, see its Javadoc
 public class DeploymentExceptionHandler {
 
@@ -33,6 +35,12 @@ public class DeploymentExceptionHandler {
     public ResponseEntity<Map<String, Object>> onNotFound(EnvironmentNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "environment_not_found", ex.getMessage()));
+    }
+
+    @ExceptionHandler(DeploymentNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> onDeploymentNotFound(DeploymentNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ProblemResponse.of(HttpStatus.NOT_FOUND, "deployment_not_found", ex.getMessage()));
     }
 
     @ExceptionHandler(EnvironmentNameTakenException.class)
