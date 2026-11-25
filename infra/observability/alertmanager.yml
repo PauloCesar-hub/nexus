@@ -1,0 +1,20 @@
+# ROADMAP 9.4 / ADR-047: every alert goes to Nexus, which opens (or notes) an incident.
+# The token is written to /tmp/nexus-token at container start from NEXUS_ALERTMANAGER_TOKEN
+# (Alertmanager does not expand env vars) - it never lives in this file.
+route:
+  receiver: nexus
+  group_by: [alertname, job, queue]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: nexus
+    webhook_configs:
+      - url: http://api:8080/integrations/alertmanager
+        send_resolved: true
+        max_alerts: 100
+        http_config:
+          authorization:
+            type: NexusWebhook   # not Bearer: the API treats every Bearer credential as a JWT
+            credentials_file: /tmp/nexus-token

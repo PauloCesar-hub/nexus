@@ -62,6 +62,16 @@ public class IncidentRepositoryAdapter implements IncidentRepository {
     }
 
     @Override
+    public Optional<Incident> findUnresolvedByAlert(UUID organizationId, String fingerprint) {
+        return entityManager.createQuery("select i from Incident i where i.organizationId = :org "
+                        + "and i.alertFingerprint = :fp "
+                        + "and i.status <> com.nexus.api.incident.domain.model.IncidentStatus.RESOLVED", Incident.class)
+                .setParameter("org", organizationId)
+                .setParameter("fp", fingerprint)
+                .getResultStream().findFirst();
+    }
+
+    @Override
     public boolean changeStatus(UUID id, long expectedVersion, IncidentStatus to, Instant now) {
         Timestamp at = Timestamp.from(now);
         String target = to.name();

@@ -101,6 +101,21 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-opentelemetry</artifactId>
     </dependency>
+    <!-- 9.2 / ADR-045: a span per JDBC statement, so Postgres shows up inside the request's trace.
+         Boot 4 has no JDBC observation of its own; this is the library Boot's docs point to. -->
+    <!-- 9.2 / ADR-045: bridges Logback to OpenTelemetry, so log records reach Loki WITH their trace and
+         user/tenant/event ids (exported only under the otel profile). Boot does not manage it: 2.34.0-alpha
+         is the instrumentation release built on OpenTelemetry 1.68.0 - the SDK Boot 4.2 ships. Bump together. -->
+    <dependency>
+      <groupId>io.opentelemetry.instrumentation</groupId>
+      <artifactId>opentelemetry-logback-appender-1.0</artifactId>
+      <version>2.34.0-alpha</version>
+    </dependency>
+    <dependency>
+      <groupId>net.ttddyy.observation</groupId>
+      <artifactId>datasource-micrometer-spring-boot</artifactId>
+      <version>2.3.1</version>
+    </dependency>
 
 
     <!--

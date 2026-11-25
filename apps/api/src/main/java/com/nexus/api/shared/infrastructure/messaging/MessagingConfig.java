@@ -68,6 +68,7 @@ public class MessagingConfig {
     SmartLifecycle subscriptionContainers(List<EventSubscription> subscriptions, ConnectionFactory connectionFactory,
                                           IntegrationEventTypes types, TransactionTemplate transactions,
                                           ProcessedEvents processedEvents,
+                                          org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observations,
                                           RuntimeRoles roles,
                                           @Value("${spring.rabbitmq.listener.simple.auto-startup:true}") boolean autoStart) {
         List<SimpleMessageListenerContainer> containers = new ArrayList<>();
@@ -77,7 +78,8 @@ public class MessagingConfig {
             container.setAcknowledgeMode(AcknowledgeMode.MANUAL);
             container.setPrefetchCount(10);
             container.setDefaultRequeueRejected(false);
-            container.setMessageListener(new SubscriptionListener(s, types, transactions, processedEvents));
+            container.setMessageListener(new SubscriptionListener(s, types, transactions, processedEvents,
+                    observations.getIfAvailable(() -> io.micrometer.observation.ObservationRegistry.NOOP)));
             container.afterPropertiesSet();
             containers.add(container);
         }

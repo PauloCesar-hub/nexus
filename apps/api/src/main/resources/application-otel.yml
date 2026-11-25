@@ -1,0 +1,27 @@
+# ROADMAP 9.2 / ADR-045: export traces, metrics and logs to the OpenTelemetry
+# Collector (docker compose --profile observability). Opt-in, so nothing tries
+# to export (and logs "Failed to export") when the collector is not running:
+#   compose:  NEXUS_SPRING_PROFILES=docker,otel docker compose --profile app --profile observability up -d
+#   IDE:      --spring.profiles.active=dev,otel  (NEXUS_OTEL_COLLECTOR=localhost)
+# With `otel` the development JWT secret is REFUSED (JwtSecretGuard: only pure dev/test may use it):
+# set NEXUS_JWT_SECRET (>= 32 random bytes) even locally.
+nexus:
+  otel:
+    collector: ${NEXUS_OTEL_COLLECTOR:otel-collector}
+
+management:
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://${nexus.otel.collector}:4318/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: http://${nexus.otel.collector}:4318/v1/logs
+  otlp:
+    metrics:
+      export:
+        enabled: true
+        url: http://${nexus.otel.collector}:4318/v1/metrics
+        step: 15s

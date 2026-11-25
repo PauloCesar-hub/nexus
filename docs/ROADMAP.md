@@ -418,16 +418,26 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 9 - Observability (sections 21-22)
 
-- [ ] **9.1** Every request carries `trace_id`, `span_id`, `tenant_id`,
+**Status 2026-11-25: all done (9.1-9.5).**
+
+- [x] **9.1** *(done 2026-11-25, ADR-044: `RequestContextTags` writes MDC + span
+      attributes together; one `nexus.event.delivery` span + timer per delivered
+      event.)* Every request carries `trace_id`, `span_id`, `tenant_id`,
       `user_id` (MDC + trace attributes; log pattern already has trace/span).
-- [ ] **9.2** Add to compose: OpenTelemetry Collector, Prometheus, Grafana,
+- [x] **9.2** *(done 2026-11-25, ADR-045: W3C traceparent through outbox (V27) and
+      AMQP; JDBC + Lettuce spans; `otel` profile exports traces/metrics/logs; compose
+      profile `observability`; verified live in Tempo, Prometheus and Loki.)* Add to compose: OpenTelemetry Collector, Prometheus, Grafana,
       Loki, Tempo. Trace across HTTP -> Postgres -> RabbitMQ -> worker ->
       Redis.
-- [ ] **9.3** Dashboards: API (rps, p50/p95/p99, errors), DB (connections,
+- [x] **9.3** *(done 2026-11-25, ADR-046: postgres/redis exporters + rabbitmq_prometheus;
+      4 provisioned dashboards, every one of the 39 queries proven against live data.)* Dashboards: API (rps, p50/p95/p99, errors), DB (connections,
       query latency, locks, slow queries), Redis (hit rate, memory, ops),
       RabbitMQ (queue depth, consumer/publish rate, retries, DLQ).
-- [ ] **9.4** Alert rules feeding Incident auto-creation (8.3).
-- [ ] **9.5** Custom business metrics (issues created, conflicts 409, login
+- [x] **9.4** Alert rules feeding Incident auto-creation (8.3). *(done 2026-11-25, ADR-047:
+      6 Prometheus rules -> Alertmanager -> `POST /integrations/alertmanager` (own token scheme)
+      -> incidents in the operations project; one unresolved per alert; verified live.)*
+- [x] **9.5** *(done 2026-11-25, ADR-048: `nexus.business.events{type}` from every integration event,
+      after commit; `nexus.api.errors{status,code}` from every error body; Business dashboard.)* Custom business metrics (issues created, conflicts 409, login
       failures, cache hits).
 
 ## Phase 10 - AI (sections 23-24) - only after the above

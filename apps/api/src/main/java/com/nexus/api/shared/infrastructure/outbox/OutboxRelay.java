@@ -18,9 +18,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import com.nexus.api.shared.security.RequestContextTags;
+import com.nexus.api.shared.infrastructure.observability.EventDeliveryObservation;
+import com.nexus.api.shared.infrastructure.observability.TraceParents;
+import io.opentelemetry.context.Scope;
+import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -63,6 +67,7 @@ public class OutboxRelay {
     private final int batchSize;
     private final int maxAttempts;
     private final Duration retention;
+    private ObservationRegistry observations = ObservationRegistry.NOOP;
 
     public OutboxRelay(JdbcTemplate jdbc, TransactionTemplate transactions, IntegrationEventTypes types,
                        List<IntegrationEventConsumer> consumers, ObjectProvider<EventBroker> broker,
@@ -87,6 +92,12 @@ public class OutboxRelay {
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
         this.retention = retention;
+    }
+
+    /** Optional: without a registry (unit tests), deliveries are not observed. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setObservations(ObservationRegistry observations) {
+        this.observations = observations;
     }
 
     @Scheduled(fixedDelayString = "${nexus.outbox.relay.poll-interval:500ms}")
@@ -137,7 +148,7 @@ public class OutboxRelay {
     }
 
     private record Claimed(UUID id, String type, String payload, UUID tenantId, UUID actorId, int attempt,
-                           boolean exhausted, Instant occurredAt) {
+                           boolean exhausted, Instant occurredAt, String traceParent) {
     }
 
     /** True if a row was reserved, even when processing must be retried. */
@@ -151,8 +162,11 @@ public class OutboxRelay {
             return true;
         }
 
-        try {
-            transactions.executeWithoutResult(status -> deliver(row));
+        try (Scope parent = TraceParents.resume(row.traceParent())) {
+            // One span per event (9.1), a CHILD of the request that wrote it (9.2), tagged with its
+            // tenant, actor and id.
+            EventDeliveryObservation.of(observations, row.type(), "outbox", row.id())
+                    .observe(() -> transactions.executeWithoutResult(status -> deliver(row)));
         } catch (RuntimeException consumerFailure) {
             recordFailure(row, consumerFailure);
         } finally {
@@ -174,11 +188,11 @@ public class OutboxRelay {
                     dead_at = CASE WHEN e.attempts >= ? THEN now() END
                 FROM claim WHERE e.id = claim.id
                 RETURNING e.id, e.event_type, e.payload::text, e.tenant_id, e.actor_id, e.attempts,
-                          e.dead_at IS NOT NULL, e.occurred_at
+                          e.dead_at IS NOT NULL, e.occurred_at, e.trace_parent
                 """,
                 (rs, i) -> new Claimed(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
                         rs.getObject(4, UUID.class), rs.getObject(5, UUID.class), rs.getInt(6), rs.getBoolean(7),
-                        rs.getTimestamp(8).toInstant()),
+                        rs.getTimestamp(8).toInstant(), rs.getString(9)),
                 maxAttempts, CLAIM_LEASE.toSeconds(), maxAttempts).stream().findFirst().orElse(null);
     }
 
@@ -267,16 +281,15 @@ public class OutboxRelay {
         }
         if (row.actorId() != null) {
             CurrentPrincipalHolder.set(new AuthenticatedPrincipal(row.actorId()));
-            MDC.put("user_id", row.actorId().toString());
+            RequestContextTags.user(row.actorId());
         }
-        MDC.put("event_id", row.id().toString());
+        RequestContextTags.event(row.id());
     }
 
     private static void clearContext() {
         TenantContext.clear();
         CurrentPrincipalHolder.clear();
-        MDC.remove("user_id");
-        MDC.remove("event_id");
+        RequestContextTags.clearUserAndEvent();
     }
 
     /** For operators/tests: pending (not delivered, not dead) events. */

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ROADMAP 9.2 / ADR-045. Boot's defaults + console, unchanged (same pattern, including
+  trace/span and user/tenant from logging.pattern.level), PLUS the OpenTelemetry bridge:
+  every record also goes to the OpenTelemetry SDK, which exports it to the collector ->
+  Loki only when an OTLP logs endpoint is configured (the `otel` profile). The record
+  carries its trace context, and user_id / tenant_id / event_id (ids only, ADR-044).
+-->
+<configuration>
+  <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+  <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+  <appender name="OTEL" class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender">
+    <captureMdcAttributes>user_id,tenant_id,event_id</captureMdcAttributes>
+    <captureCodeAttributes>false</captureCodeAttributes>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+    <appender-ref ref="OTEL"/>
+  </root>
+</configuration>

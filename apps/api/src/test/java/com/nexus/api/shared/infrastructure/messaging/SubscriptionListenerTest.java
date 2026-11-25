@@ -35,7 +35,7 @@ class SubscriptionListenerTest {
         EventSubscription subscription = new EventSubscription("probe", List.of("issue.IssueCreated"),
                 mock(IntegrationEventConsumer.class), 3, Duration.ofMillis(200));
         SubscriptionListener listener = new SubscriptionListener(subscription, mock(IntegrationEventTypes.class),
-                mock(TransactionTemplate.class), mock(ProcessedEvents.class));
+                mock(TransactionTemplate.class), mock(ProcessedEvents.class), io.micrometer.observation.ObservationRegistry.NOOP);
         MessageProperties properties = new MessageProperties();
         properties.setDeliveryTag(7L);
         listener.onMessage(new Message(new byte[0], properties), delivery);

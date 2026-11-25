@@ -54,7 +54,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
     /** The caller's id in every log line (ADR-022); the tenant is added by {@link TenantContext}. */
-    static final String USER_MDC_KEY = "user_id";
+    static final String USER_MDC_KEY = RequestContextTags.USER_MDC;
 
     private final TokenValidator tokenValidator;
     private final ObjectMapper objectMapper;
@@ -84,7 +84,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 try {
                     AuthenticatedPrincipal principal = tokenValidator.validate(rawToken);
                     CurrentPrincipalHolder.set(principal);
-                    MDC.put(USER_MDC_KEY, principal.userId().toString());
+                    RequestContextTags.user(principal.userId());   // MDC + server span attribute (9.1)
                 } catch (InvalidTokenException invalid) {
                     write(response, HttpStatus.UNAUTHORIZED, "invalid_token",
                             "The provided access token is invalid or expired.");
