@@ -12,21 +12,33 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * ROADMAP 3.4 / ADR-023: per-IP limits on the public auth routes, with the
- * production rules. Each test exhausts a DIFFERENT route: counters are per
+ * ROADMAP 3.4/7.3 / ADR-023/037: per-IP limits on the public auth routes, with the
+ * production rules, on the Redis store (as in a multi-instance deployment). Each test exhausts a DIFFERENT route: counters are per
  * route and IP, and every request here comes from 127.0.0.1.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AuthRateLimitIntegrationTest extends AbstractPostgresIntegrationTest {
 
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
+
+    static {
+        REDIS.start();
+    }
+
     @DynamicPropertySource
     static void limitsOn(DynamicPropertyRegistry registry) {
         registry.add("nexus.security.rate-limit.enabled", () -> "true");
+        registry.add("nexus.rate-limit.store", () -> "redis");
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
     }
 
     @LocalServerPort
@@ -36,6 +48,9 @@ class AuthRateLimitIntegrationTest extends AbstractPostgresIntegrationTest {
     private ObjectMapper objectMapper;
 
     private HttpApi api;
+
+    @Autowired
+    private StringRedisTemplate redis;
 
     @BeforeEach
     void setUp() {
@@ -52,6 +67,7 @@ class AuthRateLimitIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(limited.statusCode()).isEqualTo(429);
         assertThat(api.errorCode(limited)).isEqualTo("rate_limited");
         assertThat(Long.parseLong(limited.headers().firstValue("Retry-After").orElseThrow())).isBetween(1L, 60L);
+        assertThat(redis.hasKey("nexus:rl:auth-login:127.0.0.1")).as("shared by every instance").isTrue();
     }
 
     @Test

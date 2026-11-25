@@ -431,7 +431,7 @@ The filters in front of every request:
 
 | Filter | Order | Answers |
 | --- | --- | --- |
-| `AuthRateLimitFilter` | `HIGHEST_PRECEDENCE + 5` | `429 rate_limited` for the six public auth routes, per client IP. Bounded memory, fail-open when full (ADR-023). |
+| `AuthRateLimitFilter` | `HIGHEST_PRECEDENCE + 5` | `429 rate_limited` for the six public auth routes, per client IP: sliding window on the shared store (ADR-023/037). |
 | `JwtAuthenticationFilter` | next | `401` for anything not in `PublicEndpoints`; rejects non-canonical paths with `400 malformed_request`. |
 | `ApiRateLimitFilter` | `HIGHEST_PRECEDENCE + 15` | `429 rate_limited` per authenticated user (token bucket, Redis-shared, ADR-036) - before any transaction or idempotency key. |
 

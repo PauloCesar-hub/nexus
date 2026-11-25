@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-037).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-038).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -116,6 +116,7 @@ if you change a rule here, change the test.
   never open, never closed. Per-user limit runs BEFORE idempotency (+15);
   the per-tenant one is charged only where access is GRANTED, never from the
   path (cross-tenant DoS). A 429 is transient: never stored for replay.
+  `/auth/*` per-IP limits are sliding windows on the same store (ADR-037).
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any
