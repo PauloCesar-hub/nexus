@@ -21,7 +21,7 @@ import org.slf4j.MDC;
  */
 public final class TenantContext {
 
-    public static final String MDC_KEY = "tenant_id";
+    public static final String MDC_KEY = RequestContextTags.TENANT_MDC;
 
     private static final ThreadLocal<UUID> CURRENT = new ThreadLocal<>();
 
@@ -38,7 +38,7 @@ public final class TenantContext {
         UUID current = CURRENT.get();
         if (current == null) {
             CURRENT.set(organizationId);
-            MDC.put(MDC_KEY, organizationId.toString());
+            RequestContextTags.tenant(organizationId);   // MDC + span attribute (9.1)
         } else if (!current.equals(organizationId)) {
             throw new IllegalStateException("request already operates in tenant " + current
                     + "; refusing to also enter " + organizationId + " (ADR-022)");
