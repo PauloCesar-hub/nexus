@@ -54,8 +54,7 @@ public class AutomationService {
 
     @Transactional
     public Automation create(UUID projectId, UUID callerId, Definition d) {
-        ProjectRef project = projects.refForManager(projectId, callerId);   // 404 / 403
-        projects.requireActive(project.id());                                // 409 + row lock for the count
+        ProjectRef project = projects.lockForManagedOperationalWrite(projectId, callerId);
         if (d.trigger() == null) {
             throw new DomainValidationException("trigger must be DEPLOYMENT_FINISHED or INCIDENT_OPENED.");
         }
@@ -114,9 +113,10 @@ public class AutomationService {
     }
 
     private Automation toggle(UUID projectId, UUID automationId, UUID callerId, boolean on) {
-        projects.refForManager(projectId, callerId);
         if (on) {
-            projects.requireActive(projectId);   // re-enabling in an archived project is a content write
+            projects.lockForManagedOperationalWrite(projectId, callerId);
+        } else {
+            projects.refForManager(projectId, callerId);
         }
         Automation automation = automationOf(projectId, automationId);
         Instant now = Instant.now();

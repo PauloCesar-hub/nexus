@@ -48,12 +48,11 @@ public class DeploymentService {
 
     @Transactional
     public Deployment request(UUID projectId, UUID environmentId, UUID callerId, String release) {
-        ProjectRef project = projects.refForMember(projectId, callerId);                // 404
+        ProjectRef project = projects.lockForOperationalWrite(projectId, callerId);
         Environment environment = environmentOf(project.id(), environmentId);           // 404
         if (environment.tier() == EnvironmentTier.PRODUCTION) {
             projects.refForManager(project.id(), callerId);                             // 403
         }
-        projects.requireActive(project.id());                                           // 409 project_archived
         if (environment.archived()) {
             throw new EnvironmentArchivedException();                                   // 409
         }

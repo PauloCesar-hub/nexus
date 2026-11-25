@@ -5,6 +5,7 @@ import com.nexus.api.shared.application.ratelimit.RateLimiter;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -31,6 +32,7 @@ final class FallbackRateLimiter implements RateLimiter {
     private final Clock clock;
     private final Duration openFor;
     private final Consumer<String> onFallback;
+    private final AtomicBoolean probing = new AtomicBoolean();
     private final AtomicReference<Instant> openUntil = new AtomicReference<>(Instant.MIN);
 
     FallbackRateLimiter(String name, RateLimiter primary, RateLimiter fallback, Clock clock, Duration openFor,
@@ -46,19 +48,35 @@ final class FallbackRateLimiter implements RateLimiter {
     @Override
     public RateLimitDecision tryAcquire(String key) {
         Instant until = openUntil.get();
-        if (clock.instant().isBefore(until)) {
-            onFallback.accept(name);
-            return fallback.tryAcquire(key);
+        boolean recovering = !Instant.MIN.equals(until);
+        if (recovering && (clock.instant().isBefore(until) || !probing.compareAndSet(false, true))) {
+            return fallback(key);
         }
         try {
-            return primary.tryAcquire(key);
+            // The previous probe may have changed the state before we acquired the probe slot.
+            if (recovering && !openUntil.get().equals(until)) {
+                return fallback(key);
+            }
+            RateLimitDecision decision = primary.tryAcquire(key);
+            if (recovering) {
+                openUntil.compareAndSet(until, Instant.MIN);
+            }
+            return decision;
         } catch (RuntimeException failure) {
             if (openUntil.compareAndSet(until, clock.instant().plus(openFor))) {
                 log.warn("rate limit '{}': store unavailable ({}), limiting per instance for {}",
                         name, failure.getClass().getSimpleName(), openFor);
             }
-            onFallback.accept(name);
-            return fallback.tryAcquire(key);
+            return fallback(key);
+        } finally {
+            if (recovering) {
+                probing.set(false);
+            }
         }
+    }
+
+    private RateLimitDecision fallback(String key) {
+        onFallback.accept(name);
+        return fallback.tryAcquire(key);
     }
 }

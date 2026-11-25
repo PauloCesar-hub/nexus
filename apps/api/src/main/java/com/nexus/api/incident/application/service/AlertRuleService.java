@@ -43,8 +43,7 @@ public class AlertRuleService {
     @Transactional
     public AlertRule create(UUID projectId, UUID callerId, UUID environmentId, String metric,
                             AlertComparator comparator, BigDecimal threshold, IncidentSeverity severity) {
-        ProjectRef project = projects.refForManager(projectId, callerId);   // 404 / 403
-        projects.requireActive(project.id());                                // 409 + row lock for the count
+        ProjectRef project = projects.lockForManagedOperationalWrite(projectId, callerId);
         if (environmentId != null && !environments.belongsTo(project.id(), environmentId)) {
             throw new InvalidEnvironmentException();
         }

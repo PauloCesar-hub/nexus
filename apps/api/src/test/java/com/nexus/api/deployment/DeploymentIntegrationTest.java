@@ -190,6 +190,31 @@ class DeploymentIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void promotionToProductionIsCheckedAfterProjectLock() throws Exception {
+        try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var request = transactions.execute(status -> {
+                jdbc.queryForObject("SELECT id FROM projects WHERE id = ?::uuid FOR NO KEY UPDATE", UUID.class, project);
+                var pending = pool.submit(() -> call(post(deployments(staging)), Map.of("release", "1.0.0"), member));
+                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                boolean waiting = false;
+                while (!waiting && System.nanoTime() < deadline) {
+                    jdbc.execute("SELECT pg_stat_clear_snapshot()");
+                    waiting = jdbc.queryForObject("""
+                            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+                                AND query ILIKE '%archived_at IS NULL FOR NO KEY UPDATE%')
+                            """, Boolean.class);
+                    java.util.concurrent.locks.LockSupport.parkNanos(20_000_000L);
+                }
+                assertThat(waiting).as("request passed authorization and is waiting for project row").isTrue();
+                jdbc.update("UPDATE environments SET tier = 'PRODUCTION' WHERE id = ?::uuid", staging);
+                return pending;
+            });
+            int status = request.get(10, java.util.concurrent.TimeUnit.SECONDS).getStatus();
+            assertThat(status).isEqualTo(403);
+        }
+    }
+
+    @Test
     void archivedEnvironmentsAndProjectsCannotBeDeployedTo() throws Exception {
         ok(call(post(envs() + "/" + staging + "/archive"), null, owner));
         assertError(call(post(deployments(staging)), Map.of("release", "1"), owner), 409, "environment_archived");

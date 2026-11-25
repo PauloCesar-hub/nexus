@@ -76,6 +76,13 @@ public class TeamRepositoryAdapter implements TeamRepository {
     }
 
     @Override
+    public boolean hasMember(UUID teamId, UUID userId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?)",
+                Boolean.class, teamId, userId));
+    }
+
+    @Override
     public long countMembers(UUID teamId) {
         Long count = jdbc.queryForObject("SELECT count(*) FROM team_members WHERE team_id = ?", Long.class, teamId);
         return count == null ? 0 : count;

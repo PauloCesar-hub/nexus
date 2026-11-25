@@ -19,6 +19,14 @@ public interface OrganizationMemberJpaRepository extends JpaRepository<Organizat
             """)
     Optional<UUID> lockMembershipId(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId);
 
+    @Query(nativeQuery = true, value = """
+            SELECT id FROM organization_members
+            WHERE organization_id = :organizationId AND user_id = :userId
+            FOR SHARE
+            """)
+    Optional<UUID> lockMembershipForAuthorization(@Param("organizationId") UUID organizationId,
+                                                  @Param("userId") UUID userId);
+
     Optional<OrganizationMember> findByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
     @Query(nativeQuery = true, value = """

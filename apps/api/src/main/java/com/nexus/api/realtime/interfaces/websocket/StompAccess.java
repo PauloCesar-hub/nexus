@@ -1,5 +1,6 @@
 package com.nexus.api.realtime.interfaces.websocket;
 
+import com.nexus.api.identity.application.query.UserDirectory;
 import com.nexus.api.project.application.service.ProjectAccessService;
 import com.nexus.api.shared.security.TenantContext;
 import java.util.Optional;
@@ -17,12 +18,16 @@ import org.springframework.stereotype.Component;
 public class StompAccess {
 
     static final String NOTIFICATIONS = "/user/queue/notifications";
-    private static final Pattern PROJECT_TOPIC = Pattern.compile("^/topic/projects/([0-9a-fA-F-]{36})$");
+    private static final Pattern PROJECT_TOPIC = Pattern.compile(
+            "^/topic/projects/([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$");
 
     private final ProjectAccessService projectAccess;
 
-    public StompAccess(ProjectAccessService projectAccess) {
+    private final UserDirectory users;
+
+    public StompAccess(ProjectAccessService projectAccess, UserDirectory users) {
         this.projectAccess = projectAccess;
+        this.users = users;
     }
 
     static Optional<UUID> projectOf(String destination) {
@@ -35,6 +40,9 @@ public class StompAccess {
 
     /** May this user subscribe to / keep receiving from this destination? */
     public boolean allowed(UUID userId, String destination) {
+        if (!users.isActive(userId)) {
+            return false;
+        }
         if (NOTIFICATIONS.equals(destination)) {
             return true;   // Spring resolves /user/... to this session's own user
         }

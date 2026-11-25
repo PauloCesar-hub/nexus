@@ -24,6 +24,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
@@ -42,6 +43,9 @@ class EnvironmentIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private String owner;
     private String member;
@@ -207,6 +211,37 @@ class EnvironmentIntegrationTest extends AbstractPostgresIntegrationTest {
                 .isEqualTo(EnvironmentService.MAX_PER_PROJECT);
         assertError(call(post(base), Map.of("name", "one-more", "tier", "STAGING"), owner), 409,
                 "environment_limit_reached");
+    }
+
+    @Test
+    void managerDemotedWhileWaitingForProjectCannotCreateEnvironment() throws Exception {
+        String email = "audit-admin-" + UUID.randomUUID() + "@example.com";
+        String admin = login(email);
+        ok(call(post("/organizations/" + org + "/members"), Map.of("email", email, "role", "ADMIN"), owner));
+        UUID adminId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email);
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            var request = transactions.execute(status -> {
+                jdbc.queryForObject("SELECT id FROM projects WHERE id = ?::uuid FOR NO KEY UPDATE", UUID.class, project);
+                var pending = pool.submit(() -> call(post(base), Map.of("name", "audit-race", "tier", "PRODUCTION"),
+                        admin));
+                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                boolean waiting = false;
+                while (!waiting && System.nanoTime() < deadline) {
+                    jdbc.execute("SELECT pg_stat_clear_snapshot()");
+                    waiting = jdbc.queryForObject("""
+                            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+                                AND query ILIKE '%archived_at IS NULL FOR NO KEY UPDATE%')
+                            """, Boolean.class);
+                    java.util.concurrent.locks.LockSupport.parkNanos(20_000_000L);
+                }
+                assertThat(waiting).as("request passed authorization and is waiting for project row").isTrue();
+                jdbc.update("UPDATE organization_members SET role_id = (SELECT id FROM roles WHERE name = 'MEMBER') "
+                        + "WHERE organization_id = ?::uuid AND user_id = ?", org, adminId);
+                return pending;
+            });
+            int status = request.get(10, java.util.concurrent.TimeUnit.SECONDS).getStatus();
+            assertThat(status).isEqualTo(403);
+        }
     }
 
     // --- helpers

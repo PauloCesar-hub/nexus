@@ -116,9 +116,7 @@ public class EnvironmentService {
 
     /** 404 if invisible, 403 without project.manage, 409 if the project is archived (ADR-017). */
     private ProjectRef manageable(UUID projectId, UUID callerId) {
-        ProjectRef project = projects.refForManager(projectId, callerId);
-        projects.requireActive(project.id());
-        return project;
+        return projects.lockForManagedOperationalWrite(projectId, callerId);
     }
 
     private Environment environmentOf(UUID projectId, UUID environmentId) {

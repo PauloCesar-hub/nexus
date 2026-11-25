@@ -38,6 +38,11 @@ public class UserDirectory {
         return userRepository.lockActive(userId);
     }
 
+    @Transactional(readOnly = true)
+    public boolean isActive(UUID userId) {
+        return userRepository.isActive(userId);
+    }
+
     /** One query for any number of ids - callers listing users must not loop (N+1). */
     @Transactional(readOnly = true)
     public Map<UUID, UserSummary> summariesOf(Collection<UUID> ids) {

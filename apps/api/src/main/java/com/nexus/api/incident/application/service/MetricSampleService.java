@@ -47,9 +47,7 @@ public class MetricSampleService {
     @Transactional
     public List<SampleOutcome> ingest(UUID projectId, UUID callerId, UUID environmentId, String metric,
                                       BigDecimal value) {
-        // NOT refForWrite: that locks the project row (ADR-017), and samples arrive constantly -
-        // every one would queue behind every issue edit of the project. Visibility + "not archived"
-        // (from the project facts, at most 30 s stale, ADR-033) is enough; the RULE row is the lock.
+        // Most samples do not create an incident. Defer the project lock until an actual write.
         ProjectRef project = projects.refForMember(projectId, callerId);
         if (project.archived()) {
             throw new ProjectArchivedException();
@@ -59,21 +57,27 @@ public class MetricSampleService {
         }
         String normalizedMetric = AlertRule.validMetric(metric);
         BigDecimal normalizedValue = AlertRule.validValue(value);
-        List<SampleOutcome> outcomes = new ArrayList<>();
+        List<AlertRule> breachedRules = new ArrayList<>();
+        // Take all rule locks in query order before acquiring the project lock. Two samples
+        // can match different subsets of rules in the same project.
         for (AlertRule candidate : rules.findEnabled(project.id(), normalizedMetric)) {
-            if (!candidate.breachedBy(environmentId, normalizedValue)) {
-                continue;
+            if (candidate.breachedBy(environmentId, normalizedValue)) {
+                rules.lock(candidate.id())
+                        .filter(rule -> rule.breachedBy(environmentId, normalizedValue))
+                        .ifPresent(breachedRules::add);
             }
-            // Re-read under lock: it may have been disabled, or another sample may have opened its incident.
-            Optional<AlertRule> locked = rules.lock(candidate.id());
-            if (locked.isEmpty() || !locked.get().breachedBy(environmentId, normalizedValue)) {
-                continue;
-            }
-            AlertRule rule = locked.get();
+        }
+        List<SampleOutcome> outcomes = new ArrayList<>();
+        boolean projectLocked = false;
+        for (AlertRule rule : breachedRules) {
             Optional<Incident> unresolved = incidents.findUnresolvedByRule(rule.id());
             if (unresolved.isPresent()) {
                 outcomes.add(new SampleOutcome(rule.id(), unresolved.get(), false));
                 continue;
+            }
+            if (!projectLocked) {
+                projects.lockForOperationalWrite(projectId, callerId);
+                projectLocked = true;
             }
             Instant now = Instant.now();
             Incident incident = incidents.insert(Incident.fromRule(rule, environmentId,
