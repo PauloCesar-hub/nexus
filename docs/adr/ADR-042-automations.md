@@ -67,7 +67,7 @@ The risks of a rules engine are well known:
   `SKIPPED` (`project_archived`) and the action is not attempted. Content
   writes into archived projects are refused everywhere else (ADR-017).
 - **No exception crosses a transactional bean to be caught.** Preconditions
-  are boolean checks (`ProjectAccessService.isActive`, CLAUDE.md). An
+  use the transactional project lock (`ProjectAccessService.lockActive`, CLAUDE.md). An
   unexpected failure fails the whole delivery, which is retried and then
   dead-lettered, rather than being half-applied.
 - **Tenant:** automations are looked up by the event's project, so the action

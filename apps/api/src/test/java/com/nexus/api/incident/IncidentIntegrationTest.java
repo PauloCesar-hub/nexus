@@ -250,7 +250,7 @@ class IncidentIntegrationTest extends AbstractPostgresIntegrationTest {
             }));
             await(locked);
             Future<JsonNode> sampling = pool.submit(() -> sample("error_rate", "50", null));
-            awaitBlockedOnALock();
+            awaitBlockedOnALock("%alert_rules%");
             release.countDown();
             disabler.get();
             assertThat(sampling.get()).as("the rule was disabled while the sample waited").isEmpty();
@@ -262,17 +262,67 @@ class IncidentIntegrationTest extends AbstractPostgresIntegrationTest {
         }
     }
 
-    private void awaitBlockedOnALock() throws InterruptedException {
+    @Test
+    void anAdminDemotedWhileWaitingForTheProjectCannotCreateARule() throws Exception {
+        String adminEmail = "admin-" + UUID.randomUUID() + "@example.com";
+        String admin = login(adminEmail);
+        ok(call(post("/organizations/" + org + "/members"), Map.of("email", adminEmail, "role", "ADMIN"), owner));
+        UUID adminId = userId(adminEmail);
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            var pending = transactions.execute(status -> {
+                jdbc.queryForObject("SELECT id FROM projects WHERE id = ?::uuid FOR NO KEY UPDATE", UUID.class, project);
+                var request = pool.submit(() -> call(post(rules()),
+                        Map.of("metric", "error_rate", "comparator", "GT", "threshold", 5, "severity", "SEV1"), admin));
+                try {
+                    awaitBlockedOnALock("%archived_at IS NULL FOR NO KEY UPDATE%");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                jdbc.update("UPDATE organization_members SET role_id = (SELECT id FROM roles WHERE name = 'MEMBER') "
+                        + "WHERE organization_id = ?::uuid AND user_id = ?", org, adminId);
+                return request;
+            });
+            assertError(pending.get(10, java.util.concurrent.TimeUnit.SECONDS), 403, "forbidden");
+        }
+    }
+
+    @Test
+    void aBreachingSampleCannotOpenAnIncidentWhenArchiveWinsTheProjectLock() throws Exception {
+        String rule = rule(Map.of("metric", "error_rate", "comparator", "GT", "threshold", 5, "severity", "SEV1"));
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            var pending = transactions.execute(status -> {
+                jdbc.queryForObject("SELECT id FROM projects WHERE id = ?::uuid FOR NO KEY UPDATE", UUID.class, project);
+                var request = pool.submit(() -> call(post("/projects/" + project + "/metric-samples"),
+                        Map.of("metric", "error_rate", "value", 8), member));
+                try {
+                    awaitBlockedOnALock("%archived_at IS NULL FOR NO KEY UPDATE%");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                jdbc.update("UPDATE projects SET archived_at = now() WHERE id = ?::uuid", project);
+                return request;
+            });
+            assertError(pending.get(10, java.util.concurrent.TimeUnit.SECONDS), 409, "project_archived");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM incidents WHERE alert_rule_id = ?::uuid",
+                Integer.class, rule)).isZero();
+    }
+
+    private void awaitBlockedOnALock(String queryPattern) throws InterruptedException {
         long deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
         while (System.nanoTime() < deadline) {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
             Integer waiting = jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
-                    + "AND query ILIKE '%alert_rules%'", Integer.class);
+                    + "AND query ILIKE ?", Integer.class, queryPattern);
             if (waiting != null && waiting > 0) {
                 return;
             }
             Thread.sleep(20);
         }
-        throw new AssertionError("the sample never waited on the rule row: it is not locked");
+        throw new AssertionError("No request waited for a lock in query matching " + queryPattern);
     }
 
     private static void await(CountDownLatch latch) {

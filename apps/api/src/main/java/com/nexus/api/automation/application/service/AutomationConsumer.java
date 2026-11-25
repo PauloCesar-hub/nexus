@@ -73,7 +73,7 @@ public class AutomationConsumer implements IntegrationEventConsumer {
             if (!automations.claimRun(run, a.id(), eventId, Instant.now())) {
                 continue;   // already ran for this event
             }
-            if (!projects.isActive(e.projectId())) {
+            if (!projects.lockActive(e.projectId())) {
                 finish(a, run, eventId, RunOutcome.SKIPPED, PROJECT_ARCHIVED, null);
                 continue;
             }
@@ -92,7 +92,7 @@ public class AutomationConsumer implements IntegrationEventConsumer {
             if (!automations.claimRun(run, a.id(), eventId, Instant.now())) {
                 continue;
             }
-            if (!projects.isActive(e.projectId())) {
+            if (!projects.lockActive(e.projectId())) {
                 finish(a, run, eventId, RunOutcome.SKIPPED, PROJECT_ARCHIVED, e.incidentId());
                 continue;
             }

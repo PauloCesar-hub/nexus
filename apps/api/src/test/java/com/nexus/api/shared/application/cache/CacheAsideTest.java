@@ -142,6 +142,35 @@ class CacheAsideTest {
     }
 
     @Test
+    void aReadAfterInvalidationStartsAFreshLoad() throws Exception {
+        CacheAside<String, String> cache = cache(true);
+        CountDownLatch reading = new CountDownLatch(1);
+        var oldLoaderCanFinish = new java.util.concurrent.CompletableFuture<Void>();
+        var oldRead = new java.util.concurrent.CompletableFuture<Optional<String>>();
+        Thread.startVirtualThread(() -> oldRead.complete(cache.get("k", key -> {
+            reading.countDown();
+            oldLoaderCanFinish.join();
+            return Optional.of("old");
+        })));
+        try {
+            assertThat(reading.await(5, TimeUnit.SECONDS)).isTrue();
+            cache.evictLocally("k");
+            try (ExecutorService readers = Executors.newSingleThreadExecutor()) {
+                var fresh = readers.submit(() -> cache.get("k", key -> Optional.of("new")));
+                try {
+                    assertThat(fresh.get(5, TimeUnit.SECONDS)).contains("new");
+                } finally {
+                    oldLoaderCanFinish.complete(null);
+                }
+            }
+        } finally {
+            oldLoaderCanFinish.complete(null);
+        }
+        assertThat(oldRead.get(5, TimeUnit.SECONDS)).contains("old");
+        assertThat(cache.get("k", key -> Optional.empty())).contains("new");
+    }
+
+    @Test
     void writesInvalidateNowAndAgainAfterCommitThenTellOtherInstances() {
         CacheAside<String, String> cache = cache(true);
         cache.get("k", k -> Optional.of("old"));

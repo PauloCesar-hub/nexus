@@ -141,6 +141,9 @@ public class TeamService {
         team.requireActive();
         UUID membershipId = organizations.lockMembershipId(organizationId, userId)
                 .orElseThrow(NotAnOrganizationMemberException::new);
+        if (teams.hasMember(team.id(), userId)) {
+            return false;
+        }
         if (teams.countMembers(team.id()) >= MAX_MEMBERS) {
             throw new TeamMemberLimitReachedException();
         }

@@ -14,8 +14,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -171,6 +175,75 @@ class AutomationIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(run.get("reason").asString()).isEqualTo("project_archived");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM incidents WHERE project_id = ?::uuid", Integer.class,
                 project)).isZero();
+    }
+
+    @Test
+    void automationSkipsWhenArchiveWinsTheProjectLock() throws Exception {
+        String opener = automation(Map.of("name", "any", "trigger", "DEPLOYMENT_FINISHED", "severity", "SEV3"));
+        DeploymentStatusChanged event = new DeploymentStatusChanged(UUID.fromString(org), UUID.fromString(project),
+                UUID.fromString(production), UUID.randomUUID(), "VERIFYING", "FAILED", "VERIFY", Instant.now());
+        UUID eventId = UUID.randomUUID();
+        whileProjectIsLocked(() -> {
+            transactions.executeWithoutResult(status -> consumer.consume(event, eventId));
+            return null;
+        }, () -> jdbc.update("UPDATE projects SET archived_at = now() WHERE id = ?::uuid", project));
+
+        JsonNode runs = json(call(get(path("/automations/" + opener + "/runs")), null, member)).get("items");
+        assertThat(runs).hasSize(1);
+        assertThat(runs.get(0).get("outcome").asString()).isEqualTo("SKIPPED");
+        assertThat(runs.get(0).get("reason").asString()).isEqualTo("project_archived");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM incidents WHERE automation_id = ?::uuid",
+                Integer.class, opener)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void demotedAdminCannotCreateOrEnableWhileWaitingForProject(boolean enable) throws Exception {
+        String email = "admin-" + UUID.randomUUID() + "@example.com";
+        String admin = login(email);
+        ok(call(post("/organizations/" + org + "/members"), Map.of("email", email, "role", "ADMIN"), owner));
+        Map<String, Object> definition = Map.of("name", "runbook", "trigger", "INCIDENT_OPENED", "note", "Check logs");
+        String target = path("/automations");
+        if (enable) {
+            String id = automation(definition);
+            ok(call(post(target + "/" + id + "/disable"), null, owner));
+            target += "/" + id + "/enable";
+        }
+        String endpoint = target;
+        var response = whileProjectIsLocked(() -> call(post(endpoint), enable ? null : definition, admin),
+                () -> jdbc.update("UPDATE organization_members SET role_id = (SELECT id FROM roles WHERE name = 'MEMBER') "
+                        + "WHERE organization_id = ?::uuid AND user_id = (SELECT id FROM users WHERE email = ?)",
+                        org, email));
+        assertError(response, 403, "forbidden");
+    }
+
+    private <T> T whileProjectIsLocked(java.util.concurrent.Callable<T> operation, Runnable change) throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var pending = transactions.execute(status -> {
+                jdbc.queryForObject("SELECT id FROM projects WHERE id = ?::uuid FOR NO KEY UPDATE", UUID.class, project);
+                var request = pool.submit(operation);
+                awaitProjectLockWaiter();
+                change.run();
+                return request;
+            });
+            return pending.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private void awaitProjectLockWaiter() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            Boolean waiting = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+                        AND query ILIKE '%archived_at IS NULL FOR NO KEY UPDATE%')
+                    """, Boolean.class);
+            if (Boolean.TRUE.equals(waiting)) {
+                return;
+            }
+            java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        throw new AssertionError("No operation waited for the active project lock");
     }
 
     @Test

@@ -28,6 +28,8 @@ public interface TeamRepository {
     /** Oldest first. Bounded: {@code TeamService.MAX_MEMBERS}. */
     List<TeamMembership> members(UUID teamId);
 
+    boolean hasMember(UUID teamId, UUID userId);
+
     long countMembers(UUID teamId);
 
     /** Idempotent: {@code ON CONFLICT DO NOTHING}. @return true if the person was not a member before */

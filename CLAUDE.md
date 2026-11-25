@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-043).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-044).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -142,7 +142,14 @@ if you change a rule here, change the test.
 - Automations (ADR-042): triggers and actions are closed enums; a new action
   declares the triggers it `causes()` (the acyclicity test walks them). The
   consumer CLAIMS (automation, event) in `automation_runs` before acting, and
-  checks preconditions with booleans (`isActive`), never caught exceptions.
+  checks preconditions with booleans (`lockActive`: locks the project, false if
+  archived or missing), never caught exceptions.
+- Operational writes (ADR-043) - deployments, environments, alert rules,
+  automations, incidents opened from samples - go through
+  `ProjectAccessService.lockForOperationalWrite` (or `...ForManaged...` when
+  `project.manage` is needed): project row lock, membership `FOR SHARE`, then
+  visibility re-checked UNDER the locks. A removal or demotion cannot land
+  between the check and the commit.
 - Executors: don't depend on Boot's `applicationTaskExecutor` (it disappears
   when any other `Executor` bean exists); give background work its own bean.
 - Runtime roles (ADR-030): `nexus.runtime.roles` = api / worker / both. Any

@@ -94,6 +94,29 @@ public class ProjectAccessService {
         return toRef(requireWritable(projectId, requestingUserId));
     }
 
+    /** Checks manager access again after acquiring the locks needed for an operational write. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProjectRef lockForManagedOperationalWrite(UUID projectId, UUID callerId) {
+        refForManager(projectId, callerId);
+        lockForOperationalWrite(projectId, callerId);
+        return refForManager(projectId, callerId);
+    }
+
+    /** Locks and revalidates visibility before an operational write reads its target. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProjectRef lockForOperationalWrite(UUID projectId, UUID callerId) {
+        Project project = getForMember(projectId, callerId);
+        requireActive(projectId);
+        if (!organizationAccessService.lockMembershipForAuthorization(project.organizationId(), callerId)) {
+            throw new ProjectAccessDeniedException();
+        }
+        projectRepository.refresh(project);
+        if (!isVisibleTo(ProjectFacts.of(project), callerId)) {
+            throw new ProjectAccessDeniedException();
+        }
+        return toRef(project);
+    }
+
     /**
      * Non-throwing {@link #canSee} that also hands back the project's ref, so
      * callers need no second read (ROADMAP 2.9). Empty = missing or invisible.
@@ -104,13 +127,12 @@ public class ProjectAccessService {
     }
 
     /**
-     * Non-throwing: is the project there and NOT archived? For system consumers that must skip
-     * content writes into archived projects (ADR-017/042) without an exception - a caught
-     * exception from a transactional bean would mark their transaction rollback-only.
+     * Locks an active project until the transaction finishes. A missing or archived project returns
+     * false so system consumers can skip the write and still record the outcome.
      */
-    @Transactional(readOnly = true)
-    public boolean isActive(UUID projectId) {
-        return facts(projectId).map(f -> !f.archived()).orElse(false);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockActive(UUID projectId) {
+        return projectRepository.lockActive(projectId);
     }
 
     /**
@@ -190,7 +212,7 @@ public class ProjectAccessService {
     /** @throws ProjectArchivedException if the project is archived (caller already checked visibility). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireActive(UUID projectId) {
-        if (!projectRepository.lockActive(projectId)) {
+        if (!lockActive(projectId)) {
             throw new ProjectArchivedException();
         }
     }

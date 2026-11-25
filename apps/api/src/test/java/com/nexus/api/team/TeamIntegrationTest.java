@@ -238,6 +238,9 @@ class TeamIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(statuses).filteredOn(s -> s == 409).hasSize(4);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team_members WHERE team_id = ?::uuid", Integer.class, id))
                 .isEqualTo(TeamService.MAX_MEMBERS);
+        UUID existing = jdbc.queryForObject("SELECT user_id FROM team_members WHERE team_id = ?::uuid "
+                + "ORDER BY user_id LIMIT 1", UUID.class, id);
+        assertThat(call(put(teams + "/" + id + "/members/" + existing), null, owner).getStatus()).isEqualTo(204);
     }
 
     @Test

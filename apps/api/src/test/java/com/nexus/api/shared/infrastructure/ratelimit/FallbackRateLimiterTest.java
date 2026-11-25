@@ -82,6 +82,41 @@ class FallbackRateLimiterTest {
     }
 
     @Test
+    void onlyOneRequestProbesRedisWhileTheBreakerRecovers() throws Exception {
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var finish = new java.util.concurrent.CompletableFuture<Void>();
+        RateLimiter recovering = key -> {
+            if (primaryCalls.incrementAndGet() == 1) {
+                throw new IllegalStateException("redis down");
+            }
+            entered.countDown();
+            finish.join();
+            return RateLimitDecision.allow(41);
+        };
+        var breaker = new FallbackRateLimiter("user", recovering, local, clock, Duration.ofSeconds(5), name -> { });
+        breaker.tryAcquire("k");
+        now = now.plusSeconds(5);
+        try (var callers = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+            var probe = callers.submit(() -> breaker.tryAcquire("probe"));
+            try {
+                assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                var queued = new ArrayList<java.util.concurrent.Future<RateLimitDecision>>();
+                for (int i = 0; i < 7; i++) {
+                    queued.add(callers.submit(() -> breaker.tryAcquire("k")));
+                }
+                for (var caller : queued) {
+                    assertThat(caller.get(5, java.util.concurrent.TimeUnit.SECONDS).allowed()).isFalse();
+                }
+                assertThat(primaryCalls).hasValue(2);
+            } finally {
+                finish.complete(null);
+            }
+            assertThat(probe.get(5, java.util.concurrent.TimeUnit.SECONDS).allowed()).isTrue();
+        }
+        assertThat(breaker.tryAcquire("k").remaining()).isEqualTo(41);
+    }
+
+    @Test
     void aStoreThatIsStillDownReopensTheBreaker() {
         primaryDown = true;
         limiter.tryAcquire("k");
