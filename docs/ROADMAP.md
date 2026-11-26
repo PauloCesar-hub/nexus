@@ -492,8 +492,10 @@ The schema already has most of these tables; no code uses them yet.
 - [ ] **12.4 Terraform** (`infrastructure/terraform`): network, database,
       cache, messaging, kubernetes, monitoring; document plan/apply/destroy.
       Cloud target (AWS per the brief) and cost guardrails first.
-- [ ] **12.5 Dependency and image scanning** gating CI (OWASP
+- [x] **12.5 Dependency and image scanning** gating CI (OWASP
       dependency-check or Trivy), secret scanning, Dependabot/Renovate.
+      Done 2026-11-26 (ADR-059): gitleaks over full history, Trivy image + Dockerfile
+      gates on every run, digest-pinned scanners and base images, Dependabot.
 - [ ] **12.6 Migrations in production:** zero-downtime migration rules
       (expand/contract), Flyway `validate` on boot, rollback story.
 

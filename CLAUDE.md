@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-059).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-060).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -343,6 +343,12 @@ if you change a rule here, change the test.
   (`/organizations/{mine}/teams/{theirs}`): with the other tenant's scope in the
   path the access check fails first and never exercises the child filter
   (ADR-041, found by mutation testing).
+
+- Supply chain (ADR-059): gitleaks scans the WHOLE history in CI; a reviewed false
+  positive goes into `.gitleaksignore` as ONE fingerprint - never allowlist a path
+  or a rule. The image is Trivy-scanned on every run (fixable HIGH/CRITICAL gate).
+  Scanners run as containers pinned by DIGEST, never third-party actions; base
+  images are pinned by digest (Dependabot refreshes them).
 
 ## Testing conventions
 
