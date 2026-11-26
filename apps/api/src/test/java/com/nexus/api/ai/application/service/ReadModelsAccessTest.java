@@ -14,6 +14,7 @@ import com.nexus.api.deployment.domain.repository.EnvironmentRepository;
 import com.nexus.api.incident.application.query.IncidentDigest;
 import com.nexus.api.incident.domain.repository.AlertRuleRepository;
 import com.nexus.api.incident.domain.repository.IncidentRepository;
+import com.nexus.api.incident.domain.repository.MetricHistory;
 import com.nexus.api.issue.application.query.IssueSummaryQuery;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
@@ -61,10 +62,30 @@ class ReadModelsAccessTest {
     void incidentsAndMetrics() {
         IncidentRepository incidents = mock(IncidentRepository.class);
         AlertRuleRepository rules = mock(AlertRuleRepository.class);
-        IncidentDigest digest = new IncidentDigest(access, incidents, rules);
+        MetricHistory history = mock(MetricHistory.class);
+        IncidentDigest digest = new IncidentDigest(access, incidents, rules, history,
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override
+                    protected Object doGetTransaction() {
+                        return new Object();
+                    }
+
+                    @Override
+                    protected void doBegin(Object tx, org.springframework.transaction.TransactionDefinition d) {
+                    }
+
+                    @Override
+                    protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus s) {
+                    }
+
+                    @Override
+                    protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus s) {
+                    }
+                });
         assertThat(digest.incidents(project, caller, false, 10)).isEmpty();
-        assertThat(digest.monitoredMetrics(project, caller)).isEmpty();
-        verifyNoInteractions(incidents, rules);
+        assertThat(digest.metrics(project, caller, null, "1h")).isEmpty();
+        assertThat(digest.metrics(project, caller, "error_rate", "24h")).isEmpty();
+        verifyNoInteractions(incidents, rules, history);
     }
 
     @Test

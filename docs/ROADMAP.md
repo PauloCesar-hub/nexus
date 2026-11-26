@@ -453,7 +453,8 @@ The schema already has most of these tables; no code uses them yet.
       identity. *(ADR-050: `POST /projects/{id}/assistant/questions`; read
       models per context with boolean access checks; no transaction around the
       model; bounded rounds/calls/results; audited without content. Verified
-      live with qwen2.5:0.5b.)*
+      live with qwen2.5:0.5b. `get_metrics` values from Mimir, one tenant per
+      organization: ADR-052.)*
 - [ ] **10.3** RAG over tenant-scoped data (per-tenant index/partition).
 - [ ] **10.4** AI security test suite, documented in `docs/security/`:
       prompt injection, data exfiltration, tool abuse, privilege escalation,

@@ -102,6 +102,8 @@ services:
       NEXUS_ALERTMANAGER_TOKEN: ${NEXUS_ALERTMANAGER_TOKEN:-}
       NEXUS_ALERTING_ORGANIZATION_ID: ${NEXUS_ALERTING_ORGANIZATION_ID:-}
       NEXUS_ALERTING_PROJECT_ID: ${NEXUS_ALERTING_PROJECT_ID:-}
+      NEXUS_METRICS_HISTORY: ${NEXUS_METRICS_HISTORY:-none}
+      NEXUS_MIMIR_URL: http://mimir:9009
     ports:
       - "127.0.0.1:8080:8080"
     depends_on: &app-deps
@@ -143,6 +145,19 @@ services:
       - ./infra/observability/tempo.yaml:/etc/tempo.yaml:ro
     ports:
       - "127.0.0.1:3200:3200"
+
+  # ADR-052: tenant metric history (one tenant per organization). Trusts X-Scope-OrgID, so
+  # it is reachable only from this machine and is NOT a Grafana datasource.
+  mimir:
+    profiles: ["metrics", "observability"]
+    image: grafana/mimir:3.2.6
+    container_name: nexus-mimir
+    command: ["-config.file=/etc/mimir.yaml"]
+    volumes:
+      - ./infra/mimir/mimir.yaml:/etc/mimir.yaml:ro
+      - nexus_mimir_data:/data
+    ports:
+      - "127.0.0.1:9009:9009"
 
   loki:
     profiles: ["observability"]
@@ -214,6 +229,7 @@ services:
     depends_on: [prometheus, tempo, loki]
 
 volumes:
+  nexus_mimir_data:
   nexus_rabbitmq_data:
   nexus_postgres_data:
   nexus_redis_data:

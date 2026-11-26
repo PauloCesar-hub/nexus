@@ -1,6 +1,6 @@
 # ADR-050 - The assistant: read-only tools over application services, with the end user's access
 
-**Status:** Accepted
+**Status:** Accepted (get_metrics values: amended by ADR-052)
 **Date:** 2026-11-25
 
 ## Context

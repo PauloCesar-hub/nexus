@@ -80,7 +80,8 @@ public class AssistantToolExecutor {
             case GET_DEPLOYMENTS -> deployments.recent(scope.projectId(), scope.callerId(),
                     args.stringOrNull("environment", 100),
                     args.intOr("limit", 1, DeploymentDigest.MAX_PER_ENVIRONMENT, 5));
-            case GET_METRICS -> incidents.monitoredMetrics(scope.projectId(), scope.callerId());
+            case GET_METRICS -> incidents.metrics(scope.projectId(), scope.callerId(), metricName(args),
+                    window(args));
             case GET_AUDIT_EVENTS -> audit.recentFor(scope.organizationId(), scope.callerId(),
                     args.intOr("limit", 1, 20, 10));
         };
@@ -102,6 +103,25 @@ public class AssistantToolExecutor {
             return Optional.empty();
         }
         return Optional.of(Integer.parseInt(m.group(2)));
+    }
+
+    private static String metricName(ToolArguments args) {
+        String metric = args.stringOrNull("metric", 64);
+        if (metric != null && !IncidentDigest.isValidMetric(metric)) {
+            throw new InvalidToolArgumentsException("metric must be lower-case letters, digits, '_' and '.'");
+        }
+        return metric;
+    }
+
+    private static String window(ToolArguments args) {
+        String window = args.stringOrNull("window", 4);
+        if (window == null) {
+            return "1h";
+        }
+        if (!IncidentDigest.WINDOWS.containsKey(window)) {
+            throw new InvalidToolArgumentsException("window must be 15m, 1h, 6h or 24h");
+        }
+        return window;
     }
 
     private static ToolOutcome error(String outcome, String message) {

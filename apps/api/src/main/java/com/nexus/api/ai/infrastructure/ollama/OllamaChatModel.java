@@ -7,6 +7,7 @@ import com.nexus.api.ai.application.service.ChatRequest;
 import com.nexus.api.ai.application.service.ChatResult;
 import com.nexus.api.ai.application.service.ToolCall;
 import com.nexus.api.ai.application.service.ToolDefinition;
+import com.nexus.api.shared.infrastructure.http.CappedBodySubscriber;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;

@@ -166,6 +166,15 @@ nexus:
       enabled: true
       capacity: ${NEXUS_RATE_LIMIT_TENANT_CAPACITY:2000}
       refill-per-second: ${NEXUS_RATE_LIMIT_TENANT_REFILL:500}
+  # ADR-052: tenant metric history. none (default: samples are evaluated and discarded) | mimir
+  # (Grafana Mimir, one tenant per organization). Mimir trusts X-Scope-OrgID: it must be
+  # reachable ONLY from Nexus.
+  metrics:
+    history:
+      store: ${NEXUS_METRICS_HISTORY:none}
+      mimir:
+        url: ${NEXUS_MIMIR_URL:http://localhost:9009}
+        timeout: 3s
   # ROADMAP 9.4 / ADR-047: Alertmanager -> incidents. Without a token the webhook does not exist (404);
   # with a token but no valid operations project it answers 503 (Alertmanager retries).
   alerting:

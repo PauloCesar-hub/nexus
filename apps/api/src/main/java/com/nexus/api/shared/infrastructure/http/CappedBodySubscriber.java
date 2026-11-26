@@ -1,4 +1,4 @@
-package com.nexus.api.ai.infrastructure.ollama;
+package com.nexus.api.shared.infrastructure.http;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -11,12 +11,13 @@ import java.util.concurrent.Flow;
 
 /**
  * Collects a response body and gives up - cancelling the stream - as soon as it would
- * exceed the cap, so an oversized or endless reply never sits in memory (ADR-049).
+ * exceed the cap, so an oversized or endless reply never sits in memory (ADR-049). Used by
+ * every adapter that calls an external HTTP service (the AI provider, the metric history).
  */
-final class CappedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
+public final class CappedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
 
     /** The reply went over the cap; reading stopped there. */
-    static final class TooLargeException extends IOException {
+    public static final class TooLargeException extends IOException {
         TooLargeException() {
             super("response over the size cap");
         }
@@ -27,7 +28,7 @@ final class CappedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> 
     private final ByteArrayOutputStream collected = new ByteArrayOutputStream();
     private Flow.Subscription subscription;
 
-    CappedBodySubscriber(int cap) {
+    public CappedBodySubscriber(int cap) {
         this.cap = cap;
     }
 

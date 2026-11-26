@@ -76,6 +76,23 @@ class AssistantToolExecutorTest {
     }
 
     @Test
+    void metricArgumentsAreValidatedAndPassedThrough() {
+        when(incidents.metrics(any(), any(), any(), any())).thenReturn(Optional.empty());
+        AssistantToolExecutor executor = executor(16_000);
+
+        executor.execute(scope, AssistantTool.GET_METRICS, Map.of());
+        executor.execute(scope, AssistantTool.GET_METRICS, Map.of("metric", "http.error_rate", "window", "24h"));
+        verify(incidents).metrics(scope.projectId(), scope.callerId(), null, "1h");
+        verify(incidents).metrics(scope.projectId(), scope.callerId(), "http.error_rate", "24h");
+        for (Map<String, Object> bad : java.util.List.<Map<String, Object>>of(Map.of("window", "7d"),
+                Map.of("window", "1H"), Map.of("metric", "x\"} or up{"), Map.of("metric", "Up Time"))) {
+            assertThat(executor.execute(scope, AssistantTool.GET_METRICS, bad).outcome()).as("%s", bad)
+                    .isEqualTo("invalid_arguments");
+        }
+        org.mockito.Mockito.verifyNoMoreInteractions(incidents);
+    }
+
+    @Test
     void aRefusedAuditReadIsForbiddenOthersAreNotFound() {
         when(audit.recentFor(any(), any(), anyInt())).thenReturn(Optional.empty());
         when(incidents.incidents(any(), any(), any(Boolean.class), anyInt())).thenReturn(Optional.empty());
