@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-056).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-057).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -301,7 +301,10 @@ if you change a rule here, change the test.
   every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4) -
   except throttled attempts (429, ADR-023), which do none, for known and
   unknown e-mails alike. Throttles key on the e-mail AS TYPED, never on
-  whether an account exists. Client IP = `getRemoteAddr()` only.
+  whether an account exists. Client IP = `getRemoteAddr()` only - never parse `X-Forwarded-For`; Tomcat
+  rewrites it ONLY for peers in `NEXUS_TRUSTED_PROXIES` (empty by default; forward
+  headers pinned to `none` so platform auto-detection cannot trust all private ranges,
+  ADR-056).
 - Passwords go through `PlainPassword` (ADR-007): NFC always; policy only at
   registration; never log or `toString()` a raw password.
 - Register/create endpoints may return 409 on duplicates (accepted tradeoff,
