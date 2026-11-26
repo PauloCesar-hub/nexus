@@ -6,9 +6,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.nexus.api.incident.application.query.IncidentDigest;
 import com.nexus.api.incident.application.query.MetricSeries;
 import com.nexus.api.incident.application.query.MetricsOverview;
+import com.nexus.api.incident.domain.repository.MetricHistory;
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -64,11 +67,14 @@ class MetricHistoryIntegrationTest extends AbstractPostgresIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private IncidentDigest digest;
+    @Autowired
+    private MetricHistory history;
 
     private String alice;
     private UUID aliceId;
     private String bob;
     private UUID bobId;
+    private String org;
     private String project;
     private String sibling;
     private String elsewhere;
@@ -82,7 +88,7 @@ class MetricHistoryIntegrationTest extends AbstractPostgresIntegrationTest {
         String bobEmail = "b-" + UUID.randomUUID() + "@example.com";
         bob = login(bobEmail);
         bobId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, bobEmail);
-        String org = id(call(post("/organizations"), Map.of("name", "A", "slug", "mh-" + UUID.randomUUID()
+        org = id(call(post("/organizations"), Map.of("name", "A", "slug", "mh-" + UUID.randomUUID()
                 .toString().substring(0, 8)), alice));
         project = newProject(org, "MHA", alice);
         sibling = newProject(org, "MHS", alice);
@@ -101,7 +107,7 @@ class MetricHistoryIntegrationTest extends AbstractPostgresIntegrationTest {
         sample(sibling, alice, "http.error_rate", "900", null);       // same org, other project
         sample(elsewhere, bob, "http.error_rate", "777", null);       // other org, same metric name
 
-        List<MetricSeries> series = awaitSeries(project, 2);
+        List<MetricSeries> series = awaitSeries(project, "http.error_rate", 2, 3);
         assertThat(series).as("Mimir never answered with the samples").isNotEmpty();
 
         MetricSeries prod = series.stream().filter(s -> production.equals(String.valueOf(s.environmentId())))
@@ -140,23 +146,35 @@ class MetricHistoryIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void anotherOrganizationsUserReadsNothingThroughTheDigest() throws Exception {
         sample(project, alice, "queue_depth", "3", null);
-        awaitSeries(project, "queue_depth", 1);
+        awaitSeries(project, "queue_depth", 1, 1);
 
         assertThat(digest.metrics(UUID.fromString(project), bobId, "queue_depth", "1h")).isEmpty();
     }
 
-    private List<MetricSeries> awaitSeries(String projectId, int expected) throws Exception {
-        return awaitSeries(projectId, "http.error_rate", expected);
+    @Test
+    void anOlderSampleCanArriveAfterANewerOneForTheSameSeries() throws Exception {
+        UUID organizationId = UUID.fromString(org);
+        UUID projectId = UUID.fromString(project);
+        Instant newest = Instant.now().minusSeconds(1);
+        history.record(organizationId, projectId, null, "ordered", BigDecimal.TEN, newest);
+        history.record(organizationId, projectId, null, "ordered", BigDecimal.ONE, newest.minusSeconds(1));
+
+        assertThat(awaitSeries(project, "ordered", 1, 2)).singleElement().satisfies(series -> {
+            assertThat(series.samples()).isEqualTo(2);
+            assertThat(series.last()).isEqualTo(10.0);
+            assertThat(series.min()).isEqualTo(1.0);
+        });
     }
 
-    private List<MetricSeries> awaitSeries(String projectId, String metric, int expected) throws Exception {
+    private List<MetricSeries> awaitSeries(String projectId, String metric, int expectedSeries, long expectedSamples)
+            throws Exception {
         long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
         List<MetricSeries> series = List.of();
         while (System.nanoTime() < deadline) {
             MetricsOverview overview = digest.metrics(UUID.fromString(projectId), aliceId, metric, "1h").orElseThrow();
             series = overview.series();     // a just-started Mimir may answer "unavailable" for a few seconds
             long total = series.stream().mapToLong(MetricSeries::samples).sum();
-            if (series.size() >= expected && total >= (expected == 2 ? 3 : expected)) {
+            if (series.size() >= expectedSeries && total >= expectedSamples) {
                 return series;
             }
             Thread.sleep(500);

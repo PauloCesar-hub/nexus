@@ -72,7 +72,26 @@ final class MimirMetricHistory implements MetricHistory {
                 .header("X-Scope-OrgID", organizationId.toString())
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                 .build();
-        count("write", call(request).map(r -> r.statusCode() / 100 == 2 ? "ok" : "http_status").orElse("failed"));
+        count("write", call(request).map(MimirMetricHistory::writeOutcome).orElse("failed"));
+    }
+
+    private static String writeOutcome(HttpResponse<byte[]> response) {
+        if (response.statusCode() / 100 != 2) {
+            return "http_status";
+        }
+        if (response.body().length == 0) {
+            return "ok";
+        }
+        try {
+            JsonNode result = JSON.readTree(response.body());
+            if (!result.isObject()) {
+                return "unreadable";
+            }
+            long rejected = result.path("partialSuccess").path("rejectedDataPoints").asLong(0);
+            return rejected > 0 ? "rejected" : "ok";
+        } catch (RuntimeException malformed) {
+            return "unreadable";
+        }
     }
 
     @Override
