@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-055).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-056).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -201,6 +201,12 @@ if you change a rule here, change the test.
   partial index; ordering stays by time (keyset), the query text is part of
   the cursor fingerprint. EXPLAIN tests need realistic volume - on toy data
   the planner's choice proves nothing.
+- AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
+  threat to the test that proves its control; `AiSecurityCatalogTest` fails on a
+  stale reference or an uncatalogued attack in `AiSecurityIntegrationTest`. In
+  tests the model is SCRIPTED as an attacker - assert the server, never the
+  model. New AI feature = catalogue rows + attacks. Clients render assistant
+  answers as plain text and never fetch URLs from them.
 - Retrieval / RAG (ADR-054): vectors in Postgres (pgvector, `issue_embeddings`),
   tenant columns written from the issue's project, never from an event. The model
   is NEVER called inside a transaction: the outbox consumer only marks a row

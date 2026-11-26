@@ -458,9 +458,10 @@ The schema already has most of these tables; no code uses them yet.
 - [x] **10.3** RAG over tenant-scoped data (per-tenant index/partition).
       Done 2026-11-26 (ADR-054): pgvector in Postgres, exact search inside the
       scope's project, `find_related_issues`, indexing off the transaction.
-- [ ] **10.4** AI security test suite, documented in `docs/security/`:
+- [x] **10.4** AI security test suite, documented in `docs/security/`:
       prompt injection, data exfiltration, tool abuse, privilege escalation,
-      cross-tenant access.
+      cross-tenant access. Done 2026-11-26 (ADR-055):
+      `docs/security/ai-security-tests.md`, kept honest by `AiSecurityCatalogTest`.
 
 ## Phase 11 - Frontend (section 31) - deliberately late and ugly first
 
