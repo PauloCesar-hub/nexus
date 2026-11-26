@@ -60,3 +60,6 @@ logs/
 ### Misc ###
 *.bak
 *.tmp
+
+# CI image scan report (ADR-059)
+apps/api/trivy-image.json
