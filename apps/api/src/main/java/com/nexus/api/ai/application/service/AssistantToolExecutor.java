@@ -74,6 +74,7 @@ public class AssistantToolExecutor {
             case SEARCH_ISSUES -> issues.search(scope.projectId(), scope.callerId(),
                     args.namesFrom("statuses", IssueSummaryQuery.STATUSES, 10),
                     args.namesFrom("priorities", IssueSummaryQuery.PRIORITIES, 10),
+                    args.stringOrNull("text", IssueSummaryQuery.MAX_TEXT),
                     args.intOr("limit", 1, IssueSummaryQuery.MAX_LIMIT, 10));
             case GET_INCIDENTS -> incidents.incidents(scope.projectId(), scope.callerId(),
                     args.booleanOr("unresolvedOnly", false), args.intOr("limit", 1, IncidentDigest.MAX_LIMIT, 10));

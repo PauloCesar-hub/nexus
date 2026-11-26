@@ -54,7 +54,7 @@ class ReadModelsAccessTest {
         IssueRepository repo = mock(IssueRepository.class);
         IssueSummaryQuery query = new IssueSummaryQuery(access, repo);
         assertThat(query.byNumber(project, caller, 1)).isEmpty();
-        assertThat(query.search(project, caller, Set.of(), Set.of(), 10)).isEmpty();
+        assertThat(query.search(project, caller, Set.of(), Set.of(), "x", 10)).isEmpty();
         verifyNoInteractions(repo);
     }
 

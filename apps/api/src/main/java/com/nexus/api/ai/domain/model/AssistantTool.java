@@ -17,9 +17,11 @@ public enum AssistantTool {
     GET_PROJECT("get_project", "Get this project's name, key, description and visibility.", Map.of()),
     GET_ISSUE("get_issue", "Get one issue of this project by its key (e.g. NEX-12) or number (12).",
             Map.of("key", Map.of("type", "string", "description", "Issue key like NEX-12, or just the number"))),
-    SEARCH_ISSUES("search_issues", "List issues of this project, most recently updated first, optionally "
-            + "filtered by status and priority.",
-            Map.of("statuses", Map.of("type", "array", "items", Map.of("type", "string"),
+    SEARCH_ISSUES("search_issues", "Search issues of this project, most recently updated first: words in the "
+            + "title or description, optionally filtered by status and priority.",
+            Map.of("text", Map.of("type", "string", "description", "Words to find, e.g. checkout timeout; quotes "
+                            + "for a phrase, -word to exclude"),
+                    "statuses", Map.of("type", "array", "items", Map.of("type", "string"),
                             "description", "Any of BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, DONE, CANCELLED"),
                     "priorities", Map.of("type", "array", "items", Map.of("type", "string"),
                             "description", "Any of LOW, MEDIUM, HIGH, CRITICAL"),
