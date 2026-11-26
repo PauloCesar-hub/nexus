@@ -57,6 +57,36 @@ jobs:
       - name: Run unit tests
         run: ./mvnw -B -q test -Dgroups="!integration"
 
+  web:
+    # apps/web (ROADMAP 11.1/11.2, ADR-057). Independent of the Java jobs.
+    name: Web client
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Generated API client matches docs/api/openapi.json
+        # Fails when the contract changed and `npm run gen:api` was not run (ROADMAP 11.2).
+        run: npm run check:api
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Production dependencies have no known high/critical vulnerability
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build
+        run: npm run build
+
   integration-tests:
     name: Integration tests
     runs-on: ubuntu-latest

@@ -465,9 +465,12 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 11 - Frontend (section 31) - deliberately late and ugly first
 
-- [ ] **11.1** `apps/web` Next.js + TypeScript: login, projects, issues only.
+- [x] **11.1** `apps/web` Next.js + TypeScript: login, projects, issues only.
       Must send `expectedVersion` and handle `409` (reload + retry UX).
-- [ ] **11.2** Generate the API client from OpenAPI (see 12.1).
+      Done 2026-11-26 (ADR-056, ADR-057): BFF with httpOnly cookies, single-flight
+      refresh, conflict UX; e2e smoke test `apps/web/e2e/smoke.mjs` (not in CI yet).
+- [x] **11.2** Generate the API client from OpenAPI (see 12.1). Done with 11.1:
+      `openapi-typescript` + `openapi-fetch`, staleness checked in CI.
 - [ ] **11.3** Realtime updates once Phase 6 exists. Polish last.
 
 ## Phase 12 - Platform, delivery, hardening

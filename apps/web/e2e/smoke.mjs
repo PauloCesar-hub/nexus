@@ -1,0 +1,176 @@
+import { chromium } from "playwright";
+
+/**
+ * End-to-end smoke test of the web BFF against a REAL API (ADR-057). Not in CI yet: it needs
+ * the API, its database and the web app running. It seeds its own data with unique e-mails.
+ *
+ *   NEXUS_E2E_WEB=http://127.0.0.1:13000 NEXUS_E2E_API=http://127.0.0.1:18080 npm run e2e
+ *
+ * The API must run with NEXUS_FORWARD_HEADERS=native and NEXUS_TRUSTED_PROXIES matching the
+ * web app's address. The last check locks login from this machine for about a minute; skip it
+ * with NEXUS_E2E_SKIP_RATE_LIMIT=true. Uses the installed Chrome (no browser download).
+ */
+const WEB = process.env.NEXUS_E2E_WEB ?? "http://127.0.0.1:3000";
+const API = process.env.NEXUS_E2E_API ?? "http://127.0.0.1:8080";
+const run = Date.now().toString(36);
+const ALICE = `alice-${run}@e2e.test`, BOB = `bob-${run}@e2e.test`;
+
+async function api(path, body, token) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const r = await fetch(API + path, { method: "POST", headers, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`seed ${path} -> ${r.status}`);
+  return r.status === 204 ? null : r.json();
+}
+for (const email of [ALICE, BOB]) await api("/auth/register", { email, password: "s3cret1234", displayName: email });
+const seedToken = (await api("/auth/login", { email: ALICE, password: "s3cret1234" })).accessToken;
+const org = await api("/organizations", { name: "Acme " + run, slug: "e2e-" + run }, seedToken);
+await api(`/organizations/${org.id}/members`, { email: BOB, role: "MEMBER" }, seedToken);
+const PRJ = (await api("/projects", { organizationId: org.id, name: "Web shop", key: "WEB", visibility: "ORGANIZATION" }, seedToken)).id;
+const ISS = (await api("/issues", { projectId: PRJ, title: "Checkout button misaligned", description: "<script>alert(1)</script> on Safari" }, seedToken)).id;
+
+const results = [];
+const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log((ok ? "PASS " : "FAIL ") + name + (detail ? " - " + detail : "")); };
+const browser = await chromium.launch({ channel: "chrome" });
+
+async function signIn(email) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto(WEB + "/login");
+  await page.fill("input[name=email]", email);
+  await page.fill("input[name=password]", "s3cret1234");
+  await page.click("button:has-text('Sign in')");
+  try {
+    await page.waitForURL("**/projects", { timeout: 15_000 });
+  } catch (e) {
+    const alert = await page.locator(".error[role=alert]").allTextContents();
+    throw new Error(`sign-in of ${email} did not reach /projects (on ${page.url()}, alert: ${JSON.stringify(alert)})`);
+  }
+  return { ctx, page };
+}
+
+// 1. no session -> login, with a safe next
+{
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await page.goto(WEB + "/projects/" + PRJ);
+  check("unauthenticated page redirects to /login with next", page.url() === WEB + "/login?next=%2Fprojects%2F" + PRJ, page.url());
+  await page.fill("input[name=email]", ALICE); await page.fill("input[name=password]", "wrong-password");
+  await page.click("button:has-text('Sign in')");
+  await page.waitForSelector(".error[role=alert]");
+  check("wrong password shows the generic message", (await page.textContent(".error[role=alert]")).includes("E-mail or password is wrong"));
+  check("the e-mail is kept after a failed attempt", (await page.inputValue("input[name=email]")) === ALICE);
+  await ctx.close();
+}
+
+// 2. login, cookies, listing
+const alice = await signIn(ALICE);
+{
+  const cookies = await alice.ctx.cookies();
+  const at = cookies.find(c => c.name === "nx_at"), rt = cookies.find(c => c.name === "nx_rt");
+  check("session cookies are httpOnly + SameSite=Strict", !!at && !!rt && at.httpOnly && rt.httpOnly && at.sameSite === "Strict" && rt.sameSite === "Strict");
+  const visible = await alice.page.evaluate(() => document.cookie);
+  check("page JavaScript cannot read the tokens", !visible.includes("nx_at") && !visible.includes("nx_rt"), JSON.stringify(visible));
+  check("projects page lists the project", (await alice.page.textContent("main")).includes("Web shop"));
+  await alice.page.click("text=WEB");
+  await alice.page.waitForURL("**/projects/" + PRJ);
+  check("project page lists the issue", (await alice.page.textContent("table")).includes("Checkout button misaligned"));
+  await alice.page.fill("input[name=q]", "nothing-matches-this"); await alice.page.click("text=Search");
+  await alice.page.waitForURL("**q=nothing-matches-this");
+  check("search filters the list", (await alice.page.textContent("main")).includes("No issues."));
+}
+
+// 3. user text is text (ADR-016)
+{
+  let dialog = false; alice.page.on("dialog", d => { dialog = true; d.dismiss(); });
+  await alice.page.goto(WEB + "/issues/" + ISS);
+  const value = await alice.page.inputValue("textarea[name=description]");
+  check("a <script> in a description is shown as text and never runs", value.includes("<script>alert(1)</script>") && !dialog);
+}
+
+// 4. create an issue
+{
+  await alice.page.goto(WEB + "/projects/" + PRJ);
+  await alice.page.fill("input[name=title]", "Created from the web");
+  await Promise.all([alice.page.waitForURL("**/issues/**"), alice.page.click("text=Create issue")]);
+  check("creating an issue lands on it", (await alice.page.textContent("h1")).includes("Created from the web"));
+}
+
+// 5. 409: two people edit the same issue
+const bob = await signIn(BOB);
+{
+  await alice.page.goto(WEB + "/issues/" + ISS);
+  await bob.page.goto(WEB + "/issues/" + ISS);
+  await bob.page.fill("input[name=title]", "Checkout button misaligned on Safari 18");
+  await bob.page.click("button:has-text('Save')");
+  await bob.page.waitForSelector("text=Version 1");
+  check("first save wins (version 0 -> 1)", (await bob.page.textContent("h1")).includes("Safari 18"));
+
+  await alice.page.fill("input[name=title]", "Checkout button overlaps the total");
+  await alice.page.fill("textarea[name=description]", "Also on iOS");
+  await alice.page.click("button:has-text('Save')");
+  await alice.page.waitForSelector(".conflict");
+  const banner = await alice.page.textContent(".conflict");
+  check("the second save gets the conflict banner", banner.includes("Someone else changed this issue") && banner.includes("version 1"));
+  check("the clashing field is named with both values", banner.includes("title") && banner.includes("Safari 18") && banner.includes("overlaps the total"));
+  check("the user's changes are kept in the form", (await alice.page.inputValue("input[name=title]")) === "Checkout button overlaps the total" && (await alice.page.inputValue("textarea[name=description]")) === "Also on iOS");
+  await Promise.all([alice.page.waitForSelector("text=Version 2"), alice.page.click("text=Save on top of the new version")]);
+  check("saving on top of the new version succeeds (version 2)", (await alice.page.textContent("h1")).includes("overlaps the total"));
+  const apiIssue = await (await fetch(API + "/issues/" + ISS, { headers: { Authorization: "Bearer " + (await alice.ctx.cookies()).find(c => c.name === "nx_at").value } })).json();
+  check("the database has the merged result", apiIssue.version === 2 && apiIssue.description === "Also on iOS" && apiIssue.title === "Checkout button overlaps the total", JSON.stringify({ v: apiIssue.version, t: apiIssue.title }));
+}
+
+// 6. expired access token + 5 parallel pages: one refresh, session survives
+{
+  const expired = "e30." + Buffer.from(JSON.stringify({ exp: 1 })).toString("base64url") + ".sig";
+  const before = (await alice.ctx.cookies()).find(c => c.name === "nx_rt").value;
+  await alice.ctx.addCookies([{ name: "nx_at", value: expired, url: WEB, httpOnly: true, sameSite: "Strict" }]);
+  const pages = await Promise.all([1, 2, 3, 4, 5].map(() => alice.ctx.newPage()));
+  const statuses = await Promise.all(pages.map(p => p.goto(WEB + "/projects/" + PRJ).then(r => r.status())));
+  const urls = pages.map(p => p.url());
+  check("5 concurrent pages with an expired token all load", statuses.every(s => s === 200) && urls.every(u => u.includes("/projects/" + PRJ)), JSON.stringify(statuses));
+  const after = (await alice.ctx.cookies()).find(c => c.name === "nx_rt").value;
+  check("the refresh token was rotated", after !== before);
+  const again = await alice.ctx.newPage();
+  await alice.ctx.addCookies([{ name: "nx_at", value: expired, url: WEB, httpOnly: true, sameSite: "Strict" }]);
+  await again.goto(WEB + "/projects");
+  check("the family was NOT revoked (a later refresh still works)", again.url() === WEB + "/projects");
+  const reuse = await fetch(API + "/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: "garbage-not-a-token" }) });
+  check("(sanity) API rejects an unknown refresh token", reuse.status === 401);
+  for (const p of [...pages, again]) await p.close();
+}
+
+// 7. logout revokes the refresh token at the API
+{
+  const rt = (await bob.ctx.cookies()).find(c => c.name === "nx_rt").value;
+  await Promise.all([bob.page.waitForURL("**/login"), bob.page.click("text=Log out")]);
+  check("logout clears the cookies", !(await bob.ctx.cookies()).some(c => c.name === "nx_rt" || c.name === "nx_at"));
+  const r = await fetch(API + "/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: rt }) });
+  check("the old refresh token is revoked at the API", r.status === 401, String(r.status));
+  await bob.page.goto(WEB + "/projects");
+  check("after logout, pages go to /login", bob.page.url().startsWith(WEB + "/login"));
+}
+
+// 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit
+if (process.env.NEXUS_E2E_SKIP_RATE_LIMIT !== "true") {
+  await new Promise(r => setTimeout(r, 61_000));   // a clean 1-minute window: the logins above counted too
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  let limitedAt = -1;
+  for (let i = 0; i < 32 && limitedAt < 0; i++) {
+    await page.setExtraHTTPHeaders({ "X-Forwarded-For": "203.0.113." + (i + 1) });
+    await page.goto(WEB + "/login");
+    await page.fill("input[name=email]", "stuffing-" + run + "-" + i + "@e2e.test");
+    await page.fill("input[name=password]", "whatever-123");
+    await page.click("button:has-text('Sign in')");
+    await page.waitForSelector(".error[role=alert]");
+    if ((await page.textContent(".error[role=alert]")).includes("Too many attempts")) limitedAt = i;
+  }
+  // A sliding window (ADR-037) still weighs the previous minute, so the cut can come a few
+  // attempts early. If forging the header worked, it would never come at all.
+  check("forged X-Forwarded-For cannot escape the per-IP login limit (30/min)", limitedAt >= 0 && limitedAt <= 30, "limited at attempt " + (limitedAt + 1));
+  await ctx.close();
+}
+
+await browser.close();
+const failed = results.filter(r => !r.ok).length;
+console.log("\n" + (results.length - failed) + "/" + results.length + " passed");
+process.exit(failed ? 1 : 0);
