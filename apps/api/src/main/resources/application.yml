@@ -65,8 +65,25 @@ spring:
 
   flyway:
     enabled: true
-    baseline-on-migrate: true
-    locations: classpath:db/migration
+    # ADR-060. Pointed at a non-empty database WITHOUT Flyway history, baselining would mark it
+    # "migrated" and silently skip every migration. Off; an operator turns it on deliberately.
+    baseline-on-migrate: ${NEXUS_FLYWAY_BASELINE_ON_MIGRATE:false}
+    # Its OWN connections (same database), not the application's pool: the migration session
+    # settings (lock_timeout, db/callback) must never outlive the migration on a pooled connection.
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
+    locations: classpath:db/migration,classpath:db/callback
+    validate-on-migrate: true      # a changed applied migration (checksum) stops the boot
+    out-of-order: false            # versions only ever go up: no hidden gaps between environments
+    clean-disabled: true           # `clean` drops everything - never available to the application
+    postgresql:
+      # Session advisory lock instead of one held in an open transaction: CREATE INDEX CONCURRENTLY
+      # waits for every open transaction, including Flyway's own lock holder - with the default it
+      # never finishes (with lock_timeout it fails at once). Found by MigrationLockTimeoutIntegrationTest.
+      transactional-lock: false
+    placeholders:
+      lockTimeout: ${NEXUS_FLYWAY_LOCK_TIMEOUT:5s}
 
 
 server:

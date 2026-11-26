@@ -1,0 +1,1 @@
+CREATE TABLE lockprobe.t (id INT PRIMARY KEY);
