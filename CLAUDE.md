@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-058).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-059).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -211,6 +211,11 @@ if you change a rule here, change the test.
   `version_conflict` = reload + show both + let the user re-apply; never retry
   silently. `server.mjs` owns `X-Forwarded-For` (Next passes the client's
   through). Read `node_modules/next/dist/docs` before Next.js code (AGENTS.md).
+  Realtime (ADR-058): browser `EventSource` -> `/events/projects/{id}` -> ONE
+  server-side STOMP session with the caller's token; forward only
+  `sanitizeActivity` output (ids); end the stream before `exp` so the browser
+  reconnects through `proxy.ts`. Never auto-refresh a page with an open editor:
+  announce the change.
 - AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
   threat to the test that proves its control; `AiSecurityCatalogTest` fails on a
   stale reference or an uncatalogued attack in `AiSecurityIntegrationTest`. In

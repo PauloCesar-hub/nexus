@@ -2,6 +2,7 @@ import Link from "next/link";
 import { orPage } from "@/lib/load";
 import { signedInApi } from "@/server/session";
 import { IssueEditor } from "./IssueEditor";
+import { LiveIssueNotice } from "./LiveIssueNotice";
 
 export default async function IssuePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,6 +19,7 @@ export default async function IssuePage({ params }: { params: Promise<{ id: stri
       <p className="muted">
         Version {issue.version} - updated {issue.updatedAt}
       </p>
+      <LiveIssueNotice projectId={issue.projectId!} issueId={id} />
       <IssueEditor
         id={id}
         version={issue.version ?? 0}

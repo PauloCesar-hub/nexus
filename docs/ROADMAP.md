@@ -471,7 +471,9 @@ The schema already has most of these tables; no code uses them yet.
       refresh, conflict UX; e2e smoke test `apps/web/e2e/smoke.mjs` (not in CI yet).
 - [x] **11.2** Generate the API client from OpenAPI (see 12.1). Done with 11.1:
       `openapi-typescript` + `openapi-fetch`, staleness checked in CI.
-- [ ] **11.3** Realtime updates once Phase 6 exists. Polish last.
+- [x] **11.3** Realtime updates once Phase 6 exists. Polish last.
+      Done 2026-11-26 (ADR-058): SSE bridge to the STOMP gateway, token stays on
+      the server; live issue list, change notice on the issue page.
 
 ## Phase 12 - Platform, delivery, hardening
 

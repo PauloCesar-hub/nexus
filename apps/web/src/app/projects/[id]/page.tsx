@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { orPage } from "@/lib/load";
 import { signedInApi } from "@/server/session";
+import { LiveRefresh } from "./LiveRefresh";
 import { NewIssueForm } from "./NewIssueForm";
 
 export default async function ProjectPage({
@@ -25,6 +26,7 @@ export default async function ProjectPage({
         {project.key} - {project.name}
       </h1>
       {project.description && <p>{project.description}</p>}
+      <LiveRefresh projectId={id} />
       <form>
         <input name="q" defaultValue={q} placeholder="Search title and description" maxLength={200} />{" "}
         <button type="submit">Search</button>

@@ -41,6 +41,11 @@ Everywhere else, cookies are `Secure`.
 - **Concurrent edits.** Edits are version-checked. On `409 version_conflict`
   the issue is reloaded and the user's changes are shown on top of the new
   version, to save again or discard. Never retried silently.
+- **Realtime (ADR-058).** The browser listens to `/events/projects/{id}`
+  (Server-Sent Events). The server bridges it to the API's STOMP gateway with
+  the caller's token and forwards ids only.
+  - The project page refreshes itself.
+  - The issue page announces a change instead of resetting the editor.
 - **One instance, or sticky sessions.** The single-flight state is per
   process.
 
