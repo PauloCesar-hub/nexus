@@ -66,8 +66,8 @@ async function signIn(email) {
 const alice = await signIn(ALICE);
 {
   const cookies = await alice.ctx.cookies();
-  const at = cookies.find(c => c.name === "nx_at"), rt = cookies.find(c => c.name === "nx_rt");
-  check("session cookies are httpOnly + SameSite=Strict", !!at && !!rt && at.httpOnly && rt.httpOnly && at.sameSite === "Strict" && rt.sameSite === "Strict");
+  const session = ["nx_at", "nx_rt", "nx_sid"].map(name => cookies.find(c => c.name === name));
+  check("session cookies are httpOnly + SameSite=Strict", session.every(c => c && c.httpOnly && c.sameSite === "Strict"));
   const visible = await alice.page.evaluate(() => document.cookie);
   check("page JavaScript cannot read the tokens", !visible.includes("nx_at") && !visible.includes("nx_rt"), JSON.stringify(visible));
   check("projects page lists the project", (await alice.page.textContent("main")).includes("Web shop"));
@@ -181,7 +181,10 @@ const bob = await signIn(BOB);
   check("the refresh token was rotated", after !== before);
   const again = await alice.ctx.newPage();
   await alice.ctx.addCookies([{ name: "nx_at", value: expired, url: WEB, httpOnly: true, sameSite: "Strict" }]);
-  await again.goto(WEB + "/projects");
+  // alice.page's live stream started BEFORE the refresh, the 5 pages' after it: 6 streams if the
+  // per-browser budget reset on rotation, i.e. every HTTP/1.1 connection Chrome allows per host.
+  const loaded = await again.goto(WEB + "/projects", { timeout: 15_000 }).then(() => true, () => false);
+  check("a refresh does not grant another stream budget: the next page still loads", loaded);
   check("the family was NOT revoked (a later refresh still works)", again.url() === WEB + "/projects");
   const reuse = await fetch(API + "/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: "garbage-not-a-token" }) });
   check("(sanity) API rejects an unknown refresh token", reuse.status === 401);
@@ -192,7 +195,7 @@ const bob = await signIn(BOB);
 {
   const rt = (await bob.ctx.cookies()).find(c => c.name === "nx_rt").value;
   await Promise.all([bob.page.waitForURL("**/login"), bob.page.click("text=Log out")]);
-  check("logout clears the cookies", !(await bob.ctx.cookies()).some(c => c.name === "nx_rt" || c.name === "nx_at"));
+  check("logout clears the cookies", !(await bob.ctx.cookies()).some(c => ["nx_rt", "nx_at", "nx_sid"].includes(c.name)));
   const r = await fetch(API + "/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: rt }) });
   check("the old refresh token is revoked at the API", r.status === 401, String(r.status));
   await bob.page.goto(WEB + "/projects");

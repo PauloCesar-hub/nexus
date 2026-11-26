@@ -9,6 +9,16 @@ import { clientAddress } from "./tokens";
 /** httpOnly cookies: JavaScript in the page can never read them (ADR-057). */
 export const ACCESS_COOKIE = "nx_at";
 export const REFRESH_COOKIE = "nx_rt";
+/**
+ * A random id for this browser's session that, unlike the refresh token, never rotates. Not a
+ * credential: it only keys per-browser bounds (the realtime stream limit, ADR-058), which must not
+ * reset on every refresh.
+ */
+export const BROWSER_COOKIE = "nx_sid";
+
+export function newBrowserId(): string {
+  return crypto.randomUUID();
+}
 
 export function cookieOptions(maxAgeSeconds: number) {
   return {
@@ -29,12 +39,14 @@ export async function storeTokens(tokens: TokenPair): Promise<void> {
   const jar = await cookies();
   jar.set(ACCESS_COOKIE, tokens.accessToken, cookieOptions(tokens.expiresInSeconds));
   jar.set(REFRESH_COOKIE, tokens.refreshToken, cookieOptions(tokens.refreshExpiresInSeconds));
+  jar.set(BROWSER_COOKIE, jar.get(BROWSER_COOKIE)?.value ?? newBrowserId(), cookieOptions(tokens.refreshExpiresInSeconds));
 }
 
 export async function clearTokens(): Promise<void> {
   const jar = await cookies();
   jar.delete(ACCESS_COOKIE);
   jar.delete(REFRESH_COOKIE);
+  jar.delete(BROWSER_COOKIE);
 }
 
 /** The API client for the signed-in caller; no session = to the login page. */

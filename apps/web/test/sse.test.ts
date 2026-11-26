@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeDelayMs, sanitizeActivity, sseEvent, StreamLimiter } from "../src/server/sse";
+import { closeDelayMs, sanitizeActivity, sseEvent, StreamLimiter, streamKey } from "../src/server/sse";
 import { SeenEvents } from "../src/lib/live";
 
 const P = "11111111-1111-4111-8111-111111111111";
@@ -74,5 +74,21 @@ describe("SeenEvents (at-least-once delivery)", () => {
     seen.firstTime("b");
     seen.firstTime("c");
     expect(seen.firstTime("a")).toBe(true);           // forgotten: bounded memory
+  });
+});
+
+describe("streamKey (the per-browser stream budget survives a refresh)", () => {
+  it("is the same before and after the refresh token rotates", () => {
+    expect(streamKey("browser-1", "refresh-old")).toBe(streamKey("browser-1", "refresh-new"));
+  });
+  it("differs between browsers", () => {
+    expect(streamKey("browser-1", "r")).not.toBe(streamKey("browser-2", "r"));
+  });
+  it("falls back to the refresh token for a session without a browser id", () => {
+    expect(streamKey(undefined, "r1")).not.toBe(streamKey(undefined, "r2"));
+    expect(streamKey(undefined, "r1")).toBe(streamKey(undefined, "r1"));
+  });
+  it("cannot collide between a browser id and a refresh token with the same text", () => {
+    expect(streamKey("x", "y")).not.toBe(streamKey(undefined, "x"));
   });
 });

@@ -38,8 +38,21 @@ client would need the token in JavaScript.
     for good instead of reconnecting in a loop.
   - There is a heartbeat comment every 25 s, and a 10 s deadline to connect
     upstream.
-- **Bounds:** at most 5 streams per session (keyed by a hash of the session
-  cookie) and 1000 per process; beyond that, 503 with `Retry-After`.
+- **Bounds:** at most 5 streams per browser and 1000 per process; beyond
+  that, 503 with `Retry-After`.
+  - 5, not 6: Chrome allows 6 HTTP/1.1 connections per host, so one must stay
+    free for pages and Server Actions.
+  - **Amended 2026-11-26.** The key is the `nx_sid` cookie, a random id that
+    is set at login and never rotates, kept across refreshes and deleted at
+    logout. It used to be a hash of the refresh token. That token ROTATES, so
+    every refresh granted a new budget of 5. One live tab opened before a
+    refresh plus five opened after it held all 6 connections, and no other
+    page of the site loaded. The 12.2 e2e run found this. It is guarded by
+    `streamKey` unit tests and the e2e check "a refresh does not grant another
+    stream budget".
+  - `nx_sid` is not a credential. Forging it only changes the forger's own
+    budget. The JWT `sub` was rejected as a key: the BFF does not verify
+    tokens, so a forged `sub` could consume a colleague's budget.
 - **UX.**
   - On the project page, an event triggers `router.refresh()`. Events are
     deduplicated by `eventId` (delivery is at least once) and debounced, so a
