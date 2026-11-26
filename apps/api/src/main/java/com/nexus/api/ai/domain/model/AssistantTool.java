@@ -31,8 +31,12 @@ public enum AssistantTool {
             Map.of("environment", Map.of("type", "string", "description", "Environment name; omit for all"),
                     "limit", Map.of("type", "integer", "description", "Deployments per environment, 1 to 10, "
                             + "default 5"))),
-    GET_METRICS("get_metrics", "List the metrics this project monitors (its alert rules: metric, threshold, "
-            + "severity) and which have an open incident. Metric values are not stored.", Map.of()),
+    GET_METRICS("get_metrics", "The metrics this project monitors (its alert rules, and which have an open "
+            + "incident) and, when metric history is enabled, each metric's last/min/max/avg per environment "
+            + "over a time window.",
+            Map.of("metric", Map.of("type", "string", "description", "One metric name, e.g. http.error_rate; omit "
+                            + "for the metrics the alert rules watch"),
+                    "window", Map.of("type", "string", "description", "15m, 1h, 6h or 24h; default 1h"))),
     GET_AUDIT_EVENTS("get_audit_events", "List the newest audit events of this project's organization "
             + "(who did what, ids only). Needs the audit.read permission.",
             Map.of("limit", Map.of("type", "integer", "description", "1 to 20, default 10")));

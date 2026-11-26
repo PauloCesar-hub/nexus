@@ -57,6 +57,26 @@ Each assistant tool call counts in `nexus.ai.tool.calls{tool, outcome}`. Many
 `forbidden` or `invalid_arguments` outcomes can mean someone is trying prompt
 injection.
 
+## Tenant metric history (ADR-052)
+
+Customer metric samples (`POST /projects/{id}/metric-samples`) can be kept in
+**Grafana Mimir**, one tenant per organization, so the assistant's
+`get_metrics` can report real values:
+
+```bash
+docker compose --profile metrics up -d mimir            # 127.0.0.1:9009
+NEXUS_METRICS_HISTORY=mimir ./mvnw spring-boot:run ...  # NEXUS_MIMIR_URL defaults to http://localhost:9009
+```
+
+This is **customer data, not platform telemetry**:
+- it is deliberately not a Grafana datasource;
+- Mimir trusts the `X-Scope-OrgID` header, so never expose it beyond the Nexus
+  network.
+
+Health counters: `nexus.metrics.history{operation=write|read, outcome}`. A
+growing `dropped` or `failed` count means history is being lost. Rule
+evaluation and incidents are unaffected.
+
 ## Alerts -> incidents (ROADMAP 9.4, ADR-047)
 
 Prometheus evaluates `infra/observability/alert-rules.yml`; Alertmanager

@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-052).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-053).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -177,6 +177,14 @@ if you change a rule here, change the test.
   tools are read-only wrappers over application services called with the END
   USER's principal; tool calls are untrusted input; tenant text goes in TOOL
   messages, never the system prompt.
+- Tenant metric history (ADR-052): ONLY in Mimir, one tenant per
+  ORGANIZATION (`X-Scope-OrgID` from the server scope), series labelled
+  `project_id`/`environment_id`, every query filtered by the scope's project.
+  Never in the platform Prometheus (no tenant isolation; ADR-048 forbids ids as
+  tags), never a Grafana datasource, never reachable except from Nexus. PromQL
+  is built by the server from validated names and a closed window set. Writes
+  after commit on `metricHistoryExecutor` (drop when full); reads hold no DB
+  connection during the HTTP call; failures = `valuesAvailable: false`.
 - Assistant (ADR-050): `POST /projects/{id}/assistant/questions`. The scope
   (org, project, caller) is fixed by the SERVER - no tool takes an id. Tools are
   the closed `AssistantTool` enum over each context's read model
