@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-060).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-061).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -241,6 +241,12 @@ if you change a rule here, change the test.
   (`ON CONFLICT DO NOTHING`), not versions.
 - Schema is owned by Flyway (`db/migration`, next: `V31__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
+  Zero downtime (ADR-060, docs/operations/migrations.md): release N-1 must run on
+  schema N - expand/contract, never rename/retype/drop in place; indexes on
+  existing tables `CONCURRENTLY` (alone in the file); constraints `NOT VALID` +
+  `VALIDATE`. `MigrationSafetyTest` lints every migration after V30; an exception
+  is an in-file `-- migration-safety: allow <rule> -- <reason>`. Flyway runs with
+  `lock_timeout` on its OWN connections (never the app pool).
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - API contract (ADR-051): `docs/api/openapi.json` is checked in CI against the
   generated spec. Any API change: bump `nexus.api.version` (MAJOR if an
