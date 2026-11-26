@@ -256,8 +256,14 @@ jobs:
               docker tag "$name:ci" "$registry/$name:$tag"
               docker push "$registry/$name:$tag"
             done
-            # Deployments reference the DIGEST, never a tag (tags move).
-            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$registry/$name:sha-$SHA")
+            # Deployments reference the DIGEST, never a tag (tags move). RepoDigests also lists the
+            # LOCAL name (nexus-api@sha256:...): pick the registry's entry, then ask the registry.
+            digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$registry/$name:sha-$SHA" \
+              | grep -m1 "^$registry/$name@sha256:")
+            remote=$(docker buildx imagetools inspect "$registry/$name:sha-$SHA" --format '{{.Manifest.Digest}}')
+            if [ "${digest#*@}" != "$remote" ]; then
+              echo "::error::$name: pushed digest ${digest#*@} but the registry serves $remote"; exit 1
+            fi
             jq --arg n "$name" --arg d "$digest" '.[$n] = $d' release.json > r.tmp && mv r.tmp release.json
             echo "- \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
           done
