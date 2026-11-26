@@ -6,6 +6,8 @@ import type { NextConfig } from "next";
  */
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The image ships only the files the server traces to (ADR-061), not the whole node_modules.
+  output: "standalone",
   async headers() {
     return [
       {

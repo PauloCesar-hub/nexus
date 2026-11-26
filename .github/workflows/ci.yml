@@ -10,6 +10,11 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege (ADR-061): every job reads the repository and nothing else. Only `publish`
+# - which runs no code from the commit - gets write access, and only to packages.
+permissions:
+  contents: read
+
 defaults:
   run:
     working-directory: apps/api
@@ -192,58 +197,75 @@ jobs:
       - name: Package
         run: ./mvnw -B -q package -DskipTests
 
-      - name: Build Docker image
-        # Every run, not only main: the image is what ships, so it is what gets scanned (ADR-059).
-        run: docker build -t nexus-api:${{ github.sha }} .
-
-      - name: Restore Trivy database
-        uses: actions/cache/restore@v6
+      - name: Build, scan and keep the image (ADR-059, ADR-061)
+        uses: ./.github/actions/scan-image
         with:
-          path: ~/.cache/trivy
-          key: trivy-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: trivy-${{ runner.os }}-
+          name: nexus-api
+          context: apps/api
 
-      - name: Image scan (Trivy) - gating on fixable HIGH/CRITICAL
-        # OS packages AND the jar's libraries. --ignore-unfixed: a finding with no fix cannot be acted
-        # on by a version bump; it is reported (next step) but does not block. Two DB mirrors.
-        run: >
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy":/root/.cache/trivy
-          aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
-          image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress
-          --db-repository ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2
-          --java-db-repository ghcr.io/aquasecurity/trivy-java-db:1,public.ecr.aws/aquasecurity/trivy-java-db:1
-          nexus-api:${{ github.sha }}
-
-      - name: Image report (all severities, not gating)
-        if: always()
-        run: >
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy":/root/.cache/trivy
-          -v "$PWD":/out
-          aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
-          image --skip-db-update --skip-java-db-update --no-progress --format json -o /out/trivy-image.json
-          nexus-api:${{ github.sha }}
-
-      - name: Dockerfile misconfiguration scan (Trivy) - gating on HIGH/CRITICAL
-        run: >
-          docker run --rm -v "$PWD":/scan:ro -v "$HOME/.cache/trivy":/root/.cache/trivy
-          aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
-          config --exit-code 1 --severity HIGH,CRITICAL /scan/Dockerfile
-
-      - name: Save Trivy database
-        if: always()
-        uses: actions/cache/save@v6
+  web-image:
+    name: Web image
+    runs-on: ubuntu-latest
+    needs: [web, secret-scan]
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build, scan and keep the image (ADR-059, ADR-061)
+        uses: ./.github/actions/scan-image
         with:
-          path: ~/.cache/trivy
-          key: trivy-${{ runner.os }}-${{ github.run_id }}
+          name: nexus-web
+          context: apps/web
 
-      - name: Upload image scan report
-        if: always() && hashFiles('apps/api/trivy-image.json') != ''
+  publish:
+    # ROADMAP 12.2 / ADR-061: pushes the bytes the gates above scanned - it never rebuilds (the
+    # build is not reproducible: `apk upgrade`, npm). Only on a push to develop/main, never a PR.
+    # Runs NO code from the commit: it loads tarballs and talks to the registry.
+    name: Publish images
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    needs: [build, web-image]
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+      - name: Push to GHCR by commit and branch, record the digests
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${OWNER,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          echo '{}' > release.json
+          for name in nexus-api nexus-web; do
+            docker load -i "images/$name.tar.gz"
+            for tag in "sha-$SHA" "$BRANCH"; do
+              docker tag "$name:ci" "$registry/$name:$tag"
+              docker push "$registry/$name:$tag"
+            done
+            # Deployments reference the DIGEST, never a tag (tags move).
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$registry/$name:sha-$SHA")
+            jq --arg n "$name" --arg d "$digest" '.[$n] = $d' release.json > r.tmp && mv r.tmp release.json
+            echo "- \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+          docker logout ghcr.io
+          jq --arg c "$SHA" '.commit = $c' release.json > r.tmp && mv r.tmp release.json
+          cat release.json
+      - name: Upload the release manifest (what a deploy pins)
         uses: actions/upload-artifact@v7
         with:
-          name: trivy-image-report
-          path: apps/api/trivy-image.json
-
-      # Registry push + deploy are deliberately not wired yet — there is no
-      # target environment in Sprint 0. This is where "Docker image →
-      # Registry → Deploy" (project brief, section 7) attaches once
-      # infrastructure/kubernetes and infrastructure/terraform exist.
+          name: release-manifest
+          path: release.json

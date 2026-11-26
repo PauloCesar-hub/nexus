@@ -483,8 +483,15 @@ The schema already has most of these tables; no code uses them yet.
       `nexus.api.version` (MAJOR on removals); security mirrors
       `PublicEndpoints`; real 201/202/204; `Problem` schema; stable operation
       ids.)*
-- [ ] **12.2 Docker image** build in CI -> registry -> deploy (the CI has the
+- [x] **12.2 Docker image** build in CI -> registry -> deploy (the CI has the
       `docker build` step only on `main`; nothing is pushed).
+      Done 2026-11-26 (ADR-061, `docs/operations/images.md`). API and web images are built
+      and scanned on every run; a push to develop/main publishes THOSE bytes to GHCR as
+      `sha-<commit>` + branch, from a job that runs no commit code and alone holds
+      `packages: write`. `release.json` pins the digests. Web image: Next standalone,
+      294 MB (was 749 MB). Deploy CONSUMES `release.json`; its target arrives with 12.3.
+      The e2e against both images found a real 11.3 bug (stream budget reset on refresh,
+      PR #103).
 - [ ] **12.3 Kubernetes** (`infrastructure/kubernetes`): Deployment, Service,
       Ingress, HPA, rolling update, readiness/liveness (Actuator probes are
       already enabled), resource limits. Config/secret handling (the dev JWT
