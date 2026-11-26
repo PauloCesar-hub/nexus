@@ -26,6 +26,12 @@ public enum AssistantTool {
                     "priorities", Map.of("type", "array", "items", Map.of("type", "string"),
                             "description", "Any of LOW, MEDIUM, HIGH, CRITICAL"),
                     "limit", Map.of("type", "integer", "description", "1 to 20, default 10"))),
+    FIND_RELATED_ISSUES("find_related_issues", "Find issues of this project CLOSE IN MEANING to a text, even "
+            + "when they use other words (semantic search), closest first, each with a similarity from 0 to 1. "
+            + "Use search_issues for exact words or filters.",
+            Map.of("text", Map.of("type", "string", "description", "What to look for, in plain words, e.g. users "
+                            + "cannot log in after the update"),
+                    "limit", Map.of("type", "integer", "description", "1 to 10, default 5"))),
     GET_INCIDENTS("get_incidents", "List incidents of this project, newest first.",
             Map.of("unresolvedOnly", Map.of("type", "boolean", "description", "Only incidents not yet resolved"),
                     "limit", Map.of("type", "integer", "description", "1 to 20, default 10"))),

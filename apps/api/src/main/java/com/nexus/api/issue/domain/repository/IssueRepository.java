@@ -56,4 +56,13 @@ public interface IssueRepository {
 
     /** Keyset page of a project's trashed issues, most recently deleted first. */
     List<Issue> findTrashPage(UUID projectId, Keyset after, int fetchSize);
+
+    /** The issues with these ids, trashed included, in no particular order (callers filter and order). */
+    List<Issue> findAllByIds(java.util.Collection<UUID> ids);
+
+    /**
+     * Keyset over ALL projects by id: issues not in the trash with an id after {@code after}
+     * (null = from the start). System scans only (the retrieval backfill, ADR-054).
+     */
+    List<Issue> findActiveAfter(UUID after, int limit);
 }

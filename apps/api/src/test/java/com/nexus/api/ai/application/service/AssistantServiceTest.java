@@ -50,6 +50,7 @@ class AssistantServiceTest {
         when(projects.refForMember(projectId, caller)).thenReturn(new ProjectRef(projectId, UUID.randomUUID(), "AST",
                 false));
         when(model.provider()).thenReturn("ollama");
+        when(executor.available()).thenReturn(com.nexus.api.ai.domain.model.AssistantTool.all());
         service = new AssistantService(model, projects, executor, recorder, new SimpleMeterRegistry(), factory, 10,
                 0.1, 1, 4, 8, 512);
     }

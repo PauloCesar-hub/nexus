@@ -2,7 +2,7 @@ name: nexus
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:0.8.1-pg16   # Postgres 16 + pgvector (ADR-054); Debian-based, NOT alpine
     container_name: nexus-postgres
     restart: unless-stopped
     environment:
@@ -12,7 +12,11 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - nexus_postgres_data:/var/lib/postgresql/data
+      # A NEW volume since the move from postgres:16-alpine (ADR-054): alpine (musl) and Debian
+      # (glibc) sort text differently, so reusing the old files would leave text indexes silently
+      # inconsistent. The old volume nexus_postgres_data is left untouched; to move its data see
+      # docs/operations/ai.md ("Moving local data to the pgvector image").
+      - nexus_postgres16_pgvector_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nexus -d nexus"]
       interval: 5s
@@ -231,5 +235,5 @@ services:
 volumes:
   nexus_mimir_data:
   nexus_rabbitmq_data:
-  nexus_postgres_data:
+  nexus_postgres16_pgvector_data:
   nexus_redis_data:

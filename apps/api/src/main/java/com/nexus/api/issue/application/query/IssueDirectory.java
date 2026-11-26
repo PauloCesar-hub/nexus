@@ -2,6 +2,7 @@ package com.nexus.api.issue.application.query;
 
 import com.nexus.api.issue.domain.model.Issue;
 import com.nexus.api.issue.domain.repository.IssueRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,21 @@ public class IssueDirectory {
     @Transactional(readOnly = true)
     public Optional<UUID> projectIdOf(UUID issueId) {
         return issueRepository.findById(issueId).map(Issue::projectId);
+    }
+
+    /** Title and description of an issue not in the trash (ADR-054: what the index embeds). */
+    @Transactional(readOnly = true)
+    public Optional<IssueText> textOf(UUID issueId) {
+        return issueRepository.findById(issueId).filter(i -> !i.isDeleted())
+                .map(i -> new IssueText(i.id(), i.projectId(), i.title(), i.description()));
+    }
+
+    /** Issues not in the trash, across ALL projects, by id after {@code after} (null = start). */
+    @Transactional(readOnly = true)
+    public List<IssueLocation> activeAfter(UUID after, int limit) {
+        return issueRepository.findActiveAfter(after, limit).stream()
+                .map(i -> new IssueLocation(i.id(), i.projectId()))
+                .toList();
     }
 
     private static IssueFacts facts(Issue issue) {

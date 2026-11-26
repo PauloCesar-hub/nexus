@@ -11,7 +11,7 @@ class AssistantToolTest {
     @Test
     void theToolSetIsExactlyTheRoadmapsReadOnlyList() {
         assertThat(Arrays.stream(AssistantTool.values()).map(AssistantTool::wireName))
-                .containsExactly("get_project", "get_issue", "search_issues", "get_incidents", "get_deployments",
+                .containsExactly("get_project", "get_issue", "search_issues", "find_related_issues", "get_incidents", "get_deployments",
                         "get_metrics", "get_audit_events");
     }
 

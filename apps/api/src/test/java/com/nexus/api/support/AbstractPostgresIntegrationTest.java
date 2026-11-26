@@ -5,6 +5,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 /**
  * Base class for any integration test that needs a real PostgreSQL
@@ -37,7 +38,9 @@ public abstract class AbstractPostgresIntegrationTest {
     // Never closed on purpose: one container for the whole JVM; Ryuk removes it at exit (see above).
     @SuppressWarnings("resource")
     static final PostgreSQLContainer postgres =
-            new PostgreSQLContainer("postgres:16-alpine")
+            // Postgres 16 + pgvector (V30, ADR-054), the same image as docker compose.
+            new PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:0.8.1-pg16")
+                    .asCompatibleSubstituteFor("postgres"))
                     .withDatabaseName("nexus")
                     .withUsername("nexus")
                     .withPassword("nexus_test");
