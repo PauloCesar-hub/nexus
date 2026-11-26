@@ -1,0 +1,38 @@
+# Tenant metric history (ADR-052). Monolithic Mimir, local filesystem: DEVELOPMENT ONLY.
+# One tenant per organization (X-Scope-OrgID). Mimir trusts that header, so it must be
+# reachable only from Nexus - never publish this port beyond 127.0.0.1, and never add it as
+# a Grafana datasource (platform staff would read customer data).
+multitenancy_enabled: true
+target: all
+server:
+  http_listen_port: 9009
+  log_level: warn
+common:
+  storage:
+    backend: filesystem
+    filesystem:
+      dir: /data/common
+blocks_storage:
+  storage_prefix: blocks
+  tsdb:
+    dir: /data/tsdb
+ingester:
+  ring:
+    replication_factor: 1
+    kvstore:
+      store: inmemory
+distributor:
+  ring:
+    kvstore:
+      store: inmemory
+store_gateway:
+  sharding_ring:
+    replication_factor: 1
+compactor:
+  data_dir: /data/compactor
+limits:
+  # Per tenant (= per organization): one noisy customer cannot fill the store.
+  max_global_series_per_user: 10000
+  ingestion_rate: 1000
+  ingestion_burst_size: 2000
+  compactor_blocks_retention_period: 30d

@@ -442,16 +442,26 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 10 - AI (sections 23-24) - only after the above
 
-- [ ] **10.1** Provider abstraction; start with Ollama (local), cloud later.
-- [ ] **10.2** Tool calling only: `get_project, get_issue, search_issues,
+- [x] **10.1** Provider abstraction; start with Ollama (local), cloud later.
+      *(ADR-049: own `ChatModel` port, `nexus.ai.provider=none|ollama`, one
+      deadline per exchange + byte cap, metrics without content; the Phase 10
+      security model. Cloud providers need their own ADR.)*
+- [x] **10.2** Tool calling only: `get_project, get_issue, search_issues,
       get_incidents, get_deployments, get_metrics, get_audit_events`. The LLM
       never touches the database; every tool call goes through the same
       `*AccessService` tenant checks as the REST API, with the *end user's*
-      identity.
-- [ ] **10.3** RAG over tenant-scoped data (per-tenant index/partition).
-- [ ] **10.4** AI security test suite, documented in `docs/security/`:
+      identity. *(ADR-050: `POST /projects/{id}/assistant/questions`; read
+      models per context with boolean access checks; no transaction around the
+      model; bounded rounds/calls/results; audited without content. Verified
+      live with qwen2.5:0.5b. `get_metrics` values from Mimir, one tenant per
+      organization: ADR-052.)*
+- [x] **10.3** RAG over tenant-scoped data (per-tenant index/partition).
+      Done 2026-11-26 (ADR-054): pgvector in Postgres, exact search inside the
+      scope's project, `find_related_issues`, indexing off the transaction.
+- [x] **10.4** AI security test suite, documented in `docs/security/`:
       prompt injection, data exfiltration, tool abuse, privilege escalation,
-      cross-tenant access.
+      cross-tenant access. Done 2026-11-26 (ADR-055):
+      `docs/security/ai-security-tests.md`, kept honest by `AiSecurityCatalogTest`.
 
 ## Phase 11 - Frontend (section 31) - deliberately late and ugly first
 
@@ -462,8 +472,12 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 12 - Platform, delivery, hardening
 
-- [ ] **12.1 API documentation:** springdoc-openapi, committed spec in
+- [x] **12.1 API documentation:** springdoc-openapi, committed spec in
       `docs/api/`, examples for the 404-uniformity and 409 conflict contracts.
+      *(ADR-051: `docs/api/openapi.json` checked in CI, versioned with
+      `nexus.api.version` (MAJOR on removals); security mirrors
+      `PublicEndpoints`; real 201/202/204; `Problem` schema; stable operation
+      ids.)*
 - [ ] **12.2 Docker image** build in CI -> registry -> deploy (the CI has the
       `docker build` step only on `main`; nothing is pushed).
 - [ ] **12.3 Kubernetes** (`infrastructure/kubernetes`): Deployment, Service,

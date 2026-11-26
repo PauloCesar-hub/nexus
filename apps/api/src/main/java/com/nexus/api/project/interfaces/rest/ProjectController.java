@@ -1,5 +1,6 @@
 package com.nexus.api.project.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.project.application.command.CreateProjectCommand;
 import com.nexus.api.project.application.service.CreateProjectService;
 import com.nexus.api.project.application.service.ProjectAccessService;
@@ -29,6 +30,7 @@ public class ProjectController {
         this.projectAccessService = projectAccessService;
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<CreateProjectResponse> create(@Valid @RequestBody CreateProjectRequest request) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();

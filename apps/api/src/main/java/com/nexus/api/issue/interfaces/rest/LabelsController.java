@@ -1,5 +1,6 @@
 package com.nexus.api.issue.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.issue.application.service.LabelService;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import java.util.List;
@@ -33,6 +34,7 @@ public class LabelsController {
         return labelService.list(projectId, caller).stream().map(LabelResponse::from).toList();
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping("/projects/{projectId}/labels")
     public ResponseEntity<LabelResponse> create(@PathVariable UUID projectId, @RequestBody LabelRequest request) {
         UUID caller = CurrentPrincipalHolder.require().userId();
@@ -47,6 +49,7 @@ public class LabelsController {
         return LabelResponse.from(labelService.update(projectId, labelId, caller, request.name(), request.color()));
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/projects/{projectId}/labels/{labelId}")
     public ResponseEntity<Void> delete(@PathVariable UUID projectId, @PathVariable UUID labelId) {
         UUID caller = CurrentPrincipalHolder.require().userId();
@@ -54,6 +57,7 @@ public class LabelsController {
         return ResponseEntity.noContent().build();
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @PostMapping("/issues/{issueId}/labels/{labelId}")
     public ResponseEntity<Void> attach(@PathVariable UUID issueId, @PathVariable UUID labelId) {
         UUID caller = CurrentPrincipalHolder.require().userId();
@@ -61,6 +65,7 @@ public class LabelsController {
         return ResponseEntity.noContent().build();
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/issues/{issueId}/labels/{labelId}")
     public ResponseEntity<Void> detach(@PathVariable UUID issueId, @PathVariable UUID labelId) {
         UUID caller = CurrentPrincipalHolder.require().userId();

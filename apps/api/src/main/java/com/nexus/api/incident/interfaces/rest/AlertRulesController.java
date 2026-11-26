@@ -1,5 +1,6 @@
 package com.nexus.api.incident.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.incident.application.service.AlertRuleService;
 import com.nexus.api.incident.domain.model.AlertComparator;
 import com.nexus.api.incident.domain.model.IncidentSeverity;
@@ -27,6 +28,7 @@ public class AlertRulesController {
         this.rules = rules;
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<AlertRuleResponse> create(@PathVariable UUID projectId,
                                                     @Valid @RequestBody CreateAlertRuleRequest request) {

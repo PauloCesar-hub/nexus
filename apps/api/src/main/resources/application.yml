@@ -130,7 +130,17 @@ management:
       export:
         enabled: ${NEXUS_OTLP_METRICS_EXPORT:false}
 
+# ADR-051: the contract is docs/api/openapi.json (checked in CI). The live endpoint is OFF by
+# default; when enabled it still requires a JWT (not in PublicEndpoints).
+springdoc:
+  api-docs:
+    enabled: ${NEXUS_OPENAPI_ENABLED:false}
+  writer-with-order-by-keys: true
+  default-produces-media-type: application/json
+
 nexus:
+  api:
+    version: 1.1.0   # the contract version (ADR-051): bump with every change to docs/api/openapi.json
   # ADR-030: one artifact, two roles. api = HTTP; worker = outbox relay +
   # broker consumers. Default both (dev, small deployments).
   runtime:
@@ -156,12 +166,57 @@ nexus:
       enabled: true
       capacity: ${NEXUS_RATE_LIMIT_TENANT_CAPACITY:2000}
       refill-per-second: ${NEXUS_RATE_LIMIT_TENANT_REFILL:500}
+  # ADR-052: tenant metric history. none (default: samples are evaluated and discarded) | mimir
+  # (Grafana Mimir, one tenant per organization). Mimir trusts X-Scope-OrgID: it must be
+  # reachable ONLY from Nexus.
+  metrics:
+    history:
+      store: ${NEXUS_METRICS_HISTORY:none}
+      mimir:
+        url: ${NEXUS_MIMIR_URL:http://localhost:9009}
+        timeout: 3s
   # ROADMAP 9.4 / ADR-047: Alertmanager -> incidents. Without a token the webhook does not exist (404);
   # with a token but no valid operations project it answers 503 (Alertmanager retries).
   alerting:
     webhook-token: ${NEXUS_ALERTMANAGER_TOKEN:}
     organization-id: ${NEXUS_ALERTING_ORGANIZATION_ID:}
     project-id: ${NEXUS_ALERTING_PROJECT_ID:}
+  # ROADMAP 10.1 / ADR-049: none (default, AI off) | ollama. Any other value fails startup.
+  # The Ollama URL is configuration only - never taken from a request.
+  ai:
+    provider: ${NEXUS_AI_PROVIDER:none}
+    ollama:
+      base-url: ${NEXUS_AI_OLLAMA_URL:http://localhost:11434}
+      model: "${NEXUS_AI_OLLAMA_MODEL:qwen2.5:0.5b}"
+      connect-timeout: 2s
+      request-timeout: ${NEXUS_AI_REQUEST_TIMEOUT:60s}   # the WHOLE exchange, body included
+      max-response-bytes: 1048576
+      # ROADMAP 10.3 / ADR-054: the vectors for retrieval. nomic-embed-text wants a task prefix.
+      embedding-model: ${NEXUS_AI_EMBEDDING_MODEL:nomic-embed-text}
+      embedding-timeout: 30s
+      embedding-document-prefix: "${NEXUS_AI_EMBEDDING_DOCUMENT_PREFIX:search_document: }"
+      embedding-query-prefix: "${NEXUS_AI_EMBEDDING_QUERY_PREFIX:search_query: }"
+    # Retrieval over issues (find_related_issues). Off by default: it needs the provider AND the
+    # embedding model pulled (ollama pull nomic-embed-text). Vectors live in Postgres (pgvector).
+    rag:
+      enabled: ${NEXUS_AI_RAG:false}
+      max-input-chars: 8000      # per issue, before it leaves for the model
+      indexer:
+        enabled: true            # worker instances only (ADR-030)
+        poll-interval: 5s
+        sweep-interval: 1m       # backfill + re-index after a model change, bounded per run
+        batch-size: 10
+        lease: 10m               # > batch-size x embedding-timeout: a slow batch is not taken twice
+    # ROADMAP 10.2 / ADR-050: POST /projects/{id}/assistant/questions
+    assistant:
+      max-concurrent: ${NEXUS_AI_MAX_CONCURRENT:4}   # per instance; beyond -> 503 ai_busy
+      per-user:                                       # its own budget: a question costs seconds of model time
+        capacity: 10
+        refill-per-second: 0.1
+      max-rounds: 4            # model calls with tools, then one without to force an answer
+      max-tool-calls: 8        # per question
+      max-tool-result-chars: 16000
+      max-answer-tokens: 512
   mail:
     from: ${NEXUS_MAIL_FROM:Nexus <no-reply@nexus.local>}
   # Where the (future) web app lives: links in e-mails point there.

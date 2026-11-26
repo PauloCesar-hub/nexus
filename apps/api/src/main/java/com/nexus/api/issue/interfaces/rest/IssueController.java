@@ -1,5 +1,6 @@
 package com.nexus.api.issue.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.issue.application.command.ChangeIssueStatusCommand;
 import com.nexus.api.issue.application.command.CreateIssueCommand;
 import com.nexus.api.issue.application.query.IssueLabels;
@@ -54,6 +55,7 @@ public class IssueController {
         this.issueTrashService = issueTrashService;
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<CreateIssueResponse> create(@Valid @RequestBody CreateIssueRequest request) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
@@ -102,6 +104,7 @@ public class IssueController {
     }
 
     /** Move to the trash: project managers, version-checked (ADR-017). */
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> trash(@PathVariable UUID id, @RequestParam long expectedVersion) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();

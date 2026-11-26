@@ -21,7 +21,7 @@ class LayeringArchitectureTest {
      *  were, until 8.5 (their events leaked domain enums to audit - R6). {@link #everyBoundedContextIsChecked}
      *  guards it: the context packages that exist must equal this list. */
     private static final List<String> CONTEXTS = List.of("identity", "organization", "project", "issue",
-            "audit", "notification", "realtime", "deployment", "incident", "team", "automation");
+            "audit", "notification", "realtime", "deployment", "incident", "team", "automation", "ai");
 
     private static final JavaClasses PRODUCTION = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)

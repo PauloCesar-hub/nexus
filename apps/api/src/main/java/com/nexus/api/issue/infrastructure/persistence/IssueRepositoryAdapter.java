@@ -41,6 +41,9 @@ public class IssueRepositoryAdapter implements IssueRepository {
         if (filter.assigneeId() != null) {
             jpql.append(" and i.assigneeId = :assigneeId");
         }
+        if (filter.text() != null) {    // V29 / ADR-053: inlined by PostgreSQL into the GIN index expression
+            jpql.append(" and function('issue_text_matches', i.title, i.description, :text) = true");
+        }
         jpql.append(KeysetJpql.after("i", field, sort.descending(), after))
                 .append(KeysetJpql.orderBy("i", field, sort.descending()));
 
@@ -54,6 +57,9 @@ public class IssueRepositoryAdapter implements IssueRepository {
         }
         if (filter.assigneeId() != null) {
             query.setParameter("assigneeId", filter.assigneeId());
+        }
+        if (filter.text() != null) {
+            query.setParameter("text", filter.text());
         }
         return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }
@@ -123,5 +129,22 @@ public class IssueRepositoryAdapter implements IssueRepository {
                 + KeysetJpql.orderBy("i", "deletedAt", true);
         TypedQuery<Issue> query = entityManager.createQuery(jpql, Issue.class).setParameter("projectId", projectId);
         return KeysetJpql.bind(query, after, fetchSize).getResultList();
+    }
+
+    @Override
+    public List<Issue> findAllByIds(java.util.Collection<UUID> ids) {
+        return ids.isEmpty() ? List.of() : jpaRepository.findAllById(ids);
+    }
+
+    @Override
+    public List<Issue> findActiveAfter(UUID after, int limit) {
+        // Primary-key order: a range scan on issues_pkey, no extra index for a background scan.
+        String jpql = "select i from Issue i where i.deletedAt is null"
+                + (after == null ? "" : " and i.id > :after") + " order by i.id";
+        TypedQuery<Issue> query = entityManager.createQuery(jpql, Issue.class).setMaxResults(limit);
+        if (after != null) {
+            query.setParameter("after", after);
+        }
+        return query.getResultList();
     }
 }

@@ -1,5 +1,6 @@
 package com.nexus.api.project.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.project.application.query.ListProjectMembersQuery;
 import com.nexus.api.project.application.service.ProjectMembershipService;
 import com.nexus.api.shared.interfaces.rest.PageResponse;
@@ -49,6 +50,7 @@ public class ProjectSettingsController {
                 ProjectMemberResponse::from);
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping("/members")
     public ResponseEntity<Void> addMember(@PathVariable UUID projectId,
                                           @Valid @RequestBody AddProjectMemberRequest request) {
@@ -57,6 +59,7 @@ public class ProjectSettingsController {
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/members/{userId}")
     public ResponseEntity<Void> removeMember(@PathVariable UUID projectId, @PathVariable UUID userId) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();

@@ -1,5 +1,6 @@
 package com.nexus.api.deployment.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.deployment.application.service.EnvironmentService;
 import com.nexus.api.deployment.domain.model.EnvironmentTier;
 import com.nexus.api.shared.domain.DomainValidationException;
@@ -46,6 +47,7 @@ public class EnvironmentsController {
         return EnvironmentResponse.from(environments.get(projectId, environmentId, caller));
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<EnvironmentResponse> create(@PathVariable UUID projectId,
                                                       @Valid @RequestBody CreateEnvironmentRequest request) {

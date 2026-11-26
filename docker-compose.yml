@@ -2,7 +2,7 @@ name: nexus
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:0.8.1-pg16   # Postgres 16 + pgvector (ADR-054); Debian-based, NOT alpine
     container_name: nexus-postgres
     restart: unless-stopped
     environment:
@@ -12,7 +12,11 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - nexus_postgres_data:/var/lib/postgresql/data
+      # A NEW volume since the move from postgres:16-alpine (ADR-054): alpine (musl) and Debian
+      # (glibc) sort text differently, so reusing the old files would leave text indexes silently
+      # inconsistent. The old volume nexus_postgres_data is left untouched; to move its data see
+      # docs/operations/ai.md ("Moving local data to the pgvector image").
+      - nexus_postgres16_pgvector_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nexus -d nexus"]
       interval: 5s
@@ -102,6 +106,8 @@ services:
       NEXUS_ALERTMANAGER_TOKEN: ${NEXUS_ALERTMANAGER_TOKEN:-}
       NEXUS_ALERTING_ORGANIZATION_ID: ${NEXUS_ALERTING_ORGANIZATION_ID:-}
       NEXUS_ALERTING_PROJECT_ID: ${NEXUS_ALERTING_PROJECT_ID:-}
+      NEXUS_METRICS_HISTORY: ${NEXUS_METRICS_HISTORY:-none}
+      NEXUS_MIMIR_URL: http://mimir:9009
     ports:
       - "127.0.0.1:8080:8080"
     depends_on: &app-deps
@@ -143,6 +149,19 @@ services:
       - ./infra/observability/tempo.yaml:/etc/tempo.yaml:ro
     ports:
       - "127.0.0.1:3200:3200"
+
+  # ADR-052: tenant metric history (one tenant per organization). Trusts X-Scope-OrgID, so
+  # it is reachable only from this machine and is NOT a Grafana datasource.
+  mimir:
+    profiles: ["metrics", "observability"]
+    image: grafana/mimir:3.2.6
+    container_name: nexus-mimir
+    command: ["-config.file=/etc/mimir.yaml"]
+    volumes:
+      - ./infra/mimir/mimir.yaml:/etc/mimir.yaml:ro
+      - nexus_mimir_data:/data
+    ports:
+      - "127.0.0.1:9009:9009"
 
   loki:
     profiles: ["observability"]
@@ -214,6 +233,7 @@ services:
     depends_on: [prometheus, tempo, loki]
 
 volumes:
+  nexus_mimir_data:
   nexus_rabbitmq_data:
-  nexus_postgres_data:
+  nexus_postgres16_pgvector_data:
   nexus_redis_data:

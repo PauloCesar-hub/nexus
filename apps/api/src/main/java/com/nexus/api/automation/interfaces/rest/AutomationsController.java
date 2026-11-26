@@ -1,5 +1,6 @@
 package com.nexus.api.automation.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.automation.application.service.AutomationService;
 import com.nexus.api.automation.domain.model.AutomationTrigger;
 import com.nexus.api.shared.domain.DomainValidationException;
@@ -30,6 +31,7 @@ public class AutomationsController {
         this.automations = automations;
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<AutomationResponse> create(@PathVariable UUID projectId,
                                                      @Valid @RequestBody CreateAutomationRequest r) {

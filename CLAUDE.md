@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-049).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-056).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -168,9 +168,54 @@ if you change a rule here, change the test.
   unmapped event). Metadata: ids and enums ONLY - never user text
   or e-mails. `audit_events` is append-only (trigger); never write tests that
   UPDATE/DELETE it.
+- AI (ADR-049): models only through `ai.application.service.ChatModel`;
+  `nexus.ai.provider` = none (default) | ollama, anything else fails startup;
+  a cloud provider needs its own ADR (tenant data leaves). Provider URL from
+  config only. ONE deadline for the whole exchange + a byte cap while reading.
+  Never log/trace/tag prompts, replies, tool arguments or results, and never
+  put a provider's error body in an exception. The model never touches the DB:
+  tools are read-only wrappers over application services called with the END
+  USER's principal; tool calls are untrusted input; tenant text goes in TOOL
+  messages, never the system prompt.
+- Tenant metric history (ADR-052): ONLY in Mimir, one tenant per
+  ORGANIZATION (`X-Scope-OrgID` from the server scope), series labelled
+  `project_id`/`environment_id`, every query filtered by the scope's project.
+  Never in the platform Prometheus (no tenant isolation; ADR-048 forbids ids as
+  tags), never a Grafana datasource, never reachable except from Nexus. PromQL
+  is built by the server from validated names and a closed window set. Writes
+  after commit on `metricHistoryExecutor` (drop when full); reads hold no DB
+  connection during the HTTP call; failures = `valuesAvailable: false`.
+- Assistant (ADR-050): `POST /projects/{id}/assistant/questions`. The scope
+  (org, project, caller) is fixed by the SERVER - no tool takes an id. Tools are
+  the closed `AssistantTool` enum over each context's read model
+  (`*SummaryQuery`/`*Digest`), which checks the caller's access with BOOLEANS
+  and returns `empty()` (never caught exceptions). The model loop runs with NO
+  transaction (`LongRunningEndpoints` skips the Idempotency-Key transaction);
+  a new slow endpoint goes there too. New tool = enum entry + read model with
+  its own access check + tests (scripted-model integration test).
 - Invariants spanning several rows (e.g. "at least one OWNER") are checked
   under a row lock of the aggregate root (`lockById`, SELECT ... FOR UPDATE),
   and permissions are re-checked under that lock (ADR-013).
+- Text search (ADR-053): PostgreSQL full-text, `simple` config, through an
+  IMMUTABLE SQL function that PostgreSQL inlines into a `gin (project_id, ...)`
+  partial index; ordering stays by time (keyset), the query text is part of
+  the cursor fingerprint. EXPLAIN tests need realistic volume - on toy data
+  the planner's choice proves nothing.
+- AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
+  threat to the test that proves its control; `AiSecurityCatalogTest` fails on a
+  stale reference or an uncatalogued attack in `AiSecurityIntegrationTest`. In
+  tests the model is SCRIPTED as an attacker - assert the server, never the
+  model. New AI feature = catalogue rows + attacks. Clients render assistant
+  answers as plain text and never fetch URLs from them.
+- Retrieval / RAG (ADR-054): vectors in Postgres (pgvector, `issue_embeddings`),
+  tenant columns written from the issue's project, never from an event. The model
+  is NEVER called inside a transaction: the outbox consumer only marks a row
+  pending; `IssueIndexer` (worker, own thread) claims with a lease, reads the
+  CURRENT text, embeds, and stores only `WHERE revision = claimed`. Search is
+  EXACT inside the scope's organization+project (no ANN index: it filters by
+  tenant after the search), filters on `model`, and every hit is re-read with the
+  caller's access (`IssueSummaryQuery.byIds`). New indexed type = new rows +
+  its own re-check + tenant test on BOTH layers (SQL filter, re-check).
 - Listings: keyset pagination only (ADR-012) via `Pagination` + `KeysetJpql` +
   `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
   EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
@@ -179,9 +224,15 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V29__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V31__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
+- API contract (ADR-051): `docs/api/openapi.json` is checked in CI against the
+  generated spec. Any API change: bump `nexus.api.version` (MAJOR if an
+  operation disappears), regenerate with `NEXUS_OPENAPI_WRITE=true`, review
+  the diff. A handler answering 201/202/204 declares
+  `@ApiResponse(responseCode = ...)` (`DocumentedStatusesTest`). `/v3/api-docs`
+  is off by default and never public.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
   1. `FrameworkExceptionHandler` (`HIGHEST_PRECEDENCE`): Spring MVC exceptions
      -> 400/404/405/406/415, plus bean validation (`validation_failed`). No

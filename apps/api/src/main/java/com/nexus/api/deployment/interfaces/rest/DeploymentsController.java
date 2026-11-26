@@ -1,5 +1,6 @@
 package com.nexus.api.deployment.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.deployment.application.service.DeploymentService;
 import com.nexus.api.shared.interfaces.rest.PageResponse;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
@@ -27,6 +28,7 @@ public class DeploymentsController {
         this.deployments = deployments;
     }
 
+    @ApiResponse(responseCode = "202", description = "Accepted")
     @PostMapping("/projects/{projectId}/environments/{environmentId}/deployments")
     public ResponseEntity<DeploymentResponse> request(@PathVariable UUID projectId, @PathVariable UUID environmentId,
                                                       @Valid @RequestBody RequestDeploymentRequest request) {

@@ -46,6 +46,37 @@ RabbitMQ's own Prometheus plugin (`/metrics/per-object`), all in the
 `observability` profile. A `.dlq` queue with messages in it means an event
 failed every retry and needs a human.
 
+## AI provider (ROADMAP 10.1, ADR-049)
+
+With `NEXUS_AI_PROVIDER=ollama`, every model call is timed as
+`nexus.ai.requests{provider, model, outcome}`. The outcome is `text`,
+`tool_calls`, or a failure reason (`timeout`, `connection`, `http_status`,
+`too_large`, `unreadable`). Token usage is `nexus.ai.tokens{provider, model, kind}`.
+Prompts and replies are never logged, traced or tagged: they are tenant data.
+Each assistant tool call counts in `nexus.ai.tool.calls{tool, outcome}`. Many
+`forbidden` or `invalid_arguments` outcomes can mean someone is trying prompt
+injection.
+
+## Tenant metric history (ADR-052)
+
+Customer metric samples (`POST /projects/{id}/metric-samples`) can be kept in
+**Grafana Mimir**, one tenant per organization, so the assistant's
+`get_metrics` can report real values:
+
+```bash
+docker compose --profile metrics up -d mimir            # 127.0.0.1:9009
+NEXUS_METRICS_HISTORY=mimir ./mvnw spring-boot:run ...  # NEXUS_MIMIR_URL defaults to http://localhost:9009
+```
+
+This is **customer data, not platform telemetry**:
+- it is deliberately not a Grafana datasource;
+- Mimir trusts the `X-Scope-OrgID` header, so never expose it beyond the Nexus
+  network.
+
+Health counters: `nexus.metrics.history{operation=write|read, outcome}`. A
+growing `dropped` or `failed` count means history is being lost. Rule
+evaluation and incidents are unaffected.
+
 ## Alerts -> incidents (ROADMAP 9.4, ADR-047)
 
 Prometheus evaluates `infra/observability/alert-rules.yml`; Alertmanager

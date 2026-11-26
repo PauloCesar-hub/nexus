@@ -1,6 +1,7 @@
 package com.nexus.api.incident.application.service;
 
 import com.nexus.api.deployment.application.service.EnvironmentService;
+import com.nexus.api.incident.domain.event.MetricSampleAccepted;
 import com.nexus.api.incident.domain.model.AlertRule;
 import com.nexus.api.incident.domain.model.Incident;
 import com.nexus.api.incident.domain.repository.AlertRuleRepository;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,15 +35,17 @@ public class MetricSampleService {
     private final AlertRuleRepository rules;
     private final IncidentRepository incidents;
     private final IncidentService incidentService;
+    private final ApplicationEventPublisher events;
 
     public MetricSampleService(ProjectAccessService projects, EnvironmentService environments,
                                AlertRuleRepository rules, IncidentRepository incidents,
-                               IncidentService incidentService) {
+                               IncidentService incidentService, ApplicationEventPublisher events) {
         this.projects = projects;
         this.environments = environments;
         this.rules = rules;
         this.incidents = incidents;
         this.incidentService = incidentService;
+        this.events = events;
     }
 
     @Transactional
@@ -85,6 +89,9 @@ public class MetricSampleService {
             incidentService.opened(incident, callerId, normalizedValue, now);
             outcomes.add(new SampleOutcome(rule.id(), incident, true));
         }
+        // ADR-052: history is kept AFTER commit (a rolled-back ingest leaves none), off this thread.
+        events.publishEvent(new MetricSampleAccepted(project.organizationId(), project.id(), environmentId,
+                normalizedMetric, normalizedValue, Instant.now()));
         return outcomes;
     }
 

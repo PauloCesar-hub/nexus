@@ -1,7 +1,10 @@
 package com.nexus.api.project.application.query;
 
+import com.nexus.api.project.domain.model.Project;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
+import com.nexus.api.project.domain.repository.ProjectRepository;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,9 +17,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProjectDirectory {
 
     private final ProjectMemberRepository members;
+    private final ProjectRepository projects;
 
-    public ProjectDirectory(ProjectMemberRepository members) {
+    public ProjectDirectory(ProjectMemberRepository members, ProjectRepository projects) {
         this.members = members;
+        this.projects = projects;
+    }
+
+    /** The organization (tenant) a project belongs to; empty if there is no such project. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> organizationIdOf(UUID projectId) {
+        return projects.findById(projectId).map(Project::organizationId);
     }
 
     /** People explicitly added to the project (project_members). */
