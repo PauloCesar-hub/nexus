@@ -10,3 +10,4 @@ td, th { border-bottom: 1px solid #eee; padding: .25rem .5rem; text-align: left;
 .error { color: #a00; }
 .conflict { border: 1px solid #c80; background: #fff8e6; padding: .5rem 1rem; margin: 1rem 0; }
 .muted { color: #666; }
+.notice { border: 1px solid #369; background: #eef5ff; padding: .5rem 1rem; margin: 1rem 0; }

@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 const WEB = process.env.NEXUS_E2E_WEB ?? "http://127.0.0.1:3000";
 const API = process.env.NEXUS_E2E_API ?? "http://127.0.0.1:8080";
 const run = Date.now().toString(36);
-const ALICE = `alice-${run}@e2e.test`, BOB = `bob-${run}@e2e.test`;
+const ALICE = `alice-${run}@e2e.test`, BOB = `bob-${run}@e2e.test`, CAROL = `carol-${run}@e2e.test`;
 
 async function api(path, body, token) {
   const headers = { "Content-Type": "application/json" };
@@ -22,7 +22,7 @@ async function api(path, body, token) {
   if (!r.ok) throw new Error(`seed ${path} -> ${r.status}`);
   return r.status === 204 ? null : r.json();
 }
-for (const email of [ALICE, BOB]) await api("/auth/register", { email, password: "s3cret1234", displayName: email });
+for (const email of [ALICE, BOB, CAROL]) await api("/auth/register", { email, password: "s3cret1234", displayName: email });
 const seedToken = (await api("/auth/login", { email: ALICE, password: "s3cret1234" })).accessToken;
 const org = await api("/organizations", { name: "Acme " + run, slug: "e2e-" + run }, seedToken);
 await api(`/organizations/${org.id}/members`, { email: BOB, role: "MEMBER" }, seedToken);
@@ -42,7 +42,7 @@ async function signIn(email) {
   await page.click("button:has-text('Sign in')");
   try {
     await page.waitForURL("**/projects", { timeout: 15_000 });
-  } catch (e) {
+  } catch {
     const alert = await page.locator(".error[role=alert]").allTextContents();
     throw new Error(`sign-in of ${email} did not reach /projects (on ${page.url()}, alert: ${JSON.stringify(alert)})`);
   }
@@ -108,8 +108,8 @@ const bob = await signIn(BOB);
   await alice.page.fill("input[name=title]", "Checkout button overlaps the total");
   await alice.page.fill("textarea[name=description]", "Also on iOS");
   await alice.page.click("button:has-text('Save')");
-  await alice.page.waitForSelector(".conflict");
-  const banner = await alice.page.textContent(".conflict");
+  await alice.page.waitForSelector(".conflict[role=alert]");
+  const banner = await alice.page.textContent(".conflict[role=alert]");
   check("the second save gets the conflict banner", banner.includes("Someone else changed this issue") && banner.includes("version 1"));
   check("the clashing field is named with both values", banner.includes("title") && banner.includes("Safari 18") && banner.includes("overlaps the total"));
   check("the user's changes are kept in the form", (await alice.page.inputValue("input[name=title]")) === "Checkout button overlaps the total" && (await alice.page.inputValue("textarea[name=description]")) === "Also on iOS");
@@ -117,6 +117,55 @@ const bob = await signIn(BOB);
   check("saving on top of the new version succeeds (version 2)", (await alice.page.textContent("h1")).includes("overlaps the total"));
   const apiIssue = await (await fetch(API + "/issues/" + ISS, { headers: { Authorization: "Bearer " + (await alice.ctx.cookies()).find(c => c.name === "nx_at").value } })).json();
   check("the database has the merged result", apiIssue.version === 2 && apiIssue.description === "Also on iOS" && apiIssue.title === "Checkout button overlaps the total", JSON.stringify({ v: apiIssue.version, t: apiIssue.title }));
+}
+
+
+// 5b. realtime (ROADMAP 11.3, ADR-058): ids over SSE, the page refetches
+{
+  // A fresh API token for Bob each time (with short tokens, a cookie read earlier may have expired).
+  const bobToken = async () => (await api("/auth/login", { email: BOB, password: "s3cret1234" })).accessToken;
+  await alice.page.goto(WEB + "/projects/" + PRJ);
+  await alice.page.waitForSelector("[data-live=live]", { timeout: 10_000 });
+  check("the project page goes live", true);
+  await alice.page.evaluate(() => { window.__noReload = true; });
+  await api("/issues", { projectId: PRJ, title: "Pushed by realtime " + run }, await bobToken());
+  await alice.page.waitForSelector("text=Pushed by realtime " + run, { timeout: 10_000 });
+  check("another user's new issue appears without a reload", await alice.page.evaluate(() => window.__noReload === true));
+
+  await alice.page.goto(WEB + "/issues/" + ISS);
+  await alice.page.fill("input[name=title]", "Alice is typing this");
+  const patch = await fetch(API + "/issues/" + ISS, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await bobToken()) }, body: JSON.stringify({ description: "Changed by Bob " + run, expectedVersion: 2 }) });
+  check("(setup) bob edits the issue", patch.ok, String(patch.status));
+  await alice.page.waitForSelector("text=just changed by someone else", { timeout: 10_000 });
+  check("the issue page announces the change instead of applying it", (await alice.page.inputValue("input[name=title]")) === "Alice is typing this");
+  await alice.page.click("text=Reload");
+  await alice.page.waitForFunction((t) => document.querySelector("textarea[name=description]")?.value === t, "Changed by Bob " + run, { timeout: 10_000 });
+  check("Reload shows the new version", true);
+
+  const carol = await signIn(CAROL);
+  const seen = carol.page.evaluate((url) => new Promise((resolve) => {
+    const events = [];
+    const source = new EventSource(url);
+    source.addEventListener("activity", () => events.push("activity"));
+    source.addEventListener("end", (e) => { events.push("end:" + e.data); source.close(); });
+    setTimeout(() => { source.close(); resolve(events); }, 4_000);
+  }), "/events/projects/" + PRJ);
+  await new Promise(r => setTimeout(r, 1_000));
+  await api("/issues", { projectId: PRJ, title: "Carol must not hear about this" }, await bobToken());
+  const carolEvents = await seen;
+  check("another organization's user is refused and receives no activity", carolEvents.length === 1 && carolEvents[0].startsWith("end:") && carolEvents[0].includes("refused"), JSON.stringify(carolEvents));
+  await carol.ctx.close();
+
+  if (process.env.NEXUS_E2E_SHORT_TOKENS === "true") {
+    // The API runs with 1-minute tokens: the stream ends before exp, EventSource reconnects through proxy.ts.
+    await alice.page.goto(WEB + "/projects/" + PRJ);
+    await alice.page.waitForSelector("[data-live=live]");
+    await alice.page.evaluate(() => { window.__noReload = true; });
+    await new Promise(r => setTimeout(r, 80_000));
+    await api("/issues", { projectId: PRJ, title: "After the token expired " + run }, (await api("/auth/login", { email: BOB, password: "s3cret1234" })).accessToken);
+    await alice.page.waitForSelector("text=After the token expired " + run, { timeout: 15_000 });
+    check("live updates survive the access token's expiry (reconnect)", await alice.page.evaluate(() => window.__noReload === true));
+  }
 }
 
 // 6. expired access token + 5 parallel pages: one refresh, session survives
