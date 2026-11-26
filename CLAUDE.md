@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-061).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-062).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -355,6 +355,13 @@ if you change a rule here, change the test.
   or a rule. The image is Trivy-scanned on every run (fixable HIGH/CRITICAL gate).
   Scanners run as containers pinned by DIGEST, never third-party actions; base
   images are pinned by digest (Dependabot refreshes them).
+- Images (ADR-061, docs/operations/images.md): every image goes through
+  `.github/actions/scan-image`; `publish` pushes the SCANNED bytes (never rebuilds),
+  runs on push to develop/main only, executes no commit code, and is the ONLY job with
+  `packages: write` (workflow default `contents: read`). Deploy by DIGEST from
+  `release.json`, never by tag; no `latest`. The web image runs `server.mjs` on the
+  standalone bundle with the build-time config - Next's `server.js` is deleted (it
+  would skip the X-Forwarded-For fix).
 
 ## Testing conventions
 

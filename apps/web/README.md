@@ -59,3 +59,12 @@ Everywhere else, cookies are `Secure`.
 | `npm run gen:api` | regenerate `src/api/schema.ts` after an API contract change |
 | `npm run check:api` | CI: fails if the generated client is stale |
 | `npm run e2e` | browser smoke test against a running API + web app (see `e2e/smoke.mjs`) |
+
+## Image
+
+`docker build -t nexus-web apps/web` produces the production image (ADR-061):
+- It is the Next standalone bundle, run by `server.mjs` as uid 1000. It contains
+  no package manager.
+- `NEXUS_API_URL` is required.
+- CI publishes it to GHCR. See `docs/operations/images.md`, which also shows how
+  to run the e2e against both images.

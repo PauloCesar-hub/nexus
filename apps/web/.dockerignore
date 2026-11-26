@@ -1,0 +1,10 @@
+node_modules
+.next
+.env*
+*.tsbuildinfo
+.api-check.ts
+e2e
+test
+coverage
+Dockerfile
+.dockerignore

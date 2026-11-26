@@ -30,8 +30,15 @@ updates:
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: build, include: scope }
 
+  - package-ecosystem: docker
+    directory: /apps/web
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: build, include: scope }
+
   - package-ecosystem: github-actions
-    directory: /
+    # The composite action pins its own actions (cache, upload-artifact): scanned too.
+    directories: ["/", "/.github/actions/*"]
     target-branch: develop
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: ci, include: scope }
