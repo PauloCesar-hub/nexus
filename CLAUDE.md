@@ -10,9 +10,10 @@ way they are, `README.md` for the vision.
   hypothesis ("I think it works like X"), critique it, find edge cases,
   propose tests - don't just write the code. When I ask you to build, build,
   but say what you decided and why in a few lines.
-- Backend first. No frontend polish until the roadmap says so.
+- Backend first. No frontend polish until the roadmap says so. The web client
+  (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-056).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-059).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -201,6 +202,20 @@ if you change a rule here, change the test.
   partial index; ordering stays by time (keyset), the query text is part of
   the cursor fingerprint. EXPLAIN tests need realistic volume - on toy data
   the planner's choice proves nothing.
+- Web client (ADR-057): `apps/web` is a BFF. Tokens live ONLY in httpOnly
+  SameSite=Strict cookies; pages are Server Components calling the API through
+  the GENERATED client (`npm run gen:api` after any contract change - CI checks
+  it); mutations are Server Actions. No generic proxy route: the API origin
+  comes from `NEXUS_API_URL` only. Refresh happens in `proxy.ts`, single-flight
+  (`RefreshCoordinator`) - never call `/auth/refresh` anywhere else. 409
+  `version_conflict` = reload + show both + let the user re-apply; never retry
+  silently. `server.mjs` owns `X-Forwarded-For` (Next passes the client's
+  through). Read `node_modules/next/dist/docs` before Next.js code (AGENTS.md).
+  Realtime (ADR-058): browser `EventSource` -> `/events/projects/{id}` -> ONE
+  server-side STOMP session with the caller's token; forward only
+  `sanitizeActivity` output (ids); end the stream before `exp` so the browser
+  reconnects through `proxy.ts`. Never auto-refresh a page with an open editor:
+  announce the change.
 - AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
   threat to the test that proves its control; `AiSecurityCatalogTest` fails on a
   stale reference or an uncatalogued attack in `AiSecurityIntegrationTest`. In
@@ -301,7 +316,10 @@ if you change a rule here, change the test.
   every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4) -
   except throttled attempts (429, ADR-023), which do none, for known and
   unknown e-mails alike. Throttles key on the e-mail AS TYPED, never on
-  whether an account exists. Client IP = `getRemoteAddr()` only.
+  whether an account exists. Client IP = `getRemoteAddr()` only - never parse `X-Forwarded-For`; Tomcat
+  rewrites it ONLY for peers in `NEXUS_TRUSTED_PROXIES` (empty by default; forward
+  headers pinned to `none` so platform auto-detection cannot trust all private ranges,
+  ADR-056).
 - Passwords go through `PlainPassword` (ADR-007): NFC always; policy only at
   registration; never log or `toString()` a raw password.
 - Register/create endpoints may return 409 on duplicates (accepted tradeoff,
@@ -357,6 +375,7 @@ docker compose up -d                       # infra: postgres, redis, mailpit (:8
 docker compose --profile app up -d         # + api and worker from the same image (needs NEXUS_JWT_SECRET)
 bash scripts/bootstrap.sh                  # one-time: generate maven-wrapper.jar
 cd apps/api && ./mvnw verify               # all tests (needs Docker)
+cd apps/web && npm ci && npm test && npm run build   # web client (ADR-057); see apps/web/README.md
 cd apps/api && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # dev JWT secret needs dev/test
 # No profile or any other (docker, prod...) REQUIRES NEXUS_JWT_SECRET (ADR-009)
 ```

@@ -30,9 +30,9 @@ import tools.jackson.databind.ObjectMapper;
  * exactly the burst a brute-forcer wants. On the configured store (ADR-036):
  * with several instances the limit holds across all of them.
  *
- * <p>The client is {@code request.getRemoteAddr()}. Behind a reverse proxy set
- * {@code server.forward-headers-strategy} so Tomcat rewrites it from TRUSTED
- * proxies only - never parse {@code X-Forwarded-For} here: clients can forge it.
+ * <p>The client is {@code request.getRemoteAddr()}. Behind a reverse proxy (the web BFF)
+ * Tomcat rewrites it from {@code X-Forwarded-For} for peers in {@code NEXUS_TRUSTED_PROXIES}
+ * only (ADR-056) - never parse the header here: clients can forge it.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 5)

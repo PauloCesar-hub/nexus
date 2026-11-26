@@ -72,6 +72,18 @@ spring:
 server:
   port: 8080
   shutdown: graceful
+  # Client address (ADR-056). The code only ever reads request.getRemoteAddr(); behind a proxy
+  # Tomcat's RemoteIpValve rewrites it from X-Forwarded-For, but ONLY for a request whose peer
+  # matches internal-proxies (a regex of IP literals), walking the header right to left.
+  # Pinned to "none" on purpose: Spring Boot would otherwise turn it on by itself on Kubernetes
+  # and similar platforms, with Tomcat's default list that trusts EVERY private address.
+  # The web BFF (apps/web) needs: NEXUS_FORWARD_HEADERS=native and NEXUS_TRUSTED_PROXIES=<its IP>.
+  forward-headers-strategy: ${NEXUS_FORWARD_HEADERS:none}
+  tomcat:
+    remoteip:
+      internal-proxies: "${NEXUS_TRUSTED_PROXIES:}"
+      remote-ip-header: x-forwarded-for
+      protocol-header: x-forwarded-proto
 
 management:
   # Actuator (Task 014) + Micrometer basic metrics (Task 015)
