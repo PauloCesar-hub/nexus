@@ -42,15 +42,16 @@ public class ListIssuesQuery {
         Set<IssueStatus> statuses = parseAll(criteria.statuses(), IssueStatus::parse, IssueStatus.class);
         Set<IssuePriority> priorities = parseAll(criteria.priorities(), IssuePriority::parse, IssuePriority.class);
         int limit = Pagination.limit(criteria.limit());
+        String text = IssueListFilter.validText(criteria.q());
 
         // EnumSets iterate in declaration order, so the fingerprint does not
         // depend on the order the client listed the filter values in.
         String fingerprint = Pagination.fingerprint(
-                "issues", projectId, sort, statuses, priorities, criteria.assigneeId());
+                "issues", projectId, sort, statuses, priorities, criteria.assigneeId(), text);
         Keyset after = Pagination.decode(criteria.cursor(), fingerprint);
 
         List<Issue> fetched = issueRepository.findPage(
-                new IssueListFilter(projectId, statuses, priorities, criteria.assigneeId()), sort, after, limit + 1);
+                new IssueListFilter(projectId, statuses, priorities, criteria.assigneeId(), text), sort, after, limit + 1);
 
         Function<Issue, Keyset> keyOf = sort.byUpdatedAt()
                 ? issue -> new Keyset(issue.updatedAt(), issue.id())

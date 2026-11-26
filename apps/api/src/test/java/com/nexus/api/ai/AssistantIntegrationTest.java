@@ -147,6 +147,7 @@ class AssistantIntegrationTest extends AbstractPostgresIntegrationTest {
         model.script.add(r -> tools(new ToolCall("get_project", Map.of()),
                 new ToolCall("get_issue", Map.of("key", "1")),
                 new ToolCall("search_issues", Map.of("statuses", List.of("backlog", "TODO"), "limit", 5)),
+                new ToolCall("search_issues", Map.of("text", "slow login")),
                 new ToolCall("get_incidents", Map.of("unresolvedOnly", true)),
                 new ToolCall("get_deployments", Map.of()),
                 new ToolCall("get_metrics", Map.of()),
@@ -158,6 +159,7 @@ class AssistantIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(answer.get("toolCalls")).extracting(t -> t.get("outcome").asString()).containsOnly("ok");
         assertThat(answer.get("answer").asString()).contains("\"key\":\"AST\"").contains("AST-1")
                 .contains("ISSUE_CREATED");
+        assertThat(toolResults(model.requests.get(1)).get(3)).as("text search").contains("Login is slow");
     }
 
     @Test
@@ -246,7 +248,8 @@ class AssistantIntegrationTest extends AbstractPostgresIntegrationTest {
                 new ToolCall("GET_ISSUE", Map.of("key", "AST-1")),
                 new ToolCall("get_issue", Map.of("key", "AST-1'; DROP TABLE issues;--")),
                 new ToolCall("search_issues", Map.of("limit", 10_000)),
-                new ToolCall("search_issues", Map.of("statuses", List.of("PWNED")))));
+                new ToolCall("search_issues", Map.of("statuses", List.of("PWNED"))),
+                new ToolCall("search_issues", Map.of("text", "x".repeat(201)))));
         model.script.add(r -> text("done"));
 
         JsonNode answer = ask(project, "q", member);
@@ -254,7 +257,7 @@ class AssistantIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(answer.get("toolCalls")).extracting(t -> t.get("tool").asString() + ":" + t.get("outcome").asString())
                 .containsExactly("get_project:invalid_arguments", "unknown:unknown_tool", "unknown:unknown_tool",
                         "get_issue:invalid_arguments", "search_issues:invalid_arguments",
-                        "search_issues:invalid_arguments");
+                        "search_issues:invalid_arguments", "search_issues:invalid_arguments");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM issues WHERE id = ?::uuid", Long.class, issueId))
                 .isEqualTo(1);
     }

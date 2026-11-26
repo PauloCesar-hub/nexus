@@ -41,6 +41,9 @@ public class IssueRepositoryAdapter implements IssueRepository {
         if (filter.assigneeId() != null) {
             jpql.append(" and i.assigneeId = :assigneeId");
         }
+        if (filter.text() != null) {    // V29 / ADR-053: inlined by PostgreSQL into the GIN index expression
+            jpql.append(" and function('issue_text_matches', i.title, i.description, :text) = true");
+        }
         jpql.append(KeysetJpql.after("i", field, sort.descending(), after))
                 .append(KeysetJpql.orderBy("i", field, sort.descending()));
 
@@ -54,6 +57,9 @@ public class IssueRepositoryAdapter implements IssueRepository {
         }
         if (filter.assigneeId() != null) {
             query.setParameter("assigneeId", filter.assigneeId());
+        }
+        if (filter.text() != null) {
+            query.setParameter("text", filter.text());
         }
         return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }

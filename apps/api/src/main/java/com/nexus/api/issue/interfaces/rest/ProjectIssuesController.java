@@ -50,9 +50,10 @@ public class ProjectIssuesController {
             @RequestParam(required = false) UUID assigneeId,
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) Integer limit,
-            @RequestParam(required = false) String cursor) {
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String q) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
-        var criteria = new ListIssuesCriteria(statuses, priorities, assigneeId, sort, limit, cursor);
+        var criteria = new ListIssuesCriteria(statuses, priorities, assigneeId, sort, limit, cursor, q);
         return toResponse(listIssuesQuery.list(projectId, caller.userId(), criteria));
     }
 

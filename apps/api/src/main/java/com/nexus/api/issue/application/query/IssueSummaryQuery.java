@@ -27,6 +27,7 @@ public class IssueSummaryQuery {
 
     public static final int MAX_DESCRIPTION = 1_000;
     public static final int MAX_LIMIT = 20;
+    public static final int MAX_TEXT = IssueListFilter.MAX_TEXT;
     /** Valid filter values, as plain strings for callers that may not see the domain enums (R6). */
     public static final List<String> STATUSES = Arrays.stream(IssueStatus.values()).map(Enum::name).toList();
     public static final List<String> PRIORITIES = Arrays.stream(IssuePriority.values()).map(Enum::name).toList();
@@ -54,10 +55,12 @@ public class IssueSummaryQuery {
     /**
      * Most recently updated first. {@code statuses}/{@code priorities} must be names from
      * {@link #STATUSES}/{@link #PRIORITIES} (empty = any); the caller validates them.
+     * {@code text} (null = any) is full-text search over title and description (ADR-053),
+     * at most {@link IssueListFilter#MAX_TEXT} characters - the caller checks the length.
      */
     @Transactional(readOnly = true)
     public Optional<List<IssueSummary>> search(UUID projectId, UUID callerId, Set<String> statuses,
-                                               Set<String> priorities, int limit) {
+                                               Set<String> priorities, String text, int limit) {
         Optional<ProjectRef> project = access.visibleRef(projectId, callerId);
         if (project.isEmpty()) {
             return Optional.empty();
@@ -68,7 +71,7 @@ public class IssueSummaryQuery {
         priorities.forEach(name -> p.add(IssuePriority.valueOf(name)));
         int bounded = Math.clamp(limit, 1, MAX_LIMIT);
         String key = project.get().key();
-        return Optional.of(issues.findPage(new IssueListFilter(projectId, s, p, null), TimeSort.UPDATED_AT_DESC,
+        return Optional.of(issues.findPage(new IssueListFilter(projectId, s, p, null, text), TimeSort.UPDATED_AT_DESC,
                         null, bounded).stream()
                 .map(i -> summary(i, key))
                 .toList());

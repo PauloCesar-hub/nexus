@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-053).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-054).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -196,6 +196,11 @@ if you change a rule here, change the test.
 - Invariants spanning several rows (e.g. "at least one OWNER") are checked
   under a row lock of the aggregate root (`lockById`, SELECT ... FOR UPDATE),
   and permissions are re-checked under that lock (ADR-013).
+- Text search (ADR-053): PostgreSQL full-text, `simple` config, through an
+  IMMUTABLE SQL function that PostgreSQL inlines into a `gin (project_id, ...)`
+  partial index; ordering stays by time (keyset), the query text is part of
+  the cursor fingerprint. EXPLAIN tests need realistic volume - on toy data
+  the planner's choice proves nothing.
 - Listings: keyset pagination only (ADR-012) via `Pagination` + `KeysetJpql` +
   `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
   EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
@@ -204,7 +209,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V29__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V30__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - API contract (ADR-051): `docs/api/openapi.json` is checked in CI against the
