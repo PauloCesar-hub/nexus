@@ -130,4 +130,21 @@ public class IssueRepositoryAdapter implements IssueRepository {
         TypedQuery<Issue> query = entityManager.createQuery(jpql, Issue.class).setParameter("projectId", projectId);
         return KeysetJpql.bind(query, after, fetchSize).getResultList();
     }
+
+    @Override
+    public List<Issue> findAllByIds(java.util.Collection<UUID> ids) {
+        return ids.isEmpty() ? List.of() : jpaRepository.findAllById(ids);
+    }
+
+    @Override
+    public List<Issue> findActiveAfter(UUID after, int limit) {
+        // Primary-key order: a range scan on issues_pkey, no extra index for a background scan.
+        String jpql = "select i from Issue i where i.deletedAt is null"
+                + (after == null ? "" : " and i.id > :after") + " order by i.id";
+        TypedQuery<Issue> query = entityManager.createQuery(jpql, Issue.class).setMaxResults(limit);
+        if (after != null) {
+            query.setParameter("after", after);
+        }
+        return query.getResultList();
+    }
 }

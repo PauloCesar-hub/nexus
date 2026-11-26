@@ -8,6 +8,7 @@ import com.nexus.api.deployment.application.query.DeploymentDigest;
 import com.nexus.api.incident.application.query.IncidentDigest;
 import com.nexus.api.issue.application.query.IssueSummaryQuery;
 import com.nexus.api.project.application.query.ProjectSummaryQuery;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -34,25 +35,40 @@ public class AssistantToolExecutor {
     private final IncidentDigest incidents;
     private final DeploymentDigest deployments;
     private final ListAuditEventsQuery audit;
+    private final IssueRetrieval retrieval;
     private final int maxResultChars;
 
     public AssistantToolExecutor(ProjectSummaryQuery projects, IssueSummaryQuery issues, IncidentDigest incidents,
-                                 DeploymentDigest deployments, ListAuditEventsQuery audit,
+                                 DeploymentDigest deployments, ListAuditEventsQuery audit, IssueRetrieval retrieval,
                                  @Value("${nexus.ai.assistant.max-tool-result-chars:16000}") int maxResultChars) {
         this.projects = projects;
         this.issues = issues;
         this.incidents = incidents;
         this.deployments = deployments;
         this.audit = audit;
+        this.retrieval = retrieval;
         this.maxResultChars = maxResultChars;
     }
 
+    /** The tools offered to the model: retrieval only when it is enabled (ADR-054). */
+    public List<AssistantTool> available() {
+        return AssistantTool.all().stream()
+                .filter(t -> t != AssistantTool.FIND_RELATED_ISSUES || retrieval.enabled())
+                .toList();
+    }
+
     public ToolOutcome execute(AssistantScope scope, AssistantTool tool, Map<String, Object> rawArguments) {
+        if (!available().contains(tool)) {
+            return error("unknown_tool", "use only the provided tools");   // not offered = does not exist
+        }
         Optional<?> result;
         try {
             result = run(scope, tool, new ToolArguments(tool, rawArguments));
         } catch (InvalidToolArgumentsException invalid) {
             return error("invalid_arguments", invalid.getMessage());
+        } catch (AiUnavailableException unavailable) {
+            // Thrown by the embedding call (not a transactional bean): the question goes on without it.
+            return error("unavailable", "semantic search is unavailable right now; use search_issues");
         }
         if (result.isEmpty()) {
             return tool == AssistantTool.GET_AUDIT_EVENTS
@@ -76,6 +92,8 @@ public class AssistantToolExecutor {
                     args.namesFrom("priorities", IssueSummaryQuery.PRIORITIES, 10),
                     args.stringOrNull("text", IssueSummaryQuery.MAX_TEXT),
                     args.intOr("limit", 1, IssueSummaryQuery.MAX_LIMIT, 10));
+            case FIND_RELATED_ISSUES -> retrieval.related(scope, requiredText(args),
+                    args.intOr("limit", 1, IssueRetrieval.MAX_LIMIT, 5));
             case GET_INCIDENTS -> incidents.incidents(scope.projectId(), scope.callerId(),
                     args.booleanOr("unresolvedOnly", false), args.intOr("limit", 1, IncidentDigest.MAX_LIMIT, 10));
             case GET_DEPLOYMENTS -> deployments.recent(scope.projectId(), scope.callerId(),
@@ -104,6 +122,14 @@ public class AssistantToolExecutor {
             return Optional.empty();
         }
         return Optional.of(Integer.parseInt(m.group(2)));
+    }
+
+    private static String requiredText(ToolArguments args) {
+        String text = args.stringOrNull("text", IssueRetrieval.MAX_TEXT);
+        if (text == null) {
+            throw new InvalidToolArgumentsException("text is required");
+        }
+        return text;
     }
 
     private static String metricName(ToolArguments args) {

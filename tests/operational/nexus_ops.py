@@ -97,7 +97,7 @@ class Lab:
         docker("network", "create", self.prefix)
         self.emit("starting", prefix=self.prefix, scope=self.args.only)
         self.start("db", "-e", "POSTGRES_DB=nexus", "-e", "POSTGRES_USER=nexus",
-                   "-e", f"POSTGRES_PASSWORD={self.password}", "postgres:16-alpine")
+                   "-e", f"POSTGRES_PASSWORD={self.password}", "pgvector/pgvector:0.8.1-pg16")
         self.start("rabbit", "-p", "127.0.0.1::15672", "-e", "RABBITMQ_DEFAULT_USER=nexus",
                    "-e", f"RABBITMQ_DEFAULT_PASS={self.password}", "rabbitmq:4.1.4-management-alpine")
         self.start("redis", "redis:7-alpine")

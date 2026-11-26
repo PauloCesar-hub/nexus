@@ -110,7 +110,7 @@ public class AssistantService {
         List<ChatMessage> messages = new ArrayList<>(List.of(
                 ChatMessage.system(SYSTEM_PROMPT.formatted(scope.projectKey())),
                 ChatMessage.user(question)));
-        List<ToolDefinition> tools = AssistantTool.all().stream()
+        List<ToolDefinition> tools = executor.available().stream()
                 .map(t -> new ToolDefinition(t.wireName(), t.description(), t.parameters()))
                 .toList();
         String lastModel = null;

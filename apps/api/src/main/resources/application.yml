@@ -191,6 +191,22 @@ nexus:
       connect-timeout: 2s
       request-timeout: ${NEXUS_AI_REQUEST_TIMEOUT:60s}   # the WHOLE exchange, body included
       max-response-bytes: 1048576
+      # ROADMAP 10.3 / ADR-054: the vectors for retrieval. nomic-embed-text wants a task prefix.
+      embedding-model: ${NEXUS_AI_EMBEDDING_MODEL:nomic-embed-text}
+      embedding-timeout: 30s
+      embedding-document-prefix: "${NEXUS_AI_EMBEDDING_DOCUMENT_PREFIX:search_document: }"
+      embedding-query-prefix: "${NEXUS_AI_EMBEDDING_QUERY_PREFIX:search_query: }"
+    # Retrieval over issues (find_related_issues). Off by default: it needs the provider AND the
+    # embedding model pulled (ollama pull nomic-embed-text). Vectors live in Postgres (pgvector).
+    rag:
+      enabled: ${NEXUS_AI_RAG:false}
+      max-input-chars: 8000      # per issue, before it leaves for the model
+      indexer:
+        enabled: true            # worker instances only (ADR-030)
+        poll-interval: 5s
+        sweep-interval: 1m       # backfill + re-index after a model change, bounded per run
+        batch-size: 10
+        lease: 10m               # > batch-size x embedding-timeout: a slow batch is not taken twice
     # ROADMAP 10.2 / ADR-050: POST /projects/{id}/assistant/questions
     assistant:
       max-concurrent: ${NEXUS_AI_MAX_CONCURRENT:4}   # per instance; beyond -> 503 ai_busy

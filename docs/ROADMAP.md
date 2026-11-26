@@ -455,7 +455,9 @@ The schema already has most of these tables; no code uses them yet.
       model; bounded rounds/calls/results; audited without content. Verified
       live with qwen2.5:0.5b. `get_metrics` values from Mimir, one tenant per
       organization: ADR-052.)*
-- [ ] **10.3** RAG over tenant-scoped data (per-tenant index/partition).
+- [x] **10.3** RAG over tenant-scoped data (per-tenant index/partition).
+      Done 2026-11-26 (ADR-054): pgvector in Postgres, exact search inside the
+      scope's project, `find_related_issues`, indexing off the transaction.
 - [ ] **10.4** AI security test suite, documented in `docs/security/`:
       prompt injection, data exfiltration, tool abuse, privilege escalation,
       cross-tenant access.

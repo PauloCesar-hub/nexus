@@ -10,7 +10,10 @@ import com.nexus.api.project.application.service.ProjectRef;
 import com.nexus.api.shared.domain.pagination.TimeSort;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -75,6 +78,36 @@ public class IssueSummaryQuery {
                         null, bounded).stream()
                 .map(i -> summary(i, key))
                 .toList());
+    }
+
+    /**
+     * The issues with these ids that the caller can see IN THIS PROJECT, in the order given
+     * (ADR-054: retrieval hits are re-read here, never trusted from the index). Trashed
+     * issues and issues of any other project are silently left out; at most
+     * {@link #MAX_LIMIT} ids are read.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Map<UUID, IssueSummary>> byIds(UUID projectId, UUID callerId, List<UUID> ids) {
+        Optional<ProjectRef> project = access.visibleRef(projectId, callerId);
+        if (project.isEmpty()) {
+            return Optional.empty();
+        }
+        List<UUID> bounded = ids.stream().distinct().limit(MAX_LIMIT).toList();
+        Map<UUID, Issue> found = new HashMap<>();
+        for (Issue i : issues.findAllByIds(bounded)) {
+            if (!i.isDeleted() && i.projectId().equals(projectId)) {
+                found.put(i.id(), i);
+            }
+        }
+        String key = project.get().key();
+        Map<UUID, IssueSummary> ordered = new LinkedHashMap<>();
+        for (UUID id : bounded) {
+            Issue i = found.get(id);
+            if (i != null) {
+                ordered.put(id, summary(i, key));
+            }
+        }
+        return Optional.of(ordered);
     }
 
     private static IssueSummary summary(Issue i, String projectKey) {

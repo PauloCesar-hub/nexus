@@ -29,11 +29,12 @@ class AssistantToolExecutorTest {
     private final IncidentDigest incidents = mock(IncidentDigest.class);
     private final DeploymentDigest deployments = mock(DeploymentDigest.class);
     private final ListAuditEventsQuery audit = mock(ListAuditEventsQuery.class);
+    private final IssueRetrieval retrieval = mock(IssueRetrieval.class);
     private final AssistantScope scope = new AssistantScope(UUID.randomUUID(), UUID.randomUUID(), "AST",
             UUID.randomUUID());
 
     private AssistantToolExecutor executor(int maxChars) {
-        return new AssistantToolExecutor(projects, issues, incidents, deployments, audit, maxChars);
+        return new AssistantToolExecutor(projects, issues, incidents, deployments, audit, retrieval, maxChars);
     }
 
     @Test
@@ -102,5 +103,55 @@ class AssistantToolExecutorTest {
         assertThat(executor(16_000).execute(scope, AssistantTool.GET_INCIDENTS, Map.of()).outcome())
                 .isEqualTo("not_found");
         verify(audit).recentFor(scope.organizationId(), scope.callerId(), 10);
+    }
+
+    // --- find_related_issues (ADR-054)
+
+    @Test
+    void retrievalIsNeitherOfferedNorRunWhenItIsOff() {
+        when(retrieval.enabled()).thenReturn(false);
+        AssistantToolExecutor executor = executor(16_000);
+
+        assertThat(executor.available()).doesNotContain(AssistantTool.FIND_RELATED_ISSUES)
+                .hasSize(AssistantTool.all().size() - 1);
+        ToolOutcome outcome = executor.execute(scope, AssistantTool.FIND_RELATED_ISSUES, Map.of("text", "login"));
+
+        assertThat(outcome.outcome()).isEqualTo("unknown_tool");
+        verify(retrieval, org.mockito.Mockito.never()).related(any(), any(), anyInt());
+    }
+
+    @Test
+    void retrievalRunsInTheServerScopeWithValidatedArguments() {
+        when(retrieval.enabled()).thenReturn(true);
+        when(retrieval.related(any(), any(), anyInt())).thenReturn(Optional.of(java.util.List.of()));
+        AssistantToolExecutor executor = executor(16_000);
+
+        assertThat(executor.available()).contains(AssistantTool.FIND_RELATED_ISSUES);
+        assertThat(executor.execute(scope, AssistantTool.FIND_RELATED_ISSUES,
+                Map.of("text", "  users cannot log in  ", "limit", 3)).outcome()).isEqualTo("ok");
+        verify(retrieval).related(scope, "users cannot log in", 3);
+
+        assertThat(executor.execute(scope, AssistantTool.FIND_RELATED_ISSUES, Map.of()).outcome())
+                .isEqualTo("invalid_arguments");
+        assertThat(executor.execute(scope, AssistantTool.FIND_RELATED_ISSUES,
+                Map.of("text", "x".repeat(IssueRetrieval.MAX_TEXT + 1))).outcome()).isEqualTo("invalid_arguments");
+        assertThat(executor.execute(scope, AssistantTool.FIND_RELATED_ISSUES,
+                Map.of("text", "a", "limit", IssueRetrieval.MAX_LIMIT + 1)).outcome()).isEqualTo("invalid_arguments");
+        assertThat(executor.execute(scope, AssistantTool.FIND_RELATED_ISSUES,
+                Map.of("text", "a", "projectId", UUID.randomUUID().toString())).outcome())
+                .isEqualTo("invalid_arguments");
+        verify(retrieval, org.mockito.Mockito.times(1)).related(any(), any(), anyInt());
+    }
+
+    @Test
+    void aFailedEmbeddingIsAToolErrorNotAFailedQuestion() {
+        when(retrieval.enabled()).thenReturn(true);
+        when(retrieval.related(any(), any(), anyInt())).thenThrow(new AiUnavailableException("timeout", null));
+
+        ToolOutcome outcome = executor(16_000).execute(scope, AssistantTool.FIND_RELATED_ISSUES,
+                Map.of("text", "login"));
+
+        assertThat(outcome.outcome()).isEqualTo("unavailable");
+        assertThat(outcome.content()).contains("search_issues").doesNotContain("timeout");
     }
 }
