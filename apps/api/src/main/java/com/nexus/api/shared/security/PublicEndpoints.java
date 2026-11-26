@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * refresh token in the body is the credential (ADR-020). Deliberately NOT
  * public: every actuator endpoint other than health.
  */
-final class PublicEndpoints {
+public final class PublicEndpoints {
 
     private static final Set<String> EXACT = Set.of(
             "POST /auth/register",
@@ -40,7 +40,7 @@ final class PublicEndpoints {
     private PublicEndpoints() {
     }
 
-    static boolean isPublic(String method, String canonicalPath) {
+    public static boolean isPublic(String method, String canonicalPath) {
         if (EXACT.contains(method + " " + canonicalPath)) {
             return true;
         }

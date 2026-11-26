@@ -12,7 +12,7 @@ way they are, `README.md` for the vision.
   but say what you decided and why in a few lines.
 - Backend first. No frontend polish until the roadmap says so.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-051).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-052).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -199,6 +199,12 @@ if you change a rule here, change the test.
 - Schema is owned by Flyway (`db/migration`, next: `V29__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
+- API contract (ADR-051): `docs/api/openapi.json` is checked in CI against the
+  generated spec. Any API change: bump `nexus.api.version` (MAJOR if an
+  operation disappears), regenerate with `NEXUS_OPENAPI_WRITE=true`, review
+  the diff. A handler answering 201/202/204 declares
+  `@ApiResponse(responseCode = ...)` (`DocumentedStatusesTest`). `/v3/api-docs`
+  is off by default and never public.
 - Errors, three layers, bodies always via `shared.interfaces.rest.ProblemResponse`:
   1. `FrameworkExceptionHandler` (`HIGHEST_PRECEDENCE`): Spring MVC exceptions
      -> 400/404/405/406/415, plus bean validation (`validation_failed`). No

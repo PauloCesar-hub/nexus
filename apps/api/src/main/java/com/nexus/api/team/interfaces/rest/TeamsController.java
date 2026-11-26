@@ -1,5 +1,6 @@
 package com.nexus.api.team.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.shared.interfaces.rest.PageResponse;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import com.nexus.api.team.application.service.TeamService;
@@ -34,6 +35,7 @@ public class TeamsController {
         this.teams = teams;
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<TeamResponse> create(@PathVariable UUID organizationId,
                                                @Valid @RequestBody CreateTeamRequest request) {
@@ -83,6 +85,8 @@ public class TeamsController {
         return teams.members(organizationId, teamId, caller).stream().map(TeamMemberResponse::from).toList();
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
+    @ApiResponse(responseCode = "204", description = "No Content")
     @PutMapping("/{teamId}/members/{userId}")
     public ResponseEntity<Void> addMember(@PathVariable UUID organizationId, @PathVariable UUID teamId,
                                           @PathVariable UUID userId) {
@@ -91,6 +95,7 @@ public class TeamsController {
         return added ? ResponseEntity.status(HttpStatus.CREATED).build() : ResponseEntity.noContent().build();
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/{teamId}/members/{userId}")
     public ResponseEntity<Void> removeMember(@PathVariable UUID organizationId, @PathVariable UUID teamId,
                                              @PathVariable UUID userId) {

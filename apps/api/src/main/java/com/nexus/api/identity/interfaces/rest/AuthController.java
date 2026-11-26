@@ -1,5 +1,6 @@
 package com.nexus.api.identity.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.identity.application.command.LoginCommand;
 import com.nexus.api.identity.application.command.RegisterUserCommand;
 import com.nexus.api.identity.application.service.InvalidRefreshTokenException;
@@ -37,6 +38,7 @@ public class AuthController {
         this.sessionService = sessionService;
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping("/register")
     public ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
         var result = registerUserService.handle(
@@ -64,6 +66,7 @@ public class AuthController {
     }
 
     /** Public, idempotent, always 204: ends the session the refresh token belongs to (ADR-020). */
+    @ApiResponse(responseCode = "204", description = "No Content")
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@Valid @RequestBody RefreshRequest request) {
         sessionService.logout(request.refreshToken());

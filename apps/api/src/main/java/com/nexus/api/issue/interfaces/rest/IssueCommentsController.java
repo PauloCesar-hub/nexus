@@ -1,5 +1,6 @@
 package com.nexus.api.issue.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.issue.application.query.ListCommentsQuery;
 import com.nexus.api.issue.application.service.CommentService;
 import com.nexus.api.shared.interfaces.rest.PageResponse;
@@ -40,6 +41,7 @@ public class IssueCommentsController {
         return PageResponse.from(listCommentsQuery.list(issueId, caller, limit, cursor), CommentResponse::from);
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<Map<String, UUID>> add(@PathVariable UUID issueId,
                                                  @Valid @RequestBody CommentRequest request) {
@@ -56,6 +58,7 @@ public class IssueCommentsController {
                 request.expectedVersion()));
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/{commentId}")
     public ResponseEntity<Void> delete(@PathVariable UUID issueId, @PathVariable UUID commentId) {
         UUID caller = CurrentPrincipalHolder.require().userId();

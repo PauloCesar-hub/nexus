@@ -1,5 +1,6 @@
 package com.nexus.api.organization.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.organization.application.command.CreateOrganizationCommand;
 import com.nexus.api.organization.application.query.ListMyOrganizationsQuery;
 import com.nexus.api.organization.application.service.CreateOrganizationService;
@@ -42,6 +43,7 @@ public class OrganizationController {
         this.listMyOrganizationsQuery = listMyOrganizationsQuery;
     }
 
+    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping
     public ResponseEntity<CreateOrganizationResponse> create(@Valid @RequestBody CreateOrganizationRequest request) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();

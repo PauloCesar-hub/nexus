@@ -1,5 +1,6 @@
 package com.nexus.api.identity.interfaces.rest;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import com.nexus.api.identity.application.service.AccountSecurityService;
 import com.nexus.api.identity.application.service.EmailVerificationService;
 import com.nexus.api.identity.application.service.PasswordResetService;
@@ -31,6 +32,7 @@ public class AccountController {
         this.accountSecurity = accountSecurity;
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @PostMapping("/auth/verify-email")
     public ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
         emailVerification.verify(request.token());
@@ -44,6 +46,7 @@ public class AccountController {
         return ResponseEntity.accepted().build();
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @PostMapping("/auth/password/reset")
     public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         passwordReset.reset(request.token(), request.newPassword());
@@ -57,6 +60,7 @@ public class AccountController {
         return ResponseEntity.accepted().build();
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @PostMapping("/me/password")
     public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         AuthenticatedPrincipal principal = CurrentPrincipalHolder.require();
@@ -64,6 +68,7 @@ public class AccountController {
         return ResponseEntity.noContent().build();
     }
 
+    @ApiResponse(responseCode = "204", description = "No Content")
     @PostMapping("/me/deactivate")
     public ResponseEntity<Void> deactivate(@Valid @RequestBody DeactivateAccountRequest request) {
         AuthenticatedPrincipal principal = CurrentPrincipalHolder.require();
