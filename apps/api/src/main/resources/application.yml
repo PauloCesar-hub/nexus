@@ -283,6 +283,8 @@ logging:
     # The MVC resolver's DEBUG output prints rejected request field values,
     # including credentials from validation errors.
     org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
+    # This logger formats request and response bodies at DEBUG, including tenant data.
+    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: INFO
     # Hibernate logs every SQL error at WARN+ERROR BEFORE anyone can handle it,
     # so each expected 409 (unique-constraint race, ROADMAP 1.3) produced two
     # error lines. Unexpected SQL errors are still logged in full (with the

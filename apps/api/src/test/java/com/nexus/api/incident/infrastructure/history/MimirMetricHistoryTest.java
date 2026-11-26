@@ -81,6 +81,17 @@ class MimirMetricHistoryTest {
     }
 
     @Test
+    void anOtlpPartialRejectionIsNotCountedAsASuccessfulWrite() throws IOException {
+        stub(200, """
+                {"partialSuccess":{"rejectedDataPoints":"1","errorMessage":"sample rejected"}}
+                """, 0).record(org, project, environment, "http.error_rate", BigDecimal.ONE, Instant.now());
+
+        assertThat(meters.get("nexus.metrics.history").tags("operation", "write", "outcome", "rejected")
+                .counter().count()).isEqualTo(1);
+        assertThat(meters.find("nexus.metrics.history").tag("outcome", "ok").counter()).isNull();
+    }
+
+    @Test
     void theQueryIsBuiltByTheServerFromTheScope() throws IOException {
         stub(200, "{\"status\":\"success\",\"data\":{\"result\":[]}}", 0)
                 .summarize(org, project, "http.error_rate", Duration.ofHours(1));

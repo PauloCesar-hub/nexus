@@ -25,11 +25,18 @@ export function needsRefresh(accessToken: string | undefined, nowSeconds: number
  * A relative, same-site path to go back to after login - anything else (absolute URLs,
  * protocol-relative "//host", backslashes) becomes "/projects". Prevents open redirects.
  */
-export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.length > 512) {
+export function safeNext(next: unknown): string {
+  const base = "https://nexus.invalid";
+  if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//")
+      || next.includes("\\") || next.length > 512
+      || [...next].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
     return "/projects";
   }
-  return next;
+  const url = new URL(next, base);
+  if (url.origin !== base || url.pathname.startsWith("//")) {
+    return "/projects";
+  }
+  return url.pathname + url.search + url.hash;
 }
 
 /** The one client address the BFF forwards (ADR-056/057): the rightmost entry, i.e. what OUR server saw. */
