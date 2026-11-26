@@ -1,0 +1,32 @@
+/**
+ * API error bodies (ADR-010): clients key on the stable `error` CODE, never on the English
+ * `message`. Messages shown here are the client's own, chosen per code.
+ */
+export type Problem = {
+  status?: number;
+  error?: string;
+  message?: string;
+  fieldErrors?: { field: string; code: string; message: string }[];
+};
+
+const MESSAGES: Record<string, string> = {
+  invalid_credentials: "E-mail or password is wrong.",
+  rate_limited: "Too many attempts. Wait a moment and try again.",
+  too_many_attempts: "Too many attempts for this account. Wait a moment and try again.",
+  validation_failed: "Some fields are not valid.",
+  version_conflict: "Someone else changed this issue while you were editing it.",
+  invalid_transition: "That status change is not allowed from the current status.",
+  project_archived: "This project is archived: it is read-only.",
+  forbidden: "You do not have permission to do that.",
+};
+
+export function problemCode(body: unknown): string {
+  if (body && typeof body === "object" && "error" in body && typeof (body as Problem).error === "string") {
+    return (body as Problem).error as string;
+  }
+  return "unknown";
+}
+
+export function messageFor(code: string): string {
+  return MESSAGES[code] ?? "Something went wrong. Try again.";
+}

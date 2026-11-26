@@ -1,8 +1,56 @@
-# apps/web — intentionally empty in Sprint 0
+# apps/web - Nexus web client (ROADMAP Phase 11)
 
-Per the project's own rule (section 31 of the brief): backend first.
+Next.js 16 + TypeScript. Deliberately plain: login, projects and issues only
+(ROADMAP 11.1). The API client is generated from the checked-in contract
+`docs/api/openapi.json` (ROADMAP 11.2). Design and security model: ADR-057.
 
-This will become the Next.js + TypeScript frontend, but only after Identity,
-Project, and Issue have working REST endpoints worth pointing a UI at. When
-it starts, it starts deliberately plain — login, projects, issues, no
-dashboard polish — until the backend has earned a nicer frontend.
+## Run it locally
+
+```bash
+# 1. the API, trusting this app as its proxy (ADR-056)
+cd apps/api
+NEXUS_FORWARD_HEADERS=native NEXUS_TRUSTED_PROXIES='127\.0\.0\.1|0:0:0:0:0:0:0:1' \
+  ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+
+# 2. the web app
+cd apps/web
+npm ci
+NEXUS_API_URL=http://localhost:8080 NEXUS_WEB_INSECURE_COOKIES=true npm run dev   # http://localhost:3000
+```
+
+`NEXUS_WEB_INSECURE_COOKIES=true` is for plain-http local development only.
+Everywhere else, cookies are `Secure`.
+
+## How it works (ADR-057)
+
+- **Backend-for-frontend.** The browser only talks to this app.
+  - Pages are Server Components that call the API on the server.
+  - Mutations are Server Actions.
+  - The tokens live in `httpOnly`, `SameSite=Strict` cookies: page JavaScript
+    can never read them.
+- **Session renewal.** `src/proxy.ts` renews the session before rendering
+  (Server Components cannot set cookies). The refresh is **single-flight**
+  (`src/server/refresh.ts`). The API revokes the whole session family when a
+  rotated refresh token is presented twice (ADR-020), so two tabs refreshing
+  at once would otherwise log the user out.
+- **Entry server.** `server.mjs` sets `X-Forwarded-For` to the TCP peer
+  before Next.js sees the request. `next start` passes a client-supplied
+  header through untouched.
+  - Behind a reverse proxy set `NEXUS_WEB_BEHIND_PROXY=true`. This app must
+    then be reachable ONLY through that proxy.
+- **Concurrent edits.** Edits are version-checked. On `409 version_conflict`
+  the issue is reloaded and the user's changes are shown on top of the new
+  version, to save again or discard. Never retried silently.
+- **One instance, or sticky sessions.** The single-flight state is per
+  process.
+
+## Commands
+
+| Command | What |
+|---|---|
+| `npm run dev` / `npm run build` / `npm start` | develop / build / serve (through `server.mjs`) |
+| `npm test` | unit tests (Vitest) |
+| `npm run typecheck` / `npm run lint` | TypeScript / ESLint |
+| `npm run gen:api` | regenerate `src/api/schema.ts` after an API contract change |
+| `npm run check:api` | CI: fails if the generated client is stale |
+| `npm run e2e` | browser smoke test against a running API + web app (see `e2e/smoke.mjs`) |
