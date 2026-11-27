@@ -109,3 +109,53 @@ short access tokens plus a revocable refresh token.
   Two of them survived at first and exposed tests that passed for the wrong
   reason (the refresh path also revokes). Those tests now check the database
   directly.
+
+## Amendment (2026-11-26): reuse grace window
+
+**Found by** the 12.3 Kubernetes e2e run with two web BFF replicas. When an
+access token expired, a browser's parallel requests landed on different
+replicas. The BFF's single-flight (`RefreshCoordinator`, ADR-057) works per
+process, so each replica refreshed with the same token. The second one
+presented a token the first had just rotated, which looked like reuse: the
+family was revoked and the user was logged out. The API log showed
+`refresh token reuse detected`.
+
+**Decision.** This is the owner's choice, made against two alternatives:
+- sticky sessions at the ingress, which depend on the controller and break on
+  pod churn;
+- a single web replica, which gives up HA.
+
+A rotated token may be exchanged again while all of these hold:
+- it was rotated less than `RefreshToken.REUSE_GRACE` ago (10 s, the BFF's
+  share window);
+- it has not expired;
+- its family is not revoked;
+- it has fewer than `RefreshToken.MAX_SUCCESSORS` (8) successors in total.
+
+Each such exchange returns a NEW pair in the SAME family. Anything else is
+still reuse and revokes the family. The decision is taken under the account
+row lock, like every rotation, so concurrent exchanges are serialized and the
+successor count is exact. A rotation stamped in the future, from clock skew
+between instances, gets no grace.
+
+**Cost, accepted.**
+- A thief replaying a token within 10 s of its legitimate rotation is not
+  detected; the thief gets a valid branch of the family.
+- Detection still works on every later reuse of any branch's predecessor.
+  Logout, password changes and deactivation revoke the family, every branch
+  included.
+- This is the "reuse interval" / "grace period" model of the major identity
+  providers.
+
+**Tests (`RefreshTokenIntegrationTest`).**
+- Six concurrent refreshes all succeed, in one family, and every successor
+  works.
+- A grace successor and the first successor are both valid.
+- The ninth successor counts as reuse and revokes everything.
+- A logged-out family is never revived.
+- Reuse of a grace branch after the window revokes every branch.
+- A future-stamped rotation gets no grace.
+- The existing reuse test now ages the rotation past the window.
+
+**Mutants killed:** no grace (6 tests fail); no successor bound; future
+rotations accepted.

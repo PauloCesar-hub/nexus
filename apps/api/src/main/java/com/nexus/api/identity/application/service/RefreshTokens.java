@@ -60,6 +60,11 @@ public class RefreshTokens {
      * ALREADY rotated. That last case is reuse - someone holds a copy of an
      * old token - so the whole family is revoked, including the legitimate
      * client's current token (OAuth 2.0 Security BCP, refresh token rotation).
+     *
+     * <p>Except within {@link RefreshToken#REUSE_GRACE} of the rotation: the same client's
+     * concurrent refreshes (several BFF replicas, ADR-057) get another successor in the SAME
+     * family - at most {@link RefreshToken#MAX_SUCCESSORS} in total. Revoked, expired or
+     * outside the window: reuse, as before (ADR-020, amended 2026-11-26).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Rotation> rotate(String raw) {
@@ -79,6 +84,11 @@ public class RefreshTokens {
         if (!token.isRotated() && token.isExpired(now)) {
             return Optional.empty();
         }
+        if (token.isRotated() && token.isWithinReuseGrace(now) && !token.isExpired(now)
+                && repository.countFamilyCreatedSince(token.familyId(), token.rotatedAt()) < RefreshToken.MAX_SUCCESSORS) {
+            log.debug("refresh token of family {} exchanged again within the reuse grace", token.familyId());
+            return Optional.of(issueSuccessor(token));
+        }
         if (token.isRotated() || !repository.markRotated(token.id())) {
             int revoked = repository.revokeFamily(token.familyId());
             log.warn("refresh token reuse detected: family {} of user {} revoked ({} tokens)",
@@ -86,9 +96,13 @@ public class RefreshTokens {
             eventPublisher.publishEvent(new RefreshTokenReuseDetected(token.userId(), token.familyId(), Instant.now()));
             return Optional.empty();
         }
+        return Optional.of(issueSuccessor(token));
+    }
+
+    private Rotation issueSuccessor(RefreshToken token) {
         String nextRaw = OpaqueTokens.generate();
         RefreshToken next = repository.save(token.successor(OpaqueTokens.sha256(nextRaw)));
-        return Optional.of(new Rotation(token.userId(), token.familyId(), new Issued(nextRaw, next.expiresAt())));
+        return new Rotation(token.userId(), token.familyId(), new Issued(nextRaw, next.expiresAt()));
     }
 
     /** Logout: revokes the token's whole family. Unknown or malformed tokens are a silent no-op. */
