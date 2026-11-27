@@ -117,6 +117,33 @@ class IdempotencyKeyIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void aFullDiskIs503OnBothPathsAndTheRetryRunsForReal() throws Exception {
+        // Chaos F4 (ADR-066): Hibernate raises SQLSTATE 53100 untranslated - it was a 500.
+        String key = UUID.randomUUID().toString();
+        jdbc.execute("CREATE FUNCTION test_disk_full() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+                + "RAISE EXCEPTION 'could not extend file' USING ERRCODE = 'disk_full'; END; $$");
+        jdbc.execute("CREATE TRIGGER test_disk_full BEFORE INSERT ON issues FOR EACH ROW "
+                + "EXECUTE FUNCTION test_disk_full()");
+        try {
+            HttpResponse<String> idempotent = send("POST", "/issues", Map.of("projectId", project, "title", "disk"),
+                    owner, key);
+            assertThat(idempotent.statusCode()).isEqualTo(503);
+            assertThat(idempotent.body()).contains("idempotency_unavailable").doesNotContain("extend");
+            HttpResponse<String> plain = send("POST", "/issues", Map.of("projectId", project, "title", "disk"),
+                    owner, null);
+            assertThat(plain.statusCode()).isEqualTo(503);
+            assertThat(plain.body()).contains("database_unavailable").doesNotContain("extend");
+        } finally {
+            jdbc.execute("DROP TRIGGER test_disk_full ON issues");
+            jdbc.execute("DROP FUNCTION test_disk_full()");
+        }
+        HttpResponse<String> retry = send("POST", "/issues", Map.of("projectId", project, "title", "disk"), owner, key);
+        assertThat(retry.statusCode()).isEqualTo(201);
+        assertThat(retry.headers().firstValue("Idempotent-Replayed")).isEmpty();
+        assertThat(issues("disk")).isEqualTo(1);
+    }
+
+    @Test
     void aFailureStoringTheResponseRollsBackTheIssueBeforeRetry() throws Exception {
         String key = UUID.randomUUID().toString();
         var payload = Map.of("projectId", project, "title", "completion-failure");

@@ -8,6 +8,8 @@ import com.nexus.api.shared.infrastructure.messaging.BrokerUnavailableException;
 import com.nexus.api.shared.infrastructure.messaging.EventBroker;
 import com.nexus.api.shared.infrastructure.messaging.EventSubscription;
 import com.nexus.api.shared.infrastructure.messaging.OutboundEvent;
+import com.nexus.api.shared.infrastructure.observability.OutageLog;
+import com.nexus.api.shared.infrastructure.persistence.DatabaseFailures;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
 import com.nexus.api.shared.security.TenantContext;
@@ -56,6 +58,8 @@ public class OutboxRelay {
     private static final Duration MAX_BACKOFF = Duration.ofMinutes(5);
     private static final Duration CLAIM_LEASE = Duration.ofMinutes(1);
     private static final Duration BROKER_RETRY = Duration.ofSeconds(15);
+    /** While the broker is down every row would fail: the poller waits this long between tries. */
+    private static final Duration BROKER_PAUSE = Duration.ofSeconds(2);
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -68,6 +72,10 @@ public class OutboxRelay {
     private final int maxAttempts;
     private final Duration retention;
     private ObservationRegistry observations = ObservationRegistry.NOOP;
+    // Outages are logged once each, not per event or per poll (chaos F4/F6, ADR-066).
+    private final OutageLog brokerOutage = new OutageLog(log, "outbox: broker");
+    private final OutageLog databaseOutage = new OutageLog(log, "outbox: database");
+    private volatile Instant brokerPausedUntil = Instant.MIN;
 
     public OutboxRelay(JdbcTemplate jdbc, TransactionTemplate transactions, IntegrationEventTypes types,
                        List<IntegrationEventConsumer> consumers, ObjectProvider<EventBroker> broker,
@@ -102,19 +110,38 @@ public class OutboxRelay {
 
     @Scheduled(fixedDelayString = "${nexus.outbox.relay.poll-interval:500ms}")
     public void poll() {
-        if (enabled) {
+        if (!enabled || Instant.now().isBefore(brokerPausedUntil)) {
+            return;
+        }
+        try {
             drain();
+            databaseOutage.succeeded();
+        } catch (RuntimeException failure) {
+            if (!DatabaseFailures.isUnavailable(failure)) {
+                throw failure;
+            }
+            // The scheduler would log an ERROR with a stack trace on every poll (chaos F4).
+            databaseOutage.failed(failure);
         }
     }
 
-    /** Delivers due events until none is left or a batch is done. Returns how many were handled. */
+    /**
+     * Delivers due events until none is left or a batch is done. Returns how many were handled.
+     * Stops at the first broker failure: while the broker is down, every other row would fail too.
+     */
     public int drain() {
         int handled = 0;
-        while (handled < batchSize && deliverOne()) {
+        Outcome outcome;
+        while (handled < batchSize && (outcome = deliverOne()) != Outcome.NONE) {
             handled++;
+            if (outcome == Outcome.BROKER_DOWN) {
+                break;
+            }
         }
         return handled;
     }
+
+    private enum Outcome { NONE, HANDLED, BROKER_DOWN }
 
     /** Everything due, however many batches it takes (tests; operators after an outage). */
     public int drainAll() {
@@ -151,15 +178,15 @@ public class OutboxRelay {
                            boolean exhausted, Instant occurredAt, String traceParent) {
     }
 
-    /** True if a row was reserved, even when processing must be retried. */
-    private boolean deliverOne() {
+    /** NONE if no row was due; otherwise a row was reserved, even when processing must be retried. */
+    private Outcome deliverOne() {
         Claimed row = transactions.execute(status -> claim());
         if (row == null) {
-            return false;
+            return Outcome.NONE;
         }
         if (row.exhausted()) {
             log.error("outbox: event {} ({}) exhausted its reservation attempts", row.id(), row.type());
-            return true;
+            return Outcome.HANDLED;
         }
 
         try (Scope parent = TraceParents.resume(row.traceParent())) {
@@ -167,12 +194,16 @@ public class OutboxRelay {
             // tenant, actor and id.
             EventDeliveryObservation.of(observations, row.type(), "outbox", row.id())
                     .observe(() -> transactions.executeWithoutResult(status -> deliver(row)));
+            brokerOutage.succeeded();
         } catch (RuntimeException consumerFailure) {
             recordFailure(row, consumerFailure);
+            if (consumerFailure instanceof BrokerUnavailableException) {
+                return Outcome.BROKER_DOWN;
+            }
         } finally {
             clearContext();
         }
-        return true;
+        return Outcome.HANDLED;
     }
 
     private Claimed claim() {
@@ -252,7 +283,8 @@ public class OutboxRelay {
                             + "available_at = now() + make_interval(secs => ?) "
                             + "WHERE id = ? AND attempts = ? AND published_at IS NULL AND dead_at IS NULL",
                     "BrokerUnavailableException", BROKER_RETRY.toSeconds(), row.id(), row.attempt()));
-            log.warn("outbox: broker unavailable, event {} ({}) retried in {}", row.id(), row.type(), BROKER_RETRY);
+            brokerOutage.failed(error);
+            brokerPausedUntil = Instant.now().plus(BROKER_PAUSE);
             return;
         }
         int attempts = row.attempt();

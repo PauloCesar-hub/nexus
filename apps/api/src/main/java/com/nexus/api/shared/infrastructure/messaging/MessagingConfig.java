@@ -49,11 +49,20 @@ public class MessagingConfig {
         for (EventSubscription s : subscriptions) {
             Queue main = QueueBuilder.durable(s.queue()).build();
             declarables.add(main);
+            // The pre-ADR-066 fixed-delay queue, kept for the previous release (expand/contract).
             declarables.add(QueueBuilder.durable(EventTopology.retryQueue(s.queue()))
                     .ttl((int) s.retryDelay().toMillis())
                     .deadLetterExchange("")              // default exchange...
                     .deadLetterRoutingKey(s.queue())     // ...straight back to the main queue
                     .build());
+            // Exponential backoff (ADR-066): one queue per delay, each dead-lettering back to the main queue.
+            for (java.time.Duration delay : s.retryTiers()) {
+                declarables.add(QueueBuilder.durable(EventTopology.retryQueue(s.queue(), delay))
+                        .ttl((int) delay.toMillis())
+                        .deadLetterExchange("")
+                        .deadLetterRoutingKey(s.queue())
+                        .build());
+            }
             declarables.add(QueueBuilder.durable(EventTopology.deadLetterQueue(s.queue())).build());
             for (String key : s.bindingKeys()) {
                 Binding binding = BindingBuilder.bind(main).to(eventsExchange).with(key);

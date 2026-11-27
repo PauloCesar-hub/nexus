@@ -14,8 +14,18 @@ public final class EventTopology {
     private EventTopology() {
     }
 
+    /**
+     * The single fixed-delay retry queue of releases before ADR-066. It is still declared, so a
+     * previous release running during a rolling update can forward to it (expand/contract). It is
+     * removed once no release uses it.
+     */
     public static String retryQueue(String queue) {
         return queue + ".retry";
+    }
+
+    /** One retry queue per delay (ADR-066): {@code <queue>.retry.<ms>ms}. The name carries its TTL. */
+    public static String retryQueue(String queue, java.time.Duration delay) {
+        return queue + ".retry." + delay.toMillis() + "ms";
     }
 
     public static String deadLetterQueue(String queue) {

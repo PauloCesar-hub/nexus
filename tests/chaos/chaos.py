@@ -21,7 +21,8 @@ and records, per experiment:
     python3 tests/chaos/chaos.py --image nexus-api:chaos --out /tmp/nexus-chaos-2 --only redis-blackhole
 
 The ingress is nginx with ingress-nginx's defaults (retry the next pod on a connect error or
-timeout, 3 tries, 5 s connect timeout, no passive health checks). A pod leaves it only the way
+timeout, 3 tries, no passive health checks) and the connect timeout the deployed Ingress
+manifest sets (ADR-066). A pod leaves it only the way
 it leaves a Service: a thread here plays the endpoints controller, probing readiness every 5 s
 (timeout 1 s) and removing a pod after 2 failures - the api's readinessProbe (ADR-062).
 Nothing restarts a killed container but the experiment itself: the fault lasts exactly
@@ -60,6 +61,17 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 APIS = ("api-1", "api-2")
 CPUSETS = {"api-1": "0-1", "api-2": "2-3", "db": "4-5", "worker": "6", "aux": "7", "edge": "8", "obs": "9"}
 PROBE_PERIOD, PROBE_FAILURES = 5, 2          # the api's readinessProbe (infrastructure/kubernetes/base/api.yaml)
+# The ingress' connect timeout comes from the DEPLOYED manifest (ADR-066), so the lab measures
+# what Kubernetes would run. ingress-nginx's default is 5 s.
+INGRESS_YAML = os.path.join(ROOT, "infrastructure", "kubernetes", "base", "ingress.yaml")
+
+
+def ingress_connect_timeout():
+    with open(INGRESS_YAML) as f:
+        m = re.search(r'nginx\.ingress\.kubernetes\.io/proxy-connect-timeout:\s*"(\d+)"', f.read())
+    return int(m.group(1)) if m else 5
+
+
 LOG_LINE = re.compile(r"^\S+\s+(WARN|ERROR)\s.*?\s([\w.$]+)\s+:\s(.*)$")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}", re.IGNORECASE)
 
@@ -223,7 +235,7 @@ server {{
         proxy_pass http://api;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
-        proxy_connect_timeout 5s;
+        proxy_connect_timeout {self.args.connect_timeout}s;
         proxy_read_timeout 60s;
         proxy_send_timeout 60s;
         proxy_next_upstream error timeout;
@@ -641,6 +653,8 @@ def main():
     p.add_argument("--pg-disk", default="512m", help="size of Postgres' filesystem (disk-fill)")
     p.add_argument("--env", action="append", default=[], help="extra api/worker env KEY=VALUE")
     p.add_argument("--keep", action="store_true", help="leave the lab running (debugging)")
+    p.add_argument("--connect-timeout", type=int, default=ingress_connect_timeout(),
+                   help="the ingress' connect timeout in s (default: infrastructure/kubernetes/base/ingress.yaml)")
     a = p.parse_args()
     chosen = [x.strip() for x in a.only.split(",") if x.strip()]
     unknown = [x for x in chosen if x not in EXPERIMENTS]
@@ -661,6 +675,7 @@ def main():
                "cpusets": CPUSETS, "api": "2 x (2 CPU, 1 GiB)", "vus": a.vus, "think_s": "0.3-0.5",
                "steady_s": a.steady_seconds, "fault_s": a.fault_seconds, "observe_s": a.observe_seconds,
                "pg_disk": a.pg_disk, "overrides": a.env, "images": IMAGES,
+               "ingress_connect_timeout_s": a.connect_timeout,
                # Detection depends on Prometheus telling the pods apart (one series per instance).
                "metric_instances": lab.prom_instances()}
         for key in chosen:

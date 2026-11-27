@@ -2,10 +2,13 @@ package com.nexus.api.realtime.infrastructure.messaging;
 
 import com.nexus.api.shared.application.realtime.RealtimePublisher;
 import com.nexus.api.shared.config.RuntimeRoles;
+import com.nexus.api.shared.infrastructure.messaging.BestEffortRedisPublisher;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -23,11 +26,13 @@ import tools.jackson.databind.json.JsonMapper;
  *       is subscribed ({@link RedisFanoutConfig}) and delivers to its own
  *       sessions.</li>
  * </ul>
- * Best-effort: a failed publish is logged, never thrown - the business
- * transaction already committed, and notifications stay in the database.
+ * Best-effort: a failed publish is counted and logged once per outage, never thrown - the
+ * business transaction already committed, and notifications stay in the database. With Redis,
+ * the publish is handed to {@link BestEffortRedisPublisher}: the committing thread never waits
+ * for Redis (chaos finding F2, ADR-066).
  */
 @Component
-public class StompRealtimePublisher implements RealtimePublisher {
+public class StompRealtimePublisher implements RealtimePublisher, DisposableBean {
 
     public static final String CHANNEL = "nexus:realtime";
 
@@ -35,17 +40,17 @@ public class StompRealtimePublisher implements RealtimePublisher {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final LocalStompDelivery local;
-    private final ObjectProvider<StringRedisTemplate> redis;
-    private final boolean viaRedis;
+    private final BestEffortRedisPublisher redis;   // null with fanout=local
 
     public StompRealtimePublisher(LocalStompDelivery local, ObjectProvider<StringRedisTemplate> redis,
-                                  RuntimeRoles roles, @Value("${nexus.realtime.fanout:local}") String fanout) {
+                                  RuntimeRoles roles, MeterRegistry meters,
+                                  @Value("${nexus.realtime.fanout:local}") String fanout) {
         this.local = local;
-        this.redis = redis;
-        this.viaRedis = "redis".equalsIgnoreCase(fanout.strip());
+        boolean viaRedis = "redis".equalsIgnoreCase(fanout.strip());
         if (!viaRedis && !"local".equalsIgnoreCase(fanout.strip())) {
             throw new IllegalStateException("nexus.realtime.fanout must be local or redis, got '" + fanout + "'");
         }
+        this.redis = viaRedis ? new BestEffortRedisPublisher("realtime-publish", redis.getObject(), meters) : null;
         if (!viaRedis && !(roles.api() && roles.worker())) {
             log.warn("realtime fan-out is LOCAL but this instance runs only {} - pushes produced by other processes "
                     + "will never reach these sockets; set nexus.realtime.fanout=redis (ADR-032)",
@@ -77,14 +82,21 @@ public class StompRealtimePublisher implements RealtimePublisher {
     }
 
     private void send(RealtimeEnvelope envelope) {
+        if (redis != null) {
+            redis.publish(CHANNEL, JSON.writeValueAsString(envelope));
+            return;
+        }
         try {
-            if (viaRedis) {
-                redis.getObject().convertAndSend(CHANNEL, JSON.writeValueAsString(envelope));
-            } else {
-                local.deliver(envelope);
-            }
+            local.deliver(envelope);
         } catch (RuntimeException failure) {
             log.warn("realtime push lost ({}): {}", envelope.kind(), failure.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    public void destroy() {
+        if (redis != null) {
+            redis.destroy();
         }
     }
 }

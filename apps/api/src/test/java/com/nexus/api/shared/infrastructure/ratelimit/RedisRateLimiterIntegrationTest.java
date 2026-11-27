@@ -35,6 +35,7 @@ class RedisRateLimiterIntegrationTest {
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
 
     private static final List<LettuceConnectionFactory> CONNECTIONS = new ArrayList<>();
+    private static final List<RateLimitRedis> OWN = new ArrayList<>();
     private static StringRedisTemplate instanceA;
     private static StringRedisTemplate instanceB;
 
@@ -48,6 +49,7 @@ class RedisRateLimiterIntegrationTest {
     @AfterAll
     static void stop() {
         CONNECTIONS.forEach(LettuceConnectionFactory::destroy);
+        OWN.forEach(RateLimitRedis::destroy);
         REDIS.stop();
     }
 
@@ -157,13 +159,49 @@ class RedisRateLimiterIntegrationTest {
                 .isBetween(59_000L, 60_000L);   // two windows: after that, no state = no change
     }
 
+    private static RateLimiterFactory factory(String host, int port, SimpleMeterRegistry meters) {
+        var shared = new LettuceConnectionFactory(new RedisStandaloneConfiguration(host, port));
+        var own = new RateLimitRedis(shared, Duration.ofMillis(250));
+        OWN.add(own);
+        return new RateLimiterFactories().rateLimiterFactory("redis",
+                new StaticListableBeanFactory(Map.of("rateLimitRedis", own)).getBeanProvider(RateLimitRedis.class),
+                meters);
+    }
+
+    @Test
+    void theLimitersHaveTheirOwnShortTimeoutConnection() {
+        var own = new RateLimitRedis(new LettuceConnectionFactory(new RedisStandaloneConfiguration(
+                REDIS.getHost(), REDIS.getMappedPort(6379))), Duration.ofMillis(250));
+        OWN.add(own);
+        assertThat(own.commandTimeout()).isEqualTo(Duration.ofMillis(250));
+        assertThat(RedisRateLimiter.tokenBucket(own.template(), name(), 5, 1.0).tryAcquire("k").allowed()).isTrue();
+    }
+
+    @Test
+    void aHungStoreCostsAtMostTheShortTimeoutThenFallsBack() throws Exception {
+        // Chaos F1 (ADR-066): TCP open, no answer. With the shared 2 s timeout this froze every request.
+        var meters = new SimpleMeterRegistry();
+        RateLimiter limiter = factory(REDIS.getHost(), REDIS.getMappedPort(6379), meters).tokenBucket(name(), 100, 1.0);
+        assertThat(limiter.tryAcquire("k").allowed()).as("connected first").isTrue();
+        REDIS.getDockerClient().pauseContainerCmd(REDIS.getContainerId()).exec();
+        try {
+            long started = System.nanoTime();
+            assertThat(limiter.tryAcquire("k").allowed()).isTrue();
+            Duration first = Duration.ofNanos(System.nanoTime() - started);
+            started = System.nanoTime();
+            assertThat(limiter.tryAcquire("k").allowed()).isTrue();
+            Duration second = Duration.ofNanos(System.nanoTime() - started);
+            assertThat(first).as("the call that opens the breaker").isLessThan(Duration.ofMillis(1_000));
+            assertThat(second).as("breaker open: Redis not asked").isLessThan(Duration.ofMillis(50));
+        } finally {
+            REDIS.getDockerClient().unpauseContainerCmd(REDIS.getContainerId()).exec();
+        }
+    }
+
     @Test
     void anUnreachableStoreFallsBackToPerInstanceLimitsQuickly() {
-        var dead = template("localhost", 1);
         var meters = new SimpleMeterRegistry();
-        RateLimiterFactory factory = new RateLimiterFactories().rateLimiterFactory("redis",
-                new StaticListableBeanFactory(Map.of("redis", dead)).getBeanProvider(StringRedisTemplate.class),
-                meters);
+        RateLimiterFactory factory = factory("localhost", 1, meters);
         RateLimiter limiter = factory.tokenBucket("user", 2, 0.001);
 
         long started = System.nanoTime();
@@ -179,7 +217,7 @@ class RedisRateLimiterIntegrationTest {
     @Test
     void anUnknownStoreIsAStartupError() {
         assertThatThrownBy(() -> new RateLimiterFactories().rateLimiterFactory("memcached",
-                new StaticListableBeanFactory().getBeanProvider(StringRedisTemplate.class), new SimpleMeterRegistry()))
+                new StaticListableBeanFactory().getBeanProvider(RateLimitRedis.class), new SimpleMeterRegistry()))
                 .isInstanceOf(IllegalStateException.class);
     }
 }

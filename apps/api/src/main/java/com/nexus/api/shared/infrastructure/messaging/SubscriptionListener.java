@@ -33,8 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>Success: the consumer runs in a database transaction with the
  *       publisher's tenant and caller replayed; ack after commit.</li>
- *   <li>Failure: re-published to {@code <queue>.retry} (its TTL dead-letters
- *       it back to the queue) with the attempt counter + 1, then ack; after
+ *   <li>Failure: re-published to the retry queue of its delay (exponential
+ *       backoff with jitter, ADR-066; the queue's TTL dead-letters it back to
+ *       the queue) with the attempt counter + 1, then ack; after
  *       {@code maxAttempts} it goes to {@code <queue>.dlq} instead.</li>
  *   <li>Poison (unknown type, unreadable body): straight to the DLQ - retrying
  *       cannot help.</li>
@@ -77,7 +78,7 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
             event = JSON.readValue(new String(message.getBody(), StandardCharsets.UTF_8), type);
         } catch (RuntimeException poison) {
             if (forwardAndAck(channel, message, EventTopology.deadLetterQueue(subscription.queue()), attempt,
-                    "poison: " + poison.getClass().getSimpleName())) {
+                    "poison: " + poison.getClass().getSimpleName(), null)) {
                 log.error("{}: unreadable message {} sent to the DLQ", subscription.queue(),
                         message.getMessageProperties().getMessageId());
             }
@@ -97,28 +98,33 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
             channel.basicAck(tag, false);
         } catch (RuntimeException failure) {
             boolean exhausted = attempt >= subscription.maxAttempts();
+            java.time.Duration delay = subscription.retryDelay(attempt);
             String target = exhausted ? EventTopology.deadLetterQueue(subscription.queue())
-                    : EventTopology.retryQueue(subscription.queue());
-            if (!forwardAndAck(channel, message, target, attempt + 1, failure.getClass().getSimpleName())) {
+                    : EventTopology.retryQueue(subscription.queue(), delay);
+            // Jitter: up to 25 % sooner than the queue's TTL, so a burst of failures does not come
+            // back as one burst (ADR-066). A message expires at the queue's head at the latest.
+            Long expiration = exhausted ? null : jittered(delay);
+            if (!forwardAndAck(channel, message, target, attempt + 1, failure.getClass().getSimpleName(), expiration)) {
                 return;
             }
             if (exhausted) {
                 log.error("{}: event {} failed {} times - sent to the DLQ", subscription.queue(), eventId, attempt,
                         failure);
             } else {
-                log.warn("{}: event {} failed (attempt {}), retry in {}: {}", subscription.queue(), eventId, attempt,
-                        subscription.retryDelay(), failure.getClass().getSimpleName());
+                log.warn("{}: event {} failed (attempt {}), retry in at most {}: {}", subscription.queue(), eventId,
+                        attempt, delay, failure.getClass().getSimpleName());
             }
         } finally {
             clearContext();
         }
     }
 
-    private boolean forwardAndAck(Channel channel, Message message, String queue, int attempt, String failure)
+    private boolean forwardAndAck(Channel channel, Message message, String queue, int attempt, String failure,
+                                  Long expirationMs)
             throws IOException {
         long tag = message.getMessageProperties().getDeliveryTag();
         try {
-            forward(channel, message, queue, attempt, failure);
+            forward(channel, message, queue, attempt, failure, expirationMs);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             if (channel.isOpen()) {
@@ -145,7 +151,13 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
     }
 
     /** Re-publishes the original bytes and properties through the default exchange, straight to {@code queue}. */
-    private static void forward(Channel channel, Message message, String queue, int attempt, String failure)
+    static long jittered(java.time.Duration delay) {
+        long ms = delay.toMillis();
+        return Math.max(1, ms - java.util.concurrent.ThreadLocalRandom.current().nextLong(ms / 4 + 1));
+    }
+
+    private static void forward(Channel channel, Message message, String queue, int attempt, String failure,
+                                Long expirationMs)
             throws IOException, TimeoutException, InterruptedException {
         var props = message.getMessageProperties();
         Map<String, Object> headers = new HashMap<>(props.getHeaders());
@@ -154,7 +166,7 @@ final class SubscriptionListener implements ChannelAwareMessageListener {
         AMQP.BasicProperties amqp = new AMQP.BasicProperties.Builder()
                 .messageId(props.getMessageId()).type(props.getType()).contentType(props.getContentType())
                 .contentEncoding(props.getContentEncoding()).deliveryMode(2).timestamp(props.getTimestamp())
-                .headers(headers).build();
+                .headers(headers).expiration(expirationMs == null ? null : expirationMs.toString()).build();
         try (Channel publisher = channel.getConnection().createChannel()) {
             if (publisher == null) {
                 throw new IOException("No publisher channel available");

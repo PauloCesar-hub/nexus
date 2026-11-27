@@ -27,6 +27,6 @@ public class DeploymentSubscriptionConfig {
     @Bean
     EventSubscription deploymentSubscription(DeploymentRunner runner) {
         return new EventSubscription(QUEUE, List.of("deployment.DeploymentRequested",
-                "deployment.DeploymentStatusChanged"), runner, 5, Duration.ofSeconds(10));
+                "deployment.DeploymentStatusChanged"), runner, 8, Duration.ofSeconds(10));
     }
 }

@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import com.nexus.api.shared.application.pagination.InvalidCursorException;
 import com.nexus.api.shared.domain.DomainValidationException;
 import com.nexus.api.shared.domain.StateConflictException;
+import com.nexus.api.shared.infrastructure.persistence.DatabaseFailures;
 import com.nexus.api.shared.security.ForbiddenException;
 import com.nexus.api.shared.security.UnauthenticatedException;
 import java.util.Map;
@@ -81,7 +82,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})
-    public ResponseEntity<Map<String, Object>> onDatabaseUnavailable(RuntimeException ex) {
+    public ResponseEntity<Map<String, Object>> onDatabaseUnavailable(Exception ex) {
         log.warn("Database unavailable: {}", ex.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(ProblemResponse.of(HttpStatus.SERVICE_UNAVAILABLE, "database_unavailable",
@@ -90,6 +91,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> onUnexpected(Exception ex) {
+        // A transient database failure that the framework did not translate (Hibernate: a full
+        // disk is a JpaSystemException) is still a 503, not a bug (ADR-066).
+        if (DatabaseFailures.isUnavailable(ex)) {
+            return onDatabaseUnavailable(ex);
+        }
         // Never leak the exception message/stack trace to the caller - log
         // it server-side (with trace_id already in the log pattern, see
         // application.yml) and return a generic body.

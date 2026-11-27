@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Message;
@@ -36,6 +37,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
@@ -234,7 +237,7 @@ class MessagingIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Test
     void missingRetryQueueRetainsTheOriginalUntilItCanBeForwarded() throws Exception {
-        String retry = EventTopology.retryQueue(QUEUE);
+        String retry = EventTopology.retryQueue(QUEUE, Duration.ofMillis(200));   // the first retry's queue
         assertThat(admin.deleteQueue(retry)).isTrue();
         UUID eventId;
         try {
@@ -294,6 +297,36 @@ class MessagingIntegrationTest extends AbstractPostgresIntegrationTest {
                     + "WHERE id = ?", Boolean.class, eventId));
         });
         await(() -> probe.deliveries.containsKey(eventId));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aBrokerOutageIsLoggedOnceNotOncePerEvent(CapturedOutput output) throws Exception {
+        // Chaos F6 (ADR-066): one WARN per event per retry was 3,226 lines in a 60 s outage.
+        // A delivery that succeeds first: no outage state carried over from another test.
+        UUID warm = eventOf(createIssue("MQ-OK-once-0"));
+        await(() -> {
+            relay.drainAll();
+            return Boolean.TRUE.equals(jdbc.queryForObject("SELECT published_at IS NOT NULL FROM outbox_events "
+                    + "WHERE id = ?", Boolean.class, warm));
+        });
+        UUID first = eventOf(createIssue("MQ-OK-once-1"));
+        UUID second = eventOf(createIssue("MQ-OK-once-2"));
+        RABBIT.getDockerClient().pauseContainerCmd(RABBIT.getContainerId()).exec();
+        try {
+            relay.drainAll();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE id IN (?, ?) "
+                    + "AND last_error = 'BrokerUnavailableException'", Integer.class, first, second)).isEqualTo(2);
+        } finally {
+            RABBIT.getDockerClient().unpauseContainerCmd(RABBIT.getContainerId()).exec();
+        }
+        assertThat(output.getOut().split("outbox: broker unavailable", -1)).as("one WARN for the outage").hasSize(2);
+        jdbc.update("UPDATE outbox_events SET available_at = now() WHERE id IN (?, ?)", first, second);
+        await(() -> {
+            relay.drainAll();
+            return output.getOut().contains("outbox: broker available again");
+        });
+        assertThat(output.getOut()).doesNotContain("retried in PT15S");
     }
 
     // --- helpers

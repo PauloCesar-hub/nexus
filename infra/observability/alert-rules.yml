@@ -48,6 +48,16 @@ groups:
         annotations:
           summary: Event deliveries keep failing (retries, then the DLQ)
 
+      # ADR-066 (chaos F5): a dead worker, a dead broker or stuck consumers were invisible. Every
+      # instance (api role included) reports the age of the oldest undelivered outbox event.
+      - alert: NexusOutboxLagging
+        expr: max(nexus_outbox_lag_seconds{job="nexus-api"}) > 60
+        for: 2m
+        labels:
+          severity: high
+        annotations:
+          summary: Events wait more than 60 s for delivery (worker, broker or consumers)
+
       - alert: NexusTargetDown
         expr: up == 0
         for: 2m

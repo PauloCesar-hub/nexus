@@ -561,7 +561,7 @@ The schema already has most of these tables; no code uses them yet.
       - What held: no acknowledged write was lost in any of the 9 experiments, and the API
         recovered within 1 s of every fault's removal.
       - Six findings, F1-F6 (the fixes are 13.4).
-- [ ] **13.4** Resilience features the chaos findings will demand: circuit
+- [x] **13.4** Resilience features the chaos findings will demand: circuit
       breakers, retries with jitter, timeouts, bulkheads. From 13.3:
       - F1: a short timeout for the Redis rate limiter, and no pooled connection held while the
         tenant limit waits (a hung Redis froze the API for about 4 s);
@@ -574,6 +574,13 @@ The schema already has most of these tables; no code uses them yet.
       - F5: a `nexus.outbox.lag` gauge plus an alert (a dead worker was invisible);
       - F6: the relay logs a broker outage once, not per event (3,226 WARN lines in 60 s).
       - Done when `tests/chaos` re-runs show each finding fixed: a before/after pair.
+      - Done 2026-11-27 (ADR-066, docs/chaos/2026-11-27-resilience.md). Two re-runs:
+        - F1/F2: Redis p99 2 s -> 8-254 ms, backlog 1,940 -> 14;
+        - F3: lost pod p99 5 s -> 1 s, about 45 RPS instead of near zero;
+        - F4: disk-fill 0 x 500 (was 108-325), DLQ 0;
+        - F5: `NexusOutboxLagging` pending at about 70 s;
+        - F6: 3,187 -> 30 WARN lines.
+        - Still open: the unavailable-replicas alert needs kube-state-metrics (k8s README).
 
 ## Phase 14 - Documentation (continuous, not at the end)
 

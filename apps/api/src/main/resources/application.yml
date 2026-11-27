@@ -195,6 +195,9 @@ nexus:
   # or each instance grants the whole budget. While Redis is down: per-instance limits.
   rate-limit:
     store: ${NEXUS_RATE_LIMIT_STORE:${nexus.realtime.fanout}}
+    # ADR-066 (chaos F1): the limiters' own Redis connection gives up after this. With the shared
+    # 2 s timeout, a dead or hung Redis froze the API for about 4 s before the breaker opened.
+    redis-timeout: ${NEXUS_RATE_LIMIT_REDIS_TIMEOUT:250ms}
     user:     # token bucket per authenticated user, every request
       enabled: true
       capacity: ${NEXUS_RATE_LIMIT_USER_CAPACITY:200}

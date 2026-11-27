@@ -22,7 +22,7 @@ public class NotificationSubscriptionConfig {
     @Bean
     EventSubscription notificationSubscription(NotificationConsumer consumer) {
         return new EventSubscription(QUEUE, List.of("issue.IssueCreated", "issue.IssueAssigned",
-                "issue.IssueStatusChanged", "organization.MemberRemovedFromOrganization"), consumer, 5,
+                "issue.IssueStatusChanged", "organization.MemberRemovedFromOrganization"), consumer, 8,
                 Duration.ofSeconds(10));
     }
 }
