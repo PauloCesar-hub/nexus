@@ -517,9 +517,22 @@ The schema already has most of these tables; no code uses them yet.
 
 ## Phase 13 - Performance and chaos (sections 27-28)
 
-- [ ] **13.1 k6 load tests** (`tests/load`): 100 / 1,000 / 5,000 / 10,000
+- [x] **13.1 k6 load tests** (`tests/load`): 100 / 1,000 / 5,000 / 10,000
       concurrent users. Report p50/p95/p99, RPS, error rate, CPU, memory -
       and *explain why*. Never claim a number without the measurement.
+      Done (ADR-063, `docs/performance/2026-11-27-baseline.md`).
+      - **Lab:** one api pod at its k8s limits; every container on its own cpuset; k6 on the same
+        network.
+      - **Capacity:** one pod serves ~1,000 users (~1,000 RPS, p50 5 ms). It is CPU-bound;
+        each request costs 0.21 ms of DB time.
+      - **Past the knee, throughput COLLAPSES** (10,000 VUs: 484 and 67 RPS in two runs).
+        Nothing sheds load.
+      - **Found by the profile:**
+        - an exception per request (Lua script resource check);
+        - a thread per Redis message;
+        - Serial GC in the 1 GiB pod;
+        - JDBC observation at ~21 % of the CPU.
+      - These are the input for 13.2.
 - [ ] **13.2** Tune from findings (HikariCP pool size, indexes, N+1,
       caching, virtual threads vs. platform threads).
 - [ ] **13.3 Chaos** (`tests/chaos`): kill API instance / worker / Redis /
