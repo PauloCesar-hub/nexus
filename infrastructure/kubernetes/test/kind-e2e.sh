@@ -97,6 +97,8 @@ for workload in statefulset/postgres deployment/redis deployment/smtp deployment
     fail "rollout $workload"
     kubectl -n nexus get pods -o wide
     kubectl -n nexus describe "$workload" | tail -20
+    kubectl -n nexus get events --field-selector type=Warning --sort-by=.lastTimestamp | tail -10
+    kubectl describe node | grep -A8 "Allocated resources"
   fi
 done
 [[ $failures -eq 0 ]] || { echo "deploy failed - stopping"; exit 1; }

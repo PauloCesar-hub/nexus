@@ -23,6 +23,16 @@ patches:
       - { op: add, path: /spec/ingressClassName, value: contour }
       - { op: replace, path: /spec/rules/0/host, value: web.localhost }
       - { op: replace, path: /spec/rules/1/host, value: api.localhost }
+  # One small node (a CI runner has 2 vCPUs, and the control plane and Contour reserve their
+  # share): smaller CPU REQUESTS so every pod schedules. Limits and the production base are
+  # unchanged - requests are a scheduling promise, not what the pods may use. (The HPA's CPU
+  # target is relative to requests; harmless here: kind has no metrics-server, so it never scales.)
+  - target: { kind: Deployment, name: "nexus-api|nexus-worker" }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 50m }
+  - target: { kind: Deployment, name: nexus-web }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 25m }
   - target: { kind: NetworkPolicy, name: nexus-api }
     patch: |-
       - { op: replace, path: /spec/ingress/0/from/1/namespaceSelector/matchLabels/kubernetes.io~1metadata.name, value: projectcontour }
