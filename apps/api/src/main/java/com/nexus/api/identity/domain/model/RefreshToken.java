@@ -21,6 +21,15 @@ public class RefreshToken {
     public static final Duration LIFETIME = Duration.ofDays(14);
     /** Absolute lifetime of a login session (family), however often it is refreshed. */
     public static final Duration FAMILY_LIFETIME = Duration.ofDays(30);
+    /**
+     * How long a JUST-rotated token may be exchanged again without counting as reuse (ADR-020,
+     * amended 2026-11-26). Several web BFF replicas each refresh the same browser session when
+     * its access token expires; their single-flight is per process (ADR-057), so the losers
+     * present the token the winner just rotated. Equal to the BFF's share window.
+     */
+    public static final Duration REUSE_GRACE = Duration.ofSeconds(10);
+    /** Successors one token may have in total (its normal one included): grace is not a mint. */
+    public static final int MAX_SUCCESSORS = 8;
 
     @Id
     private UUID id;
@@ -93,6 +102,15 @@ public class RefreshToken {
 
     public boolean isRotated() {
         return rotatedAt != null;
+    }
+
+    public Instant rotatedAt() {
+        return rotatedAt;
+    }
+
+    /** Rotated less than {@link #REUSE_GRACE} ago (and not in the future: a clock gone back is no grace). */
+    public boolean isWithinReuseGrace(Instant now) {
+        return rotatedAt != null && !now.isBefore(rotatedAt) && now.isBefore(rotatedAt.plus(REUSE_GRACE));
     }
 
     public boolean isRevoked() {

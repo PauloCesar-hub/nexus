@@ -315,7 +315,9 @@ if you change a rule here, change the test.
   (issuer, subject); NEVER link an external identity to an existing local
   account by e-mail alone (takeover).
 - Refresh tokens (ADR-020): rotate on every use; reuse of a rotated token
-  revokes the whole family; anything that changes credentials or disables
+  revokes the whole family - EXCEPT within `REUSE_GRACE` (10 s) of its rotation,
+  live family, at most `MAX_SUCCESSORS` (8): several BFF replicas refresh the same
+  session (another pair, same family). Never widen the window or the bound casually; anything that changes credentials or disables
   the account calls `RefreshTokens.revokeAll`. Failures inside the refresh
   transaction are RETURNED (revocations must commit), thrown only after.
 - Login failures are one exception/one message (no user enumeration), and
