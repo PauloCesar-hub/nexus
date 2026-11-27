@@ -204,7 +204,14 @@ const bob = await signIn(BOB);
 
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit
 if (process.env.NEXUS_E2E_SKIP_RATE_LIMIT !== "true") {
-  await new Promise(r => setTimeout(r, 61_000));   // a clean 1-minute window: the logins above counted too
+  // The limiter is a weighted sliding window over clock-aligned minutes (ADR-035/037): it assumes
+  // the previous minute's requests were spread evenly. A burst that CROSSES a minute boundary is
+  // undercounted - with ~15 attempts before the boundary, 31 get through (CI, PR #119). So start
+  // just after a boundary (the cluster shares this host's clock), at least 62 s after the logins
+  // above: both previous buckets are then empty and the loop (~10 s) stays inside one minute.
+  const earliest = Date.now() + 62_000;
+  const start = Math.ceil(earliest / 60_000) * 60_000 + 1_000;
+  await new Promise(r => setTimeout(r, start - Date.now()));
   const ctx = await browser.newContext(); const page = await ctx.newPage();
   let limitedAt = -1;
   for (let i = 0; i < 32 && limitedAt < 0; i++) {
@@ -216,9 +223,12 @@ if (process.env.NEXUS_E2E_SKIP_RATE_LIMIT !== "true") {
     await page.waitForSelector(".error[role=alert]");
     if ((await page.textContent(".error[role=alert]")).includes("Too many attempts")) limitedAt = i;
   }
-  // A sliding window (ADR-037) still weighs the previous minute, so the cut can come a few
-  // attempts early. If forging the header worked, it would never come at all.
-  check("forged X-Forwarded-For cannot escape the per-IP login limit (30/min)", limitedAt >= 0 && limitedAt <= 30, "limited at attempt " + (limitedAt + 1));
+  // Inside one minute with empty previous buckets the cut comes at attempt 31 exactly. Forging the
+  // header would mean it never comes at all. A loop slow enough to reach the next minute would make
+  // the result meaningless, so it is reported as such.
+  const sameMinute = Math.floor(Date.now() / 60_000) === Math.floor(start / 60_000);
+  check("forged X-Forwarded-For cannot escape the per-IP login limit (30/min)", sameMinute && limitedAt >= 0 && limitedAt <= 30,
+    (sameMinute ? "" : "loop crossed a minute boundary; ") + "limited at attempt " + (limitedAt + 1));
   await ctx.close();
 }
 
