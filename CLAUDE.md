@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-063).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-064).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -364,6 +364,14 @@ if you change a rule here, change the test.
   `release.json`, never by tag; no `latest`. The web image runs `server.mjs` on the
   standalone bundle with the build-time config - Next's `server.js` is deleted (it
   would skip the X-Forwarded-For fix).
+- Load tests (ADR-063, `tests/load`, reports in `docs/performance/`):
+  - **Never quote a number without its environment block,** and never compare runs whose
+    blocks differ.
+  - **Measure one api pod at its k8s limits,** with k6 on its own cpuset on the same Docker
+    network, and report the hold phase only.
+  - **Profile (`--jfr`) in a SEPARATE run:** its overhead roughly halved throughput.
+  - **A tuning claim (13.2) = a before/after pair of runs on the same lab.** Run each side
+    twice: past the knee, two runs of the same image differed by 2x.
 - Kubernetes (ADR-062, infrastructure/kubernetes): change the manifests only together with
   `test/policy.py` + `test/kind-e2e.sh` (CI "Kubernetes (kind)"). The namespace enforces Pod
   Security RESTRICTED (numeric image users, read-only root fs, no SA token); NetworkPolicy is
