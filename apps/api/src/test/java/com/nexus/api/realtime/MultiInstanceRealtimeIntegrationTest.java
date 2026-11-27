@@ -32,6 +32,7 @@ import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
@@ -104,6 +105,21 @@ class MultiInstanceRealtimeIntegrationTest extends AbstractPostgresIntegrationTe
     private OutboxRelay relayA;
 
     private final HttpClient http = HttpClient.newHttpClient();
+
+    /**
+     * ROADMAP 13.2 / ADR-064: by default a listener container starts a NEW platform thread per
+     * message (the load test counted 87,675). Both containers must dispatch on their bounded
+     * one-thread executor.
+     */
+    @Test
+    void pubSubListenersDispatchOnTheirBoundedExecutorNeverAThreadPerMessage() {
+        Map<String, String> executorOf = Map.of(
+                "realtimeFanout", "realtimeFanoutExecutor",
+                "cacheInvalidationListener", "cacheInvalidationExecutor");
+        executorOf.forEach((container, executor) -> assertThat(
+                ReflectionTestUtils.getField(instanceB.getBean(container), "taskExecutor"))
+                .as(container).isSameAs(instanceB.getBean(executor)));
+    }
 
     @Test
     void aClientOnInstanceBReceivesAnEventProducedOnInstanceA() throws Exception {

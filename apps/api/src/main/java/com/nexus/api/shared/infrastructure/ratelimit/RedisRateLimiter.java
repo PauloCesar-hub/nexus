@@ -2,6 +2,10 @@ package com.nexus.api.shared.infrastructure.ratelimit;
 
 import com.nexus.api.shared.application.ratelimit.RateLimitDecision;
 import com.nexus.api.shared.application.ratelimit.RateLimiter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.core.io.ClassPathResource;
@@ -20,11 +24,9 @@ import org.springframework.data.redis.core.script.RedisScript;
 final class RedisRateLimiter implements RateLimiter {
 
     @SuppressWarnings("rawtypes")
-    private static final RedisScript<List> TOKEN_BUCKET =
-            RedisScript.of(new ClassPathResource("ratelimit/token_bucket.lua"), List.class);
+    static final RedisScript<List> TOKEN_BUCKET = script("ratelimit/token_bucket.lua");
     @SuppressWarnings("rawtypes")
-    private static final RedisScript<List> SLIDING_WINDOW =
-            RedisScript.of(new ClassPathResource("ratelimit/sliding_window.lua"), List.class);
+    static final RedisScript<List> SLIDING_WINDOW = script("ratelimit/sliding_window.lua");
 
     @SuppressWarnings("rawtypes")
     private final RedisScript<List> script;
@@ -48,6 +50,23 @@ final class RedisRateLimiter implements RateLimiter {
     static RedisRateLimiter slidingWindow(StringRedisTemplate redis, String name, long limit, Duration window) {
         return new RedisRateLimiter(SLIDING_WINDOW, redis, name,
                 Long.toString(limit), Long.toString(window.toMillis()));
+    }
+
+    /**
+     * The script TEXT, read once. A {@code RedisScript} over a {@code ClassPathResource} asks the
+     * resource on EVERY execution whether it changed ({@code getSha1} -> {@code isModified} ->
+     * {@code lastModified}). Inside the packaged jar that throws and catches a
+     * {@code FileNotFoundException} and reopens the jar entry. The load test measured one per
+     * request (ROADMAP 13.2, ADR-064). Tests never saw it: in {@code target/classes} the resource
+     * is a plain file.
+     */
+    @SuppressWarnings("rawtypes")
+    private static RedisScript<List> script(String path) {
+        try (InputStream in = new ClassPathResource(path).getInputStream()) {
+            return RedisScript.of(new String(in.readAllBytes(), StandardCharsets.UTF_8), List.class);
+        } catch (IOException missing) {
+            throw new UncheckedIOException("rate limit script " + path + " is missing", missing);
+        }
     }
 
     @Override

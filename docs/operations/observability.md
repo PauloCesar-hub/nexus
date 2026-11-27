@@ -33,6 +33,14 @@ Useful starting points:
 Every Postgres statement is a span (SQL with `?`, never values). Sampling is
 100 % locally (`management.tracing.sampling.probability`).
 
+**Only queries are observed** (`jdbc.includes: QUERY`, ADR-064). Connection and
+ResultSet observations cost about a fifth of the CPU under load. For a diagnosis
+that needs them, set `JDBC_INCLUDES=CONNECTION,QUERY,FETCH` for that run.
+
+**Dropped messages:** `nexus_pubsub_dropped_total{listener}` greater than 0 means
+a Redis Pub/Sub listener's queue (10,000 messages) was full. Realtime pushes or
+remote cache evictions were dropped (best effort, ADR-064).
+
 ## Dashboards (ROADMAP 9.3, ADR-046)
 
 Grafana opens on **Nexus - API**. The folder "Nexus" also has **Database**,

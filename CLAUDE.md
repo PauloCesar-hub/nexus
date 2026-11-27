@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-064).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-065).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -372,6 +372,16 @@ if you change a rule here, change the test.
   - **Profile (`--jfr`) in a SEPARATE run:** its overhead roughly halved throughput.
   - **A tuning claim (13.2) = a before/after pair of runs on the same lab.** Run each side
     twice: past the knee, two runs of the same image differed by 2x.
+- Tuning (ADR-064):
+  - **Redis scripts are built from TEXT read once** (`RedisScript.of(String)`), never from a
+    `Resource`: inside the jar it threw an exception on every execution.
+  - **Every `RedisMessageListenerContainer` sets `PubSubListenerExecutors.bounded`:** the
+    default executor is a thread per message.
+  - **JDBC observation is `jdbc.includes: QUERY`.**
+  - **No virtual threads, no GC change, no pool resize without a new pair of runs:** virtual
+    threads failed 85 % at 5,000 VUs (no concurrency limit in front of the pool).
+  - **A new Hibernate/driver logger that prints SQL errors is turned OFF:** the driver's detail
+    carries the duplicate VALUE (an e-mail).
 - Kubernetes (ADR-062, infrastructure/kubernetes): change the manifests only together with
   `test/policy.py` + `test/kind-e2e.sh` (CI "Kubernetes (kind)"). The namespace enforces Pod
   Security RESTRICTED (numeric image users, read-only root fs, no SA token); NetworkPolicy is

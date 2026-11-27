@@ -2,6 +2,7 @@ package com.nexus.api.shared.infrastructure.messaging;
 
 import com.nexus.api.shared.application.cache.CacheInvalidationBus;
 import com.nexus.api.shared.application.cache.Caches;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -12,6 +13,7 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /**
  * Cross-instance cache invalidation over Redis Pub/Sub, channel
@@ -39,11 +41,19 @@ public class RedisCacheInvalidationBus {
         };
     }
 
+    /** One thread, bounded queue (ADR-064): never a thread per message. */
+    @Bean
+    ThreadPoolTaskExecutor cacheInvalidationExecutor(MeterRegistry meters) {
+        return PubSubListenerExecutors.bounded("cache-invalidation", 10_000, meters);
+    }
+
     @Bean
     RedisMessageListenerContainer cacheInvalidationListener(RedisConnectionFactory connections,
-                                                            ObjectProvider<Caches> caches) {
+                                                            ObjectProvider<Caches> caches,
+                                                            ThreadPoolTaskExecutor cacheInvalidationExecutor) {
         RedisMessageListenerContainer container = new RedisMessageListenerContainer();
         container.setConnectionFactory(connections);
+        container.setTaskExecutor(cacheInvalidationExecutor);
         container.addMessageListener((message, pattern) -> {
             String[] parts = new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8).split("\n", 2);
             if (parts.length == 2) {

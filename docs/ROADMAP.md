@@ -533,8 +533,24 @@ The schema already has most of these tables; no code uses them yet.
         - Serial GC in the 1 GiB pod;
         - JDBC observation at ~21 % of the CPU.
       - These are the input for 13.2.
-- [ ] **13.2** Tune from findings (HikariCP pool size, indexes, N+1,
+- [x] **13.2** Tune from findings (HikariCP pool size, indexes, N+1,
       caching, virtual threads vs. platform threads).
+      - Done 2026-11-27, ADR-064, report `docs/performance/2026-11-27-tuning.md`.
+      - Fixes, found with JFR:
+        - the rate limiter's Lua script was re-read on every request, throwing inside the jar;
+        - Redis Pub/Sub created a thread per message;
+        - JDBC observation of connections and result sets took about a fifth of the CPU;
+        - Hibernate 7 logged e-mails from duplicate-key errors.
+      - Result for one pod, measured on the same lab:
+        - 1,000 VUs: p95 64-153 ms -> about 9 ms;
+        - 5,000 VUs: 799 / 397 RPS -> 1,189 / 1,220 RPS;
+        - 10,000 VUs: 484 / 67 RPS -> 916 / 717 RPS.
+      - Kept, after measuring the alternatives:
+        - Serial GC (G1 within the noise, Parallel worse);
+        - pool 10 (about 1 active connection on average);
+        - platform threads: virtual threads failed 85 % at 5,000 VUs with no concurrency limit
+          in front of the pool.
+      - No N+1 and no slow query, so no index or cache change.
 - [ ] **13.3 Chaos** (`tests/chaos`): kill API instance / worker / Redis /
       RabbitMQ, add latency, drop packets, fill disk, CPU stress. Report per
       experiment: Failure, Impact, Detection, Recovery, Root Cause, Fix.
