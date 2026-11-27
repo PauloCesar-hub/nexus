@@ -1,0 +1,12 @@
+# Test cluster for kind-e2e.sh. Node image pinned by digest (ADR-059). Contour's Envoy listens
+# on the node's port 80 (hostPort); it is published on the machine's IPv4 loopback only.
+# NOT on ::1 as well: *.localhost resolves to ::1 first, and Docker Desktop's IPv6 forward
+# accepted the connection without delivering it - clients never fell back to 127.0.0.1.
+# Without it, ::1 is refused at once and every client (Chrome, Node, curl) uses IPv4.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    extraPortMappings:
+      - { containerPort: 80, hostPort: 8088, listenAddress: "127.0.0.1", protocol: TCP }

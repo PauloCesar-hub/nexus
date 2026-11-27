@@ -23,6 +23,13 @@ const handle = app.getRequestHandler();
 
 await app.prepare();
 createServer((req, res) => {
+  // Kubernetes probes (ADR-062). Answered before Next: this server listens only after
+  // app.prepare(), so answering at all means Next is ready. Never checks the API.
+  if (req.url === "/healthz") {
+    res.writeHead(200, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
+    res.end("ok");
+    return;
+  }
   const client = clientAddressFor(req.socket.remoteAddress, req.headers["x-forwarded-for"], behindProxy);
   if (client) {
     req.headers["x-forwarded-for"] = client;   // replaced, never appended to what the client sent

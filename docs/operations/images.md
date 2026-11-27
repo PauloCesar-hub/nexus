@@ -36,6 +36,11 @@ There are two images, both on GHCR:
      "nexus-web": "ghcr.io/<owner>/nexus-web@sha256:..." }
    ```
 
+**Deploying:** `infrastructure/kubernetes/test/set-release.sh release.json` pins these
+digests in the production overlay (ADR-062, `infrastructure/kubernetes/README.md`).
+`Publish images` needs the "Kubernetes (kind)" job: only images that deployed and passed
+the e2e on a cluster are published.
+
 **Deploy by digest, never by tag.** `develop` and `main` are moving tags, and
 `sha-*` tags can be overwritten. Only the digest names the bytes that were
 scanned.

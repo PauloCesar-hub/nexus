@@ -218,6 +218,47 @@ jobs:
           name: nexus-web
           context: apps/web
 
+  kubernetes:
+    # ROADMAP 12.3 / ADR-062: the manifests on a throwaway kind cluster, with the SCANNED images:
+    # policy (both overlays, server-validated), Pod Security enforced, rollout, ingress,
+    # NetworkPolicy vs an intruder pod, the browser e2e through the ingress, a rolling restart
+    # with zero failed requests. See infrastructure/kubernetes/test/kind-e2e.sh.
+    name: Kubernetes (kind)
+    runs-on: ubuntu-latest
+    needs: [build, web-image]
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install the web e2e (Playwright drives the runner's Chrome)
+        run: npm ci
+        working-directory: apps/web
+      - name: Install kind (pinned version, verified checksum)
+        run: |
+          curl -sSfLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  kind" | sha256sum -c -
+          chmod +x kind && sudo mv kind /usr/local/bin/kind
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+      - name: Load the scanned images
+        run: |
+          docker load -i images/nexus-api.tar.gz
+          docker load -i images/nexus-web.tar.gz
+      - name: kind e2e
+        env:
+          NEXUS_API_IMAGE: nexus-api:ci
+          NEXUS_WEB_IMAGE: nexus-web:ci
+        run: infrastructure/kubernetes/test/kind-e2e.sh
+
   publish:
     # ROADMAP 12.2 / ADR-061: pushes the bytes the gates above scanned - it never rebuilds (the
     # build is not reproducible: `apk upgrade`, npm). Only on a push to develop/main, never a PR.
@@ -225,7 +266,8 @@ jobs:
     name: Publish images
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    needs: [build, web-image]
+    # Only what passed the Kubernetes e2e is published.
+    needs: [build, web-image, kubernetes]
     permissions:
       contents: read
       packages: write

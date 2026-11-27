@@ -1,0 +1,67 @@
+# TEST-ONLY SMTP sink (Mailpit): e-mails are accepted and kept in memory, never delivered.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smtp
+  labels: { app.kubernetes.io/name: smtp }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: smtp }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: smtp }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mailpit
+          image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+          ports:
+            - { name: smtp, containerPort: 1025 }
+          readinessProbe:
+            tcpSocket: { port: smtp }
+            periodSeconds: 3
+          livenessProbe:
+            tcpSocket: { port: smtp }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smtp
+spec:
+  selector: { app.kubernetes.io/name: smtp }
+  ports:
+    - { name: smtp, port: 1025, targetPort: smtp }
+---
+# Only the api and the worker may reach the test dependencies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dependencies
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [postgres, redis, smtp] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [nexus-api, nexus-worker] }

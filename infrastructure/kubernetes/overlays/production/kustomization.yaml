@@ -1,0 +1,40 @@
+# A real cluster with an in-cluster ingress controller. The values below are EXAMPLES an
+# operator replaces for their cluster (domain, pod network, controller namespace, managed
+# database/cache/SMTP endpoints); 12.4 (Terraform) provides them for AWS.
+#
+# Out of band, never committed (README.md):
+#   - Secret nexus-secrets: NEXUS_JWT_SECRET, SPRING_DATASOURCE_PASSWORD
+#   - Secret ghcr-pull: a docker-registry secret able to read the (private) GHCR packages
+# Images: release/ is GENERATED from a publish run's release.json (test/set-release.sh) and
+# pins both images by digest (ADR-061).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - release
+patches:
+  - target: { kind: ConfigMap, name: nexus-config }
+    patch: |-
+      - { op: replace, path: /data/SPRING_DATASOURCE_URL, value: 'jdbc:postgresql://nexus-db.internal.example.com:5432/nexus?sslmode=verify-full' }
+      - { op: replace, path: /data/NEXUS_REDIS_HOST, value: nexus-cache.internal.example.com }
+      - { op: replace, path: /data/NEXUS_MAIL_HOST, value: smtp.internal.example.com }
+      - { op: replace, path: /data/NEXUS_MAIL_PORT, value: "587" }
+      # The cluster's POD network (the web pods and the ingress controller connect from it).
+      - { op: replace, path: /data/NEXUS_TRUSTED_PROXIES, value: '10\.100\.\d{1,3}\.\d{1,3}' }
+      - { op: replace, path: /data/NEXUS_APP_BASE_URL, value: 'https://web.nexus.example.com' }
+  - target: { kind: Ingress, name: nexus }
+    patch: |-
+      - { op: add, path: /spec/ingressClassName, value: contour }
+      - { op: replace, path: /spec/rules/0/host, value: web.nexus.example.com }
+      - { op: replace, path: /spec/rules/1/host, value: api.nexus.example.com }
+      - { op: add, path: /spec/tls, value: [{ hosts: [web.nexus.example.com, api.nexus.example.com], secretName: nexus-tls }] }
+  - target: { kind: NetworkPolicy, name: nexus-api }
+    patch: |-
+      - { op: replace, path: /spec/ingress/0/from/1/namespaceSelector/matchLabels/kubernetes.io~1metadata.name, value: ingress }
+  - target: { kind: NetworkPolicy, name: nexus-web }
+    patch: |-
+      - { op: replace, path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name, value: ingress }
+  - target: { kind: Deployment }
+    patch: |-
+      - { op: add, path: /spec/template/spec/imagePullSecrets, value: [{ name: ghcr-pull }] }

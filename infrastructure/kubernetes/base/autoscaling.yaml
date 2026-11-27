@@ -1,0 +1,49 @@
+# CPU-based autoscaling on the stateless roles. Needs metrics-server (or any metrics.k8s.io
+# provider) in the cluster; without one the HPA stays at minReplicas - still safe.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: nexus-api
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: nexus-api }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+  behavior:
+    # Scale up fast, down slowly: a JVM needs ~20 s to become ready; flapping costs more.
+    scaleDown: { stabilizationWindowSeconds: 300 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: nexus-web
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: nexus-web }
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+  behavior:
+    scaleDown: { stabilizationWindowSeconds: 300 }
+---
+# A node drain may take at most one pod of each at a time (minAvailable 1 of >= 2 replicas).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: nexus-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: nexus-api }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: nexus-web
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: nexus-web }

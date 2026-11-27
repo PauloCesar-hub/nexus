@@ -25,8 +25,9 @@ COPY --chown=root:root server.mjs ./
 COPY --chown=root:root server ./server
 # Next's generated server.js would serve WITHOUT the X-Forwarded-For fix: not shipped.
 RUN rm /app/server.js
-# The image's own "node" user (uid 1000); the application files stay root-owned and read-only to it.
-USER node
+# The image's own "node" user; numeric so Kubernetes' runAsNonRoot can verify it (ADR-062).
+# The application files stay root-owned and read-only to it.
+USER 1000:1000
 EXPOSE 3000
 # server.mjs, not "next start": it owns X-Forwarded-For (ADR-057).
 CMD ["node", "server.mjs"]

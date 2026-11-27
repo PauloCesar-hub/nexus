@@ -1,6 +1,7 @@
 # ADR-059 / ADR-061: the image that ships is the image that was scanned. Builds ONE image, gates it
 # (fixable HIGH/CRITICAL in OS packages and libraries; Dockerfile misconfiguration), writes the
-# reports, and - on a push - saves the exact bytes for the publish job, which never rebuilds.
+# reports, and saves the exact bytes: the Kubernetes e2e deploys them and, on a push, the publish
+# job pushes them - neither rebuilds.
 name: Build and scan image
 description: docker build + Trivy gates + SBOM; saves the scanned image for publishing on push
 inputs:
@@ -79,14 +80,13 @@ runs:
         path: ${{ runner.temp }}/reports/
         if-no-files-found: ignore
 
-    - name: Save the scanned image for publishing
-      # Only a push to develop/main publishes; PR runs never produce a pushable artifact.
-      if: github.event_name == 'push'
+    - name: Save the scanned image
+      # For the Kubernetes e2e (every run) and for publishing (push only, ADR-061/062). On a PR
+      # the artifact is only ever LOADED into a throwaway kind cluster - never pushed.
       shell: bash
       run: docker save "${{ inputs.name }}:ci" | gzip -1 > "$RUNNER_TEMP/${{ inputs.name }}.tar.gz"
 
     - name: Upload the scanned image
-      if: github.event_name == 'push'
       uses: actions/upload-artifact@v7
       with:
         name: image-${{ inputs.name }}
