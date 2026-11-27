@@ -43,7 +43,13 @@ public abstract class AbstractPostgresIntegrationTest {
                     .asCompatibleSubstituteFor("postgres"))
                     .withDatabaseName("nexus")
                     .withUsername("nexus")
-                    .withPassword("nexus_test");
+                    .withPassword("nexus_test")
+                    // Spring's test-context cache keeps every context alive (about 26 in a full
+                    // run), each with a Hikari pool of up to 10 that shrinks only after 10 idle
+                    // minutes. The default max_connections (100) was exhausted in about 1 CI run
+                    // in 10 ("FATAL: sorry, too many clients already", 15 contexts failing to
+                    // start). fsync=off is Testcontainers' default command, kept.
+                    .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=400");
 
     /**
      * SMTP sink for account e-mails (ADR-019), same singleton pattern. Tests
