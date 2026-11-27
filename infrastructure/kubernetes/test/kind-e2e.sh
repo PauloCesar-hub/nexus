@@ -133,12 +133,24 @@ probe() {   # namespace, labels -> HTTP status of a curl to the api Service ("00
     containers: [{name: $name, image: $image,
       args: ["-s", "-o", "/dev/null", "-m", "5", "-w", "%{http_code}", $target],
       securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}}]}}')
-  kubectl -n "$1" run "$name" --image="$CURL_IMAGE" --restart=Never --rm -i --quiet --labels="$2" \
-    --overrides="$overrides" 2>/dev/null || true
+  # Not `run --rm -i`: attaching can miss the output of a container that already exited, and an
+  # empty answer must never pass for "denied". Run to completion, then read the logs.
+  kubectl -n "$1" run "$name" --image="$CURL_IMAGE" --restart=Never --labels="$2" \
+    --overrides="$overrides" >/dev/null
+  local phase=""
+  for _ in $(seq 1 90); do
+    phase=$(kubectl -n "$1" get pod "$name" -o jsonpath='{.status.phase}' 2>/dev/null || true)
+    [[ "$phase" == Succeeded || "$phase" == Failed ]] && break
+    sleep 1
+  done
+  kubectl -n "$1" logs "$name" 2>/dev/null || echo "no-output(phase=$phase)"
+  kubectl -n "$1" delete pod "$name" --now >/dev/null 2>&1 || true
 }
 kubectl create namespace intruder >/dev/null
-out=$(probe intruder "app=intruder"); [[ "$out" != "200" ]] && pass "a pod in another namespace cannot reach the api ($out)" || fail "intruder namespace reached the api"
-out=$(probe nexus "app=intruder"); [[ "$out" != "200" ]] && pass "an unlabelled pod in the nexus namespace cannot reach the api ($out)" || fail "unlabelled pod reached the api"
+# "000" = curl got no connection (the policy drops it). Anything else - including no output -
+# is a failure of the check, never a pass.
+out=$(probe intruder "app=intruder"); [[ "$out" == "000" ]] && pass "a pod in another namespace cannot reach the api ($out)" || fail "intruder namespace: expected 000, got ${out:-nothing}"
+out=$(probe nexus "app=intruder"); [[ "$out" == "000" ]] && pass "an unlabelled pod in the nexus namespace cannot reach the api ($out)" || fail "unlabelled pod: expected 000, got ${out:-nothing}"
 out=$(probe nexus "app.kubernetes.io/name=nexus-web"); [[ "$out" == "200" ]] && pass "(control) a pod labelled as web reaches the api" || fail "(control) web-labelled pod could not reach the api ($out) - the denial checks prove nothing"
 kubectl delete namespace intruder --wait=false >/dev/null
 
