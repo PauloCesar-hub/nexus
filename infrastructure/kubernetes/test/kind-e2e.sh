@@ -19,6 +19,7 @@ cluster=${NEXUS_KIND_CLUSTER:-nexus-e2e}
 kind=${KIND:-kind}
 web="http://web.localhost:8088"
 api="http://api.localhost:8088"
+API_SERVICE="nexus-api.nexus"   # the api Service, from inside the cluster
 CURL_IMAGE="curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40"
 # Contour (ingress controller for the TEST cluster), pinned by version AND content hash.
 CONTOUR_URL="https://raw.githubusercontent.com/projectcontour/contour/v1.33.8/examples/render/contour.yaml"
@@ -122,10 +123,16 @@ step "NetworkPolicy: only the ingress controller and the web pods reach the api"
 probe() {   # namespace, labels -> HTTP status of a curl to the api Service ("000" = no connection)
   # The SAME restricted-compliant pod in every case (numeric uid: the image's user is a name),
   # so a denial can only come from the NetworkPolicy - the control case proves the pod works.
-  local name="probe-$RANDOM"
+  local name="probe-$RANDOM" overrides
+  local target="http://${API_SERVICE}:8080/actuator/health/liveness"
+  overrides=$(jq -cn --arg name "$name" --arg image "$CURL_IMAGE" --arg target "$target" '{spec: {
+    automountServiceAccountToken: false,
+    securityContext: {runAsNonRoot: true, runAsUser: 100, runAsGroup: 101, seccompProfile: {type: "RuntimeDefault"}},
+    containers: [{name: $name, image: $image,
+      args: ["-s", "-o", "/dev/null", "-m", "5", "-w", "%{http_code}", $target],
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}}]}}')
   kubectl -n "$1" run "$name" --image="$CURL_IMAGE" --restart=Never --rm -i --quiet --labels="$2" \
-    --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":100,"runAsGroup":101,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"'"$name"'","image":"'"$CURL_IMAGE"'","args":["-s","-o","/dev/null","-m","5","-w","%{http_code}","http://nexus-api.nexus:8080/actuator/health/liveness"],"securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}}}]}}' \
-    2>/dev/null || true
+    --overrides="$overrides" 2>/dev/null || true
 }
 kubectl create namespace intruder >/dev/null
 out=$(probe intruder "app=intruder"); [[ "$out" != "200" ]] && pass "a pod in another namespace cannot reach the api ($out)" || fail "intruder namespace reached the api"
