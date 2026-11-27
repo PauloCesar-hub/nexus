@@ -13,6 +13,7 @@ import { clientAddress, needsRefresh, safeNext } from "@/server/tokens";
  */
 const ACCESS = "nx_at";
 const REFRESH = "nx_rt";
+const BROWSER = "nx_sid";   // stable per-browser key, see session.ts (BROWSER_COOKIE)
 
 async function callRefresh(refreshToken: string, clientIp: string | null): Promise<RefreshOutcome> {
   const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
@@ -65,6 +66,7 @@ export async function proxy(request: NextRequest) {
     if (outcome.status === 401) {
       response.cookies.delete(ACCESS);
       response.cookies.delete(REFRESH);
+      response.cookies.delete(BROWSER);
     }
     return response;
   }
@@ -75,6 +77,8 @@ export async function proxy(request: NextRequest) {
   const response = NextResponse.next({ request: { headers: request.headers } });
   response.cookies.set(ACCESS, accessToken, cookie(expiresInSeconds));
   response.cookies.set(REFRESH, refreshToken, cookie(refreshExpiresInSeconds));
+  // Kept across rotations (a session from before this cookie existed gets one now).
+  response.cookies.set(BROWSER, request.cookies.get(BROWSER)?.value ?? crypto.randomUUID(), cookie(refreshExpiresInSeconds));
   return response;
 }
 

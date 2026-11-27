@@ -83,6 +83,9 @@ class AuditCoverageIntegrationTest extends AbstractPostgresIntegrationTest {
         ok(api.post("/auth/verify-email", Map.of("token", verification)));
 
         JsonNode rotated = json(api.post("/auth/refresh", Map.of("refreshToken", first.get("refreshToken").asString())));
+        // Past the reuse grace (ADR-020 amendment): a replay right after the rotation is not reuse.
+        jdbc.update("UPDATE refresh_tokens SET rotated_at = rotated_at - interval '11 seconds' "
+                + "WHERE user_id = ? AND rotated_at IS NOT NULL", user);
         assertThat(api.post("/auth/refresh", Map.of("refreshToken", first.get("refreshToken").asString())).statusCode())
                 .isEqualTo(401);                                      // reuse of the rotated token
         JsonNode second = login(email);

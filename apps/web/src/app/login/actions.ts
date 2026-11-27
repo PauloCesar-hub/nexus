@@ -12,7 +12,7 @@ export type LoginState = { error: string | null; email: string };
 export async function login(_: LoginState, form: FormData): Promise<LoginState> {
   const email = String(form.get("email") ?? "");
   const password = String(form.get("password") ?? "");
-  const next = safeNext(String(form.get("next") ?? ""));
+  const next = safeNext(form.get("next"));
   let response;
   try {
     response = await nexusApi(null, await requestClientIp()).POST("/auth/login", { body: { email, password } });

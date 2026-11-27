@@ -1,0 +1,47 @@
+# ROADMAP 12.5 / ADR-059. Weekly, onto develop, titles in the Conventional Commits form the
+# PR-title check requires ("build(deps): ..."). Minor and patch updates are grouped per
+# ecosystem so they arrive as one PR; majors come alone (they need a human reading the notes).
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /apps/api
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: build, include: scope }
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /apps/web
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: build, include: scope }
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Base images are pinned by digest in the Dockerfile; this keeps the digests fresh.
+  - package-ecosystem: docker
+    directory: /apps/api
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: build, include: scope }
+
+  - package-ecosystem: docker
+    directory: /apps/web
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: build, include: scope }
+
+  - package-ecosystem: github-actions
+    # The composite action pins its own actions (cache, upload-artifact): scanned too.
+    directories: ["/", "/.github/actions/*"]
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: ci, include: scope }
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,0 +1,95 @@
+# ADR-059 / ADR-061: the image that ships is the image that was scanned. Builds ONE image, gates it
+# (fixable HIGH/CRITICAL in OS packages and libraries; Dockerfile misconfiguration), writes the
+# reports, and saves the exact bytes: the Kubernetes e2e deploys them and, on a push, the publish
+# job pushes them - neither rebuilds.
+name: Build and scan image
+description: docker build + Trivy gates + SBOM; saves the scanned image for publishing on push
+inputs:
+  name:
+    description: image name, e.g. nexus-api
+    required: true
+  context:
+    description: build context directory (holds the Dockerfile)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Build image
+      shell: bash
+      working-directory: ${{ inputs.context }}
+      # The source label links the GHCR package to this repository (that is what lets the
+      # workflow's GITHUB_TOKEN push to it); revision = the commit the image was built from.
+      run: >
+        docker build -t "${{ inputs.name }}:ci"
+        --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}"
+        --label "org.opencontainers.image.revision=${{ github.sha }}"
+        --label "org.opencontainers.image.title=${{ inputs.name }}"
+        .
+
+    - name: Restore Trivy database
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/trivy
+        key: trivy-${{ runner.os }}-${{ inputs.name }}-${{ github.run_id }}
+        restore-keys: trivy-${{ runner.os }}-
+
+    - name: Image scan (Trivy) - gating on fixable HIGH/CRITICAL
+      # --ignore-unfixed: a finding with no fix cannot be acted on by a version bump; it is in the
+      # report below but does not block. Two DB mirrors (one registry outage is not a red build).
+      shell: bash
+      run: >
+        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy":/root/.cache/trivy
+        aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
+        image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress
+        --db-repository ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2
+        --java-db-repository ghcr.io/aquasecurity/trivy-java-db:1,public.ecr.aws/aquasecurity/trivy-java-db:1
+        "${{ inputs.name }}:ci"
+
+    - name: Image report and SBOM (not gating)
+      if: always()
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/reports"
+        for format in json cyclonedx; do
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy":/root/.cache/trivy \
+            -v "$RUNNER_TEMP/reports":/out \
+            aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
+            image --skip-db-update --skip-java-db-update --no-progress --format "$format" \
+            -o "/out/${{ inputs.name }}.$format.json" "${{ inputs.name }}:ci"
+        done
+
+    - name: Dockerfile misconfiguration scan (Trivy) - gating on HIGH/CRITICAL
+      shell: bash
+      run: >
+        docker run --rm -v "$GITHUB_WORKSPACE/${{ inputs.context }}":/scan:ro -v "$HOME/.cache/trivy":/root/.cache/trivy
+        aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
+        config --exit-code 1 --severity HIGH,CRITICAL /scan/Dockerfile
+
+    - name: Save Trivy database
+      if: always()
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/trivy
+        key: trivy-${{ runner.os }}-${{ inputs.name }}-${{ github.run_id }}
+
+    - name: Upload scan report and SBOM
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: scan-${{ inputs.name }}
+        path: ${{ runner.temp }}/reports/
+        if-no-files-found: ignore
+
+    - name: Save the scanned image
+      # For the Kubernetes e2e (every run) and for publishing (push only, ADR-061/062). On a PR
+      # the artifact is only ever LOADED into a throwaway kind cluster - never pushed.
+      shell: bash
+      run: docker save "${{ inputs.name }}:ci" | gzip -1 > "$RUNNER_TEMP/${{ inputs.name }}.tar.gz"
+
+    - name: Upload the scanned image
+      uses: actions/upload-artifact@v7
+      with:
+        name: image-${{ inputs.name }}
+        path: ${{ runner.temp }}/${{ inputs.name }}.tar.gz
+        retention-days: 1
+        compression-level: 0

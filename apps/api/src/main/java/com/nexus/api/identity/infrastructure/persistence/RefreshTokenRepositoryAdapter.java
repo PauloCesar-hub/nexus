@@ -37,6 +37,11 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
     }
 
     @Override
+    public int countFamilyCreatedSince(UUID familyId, Instant since) {
+        return jpaRepository.countFamilyCreatedSince(familyId, since);
+    }
+
+    @Override
     public int revokeFamily(UUID familyId) {
         return jpaRepository.revokeFamily(familyId, Instant.now());
     }

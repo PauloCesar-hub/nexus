@@ -1,0 +1,63 @@
+# Worker role (ADR-030): outbox relay, consumers, indexer. Serves health probes only - no
+# Service, no ingress. One replica by default: the relay and the indexer claim work in the
+# database (SKIP LOCKED / leases), so more replicas are safe, just not needed yet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-worker
+  labels: { app.kubernetes.io/name: nexus-worker, app.kubernetes.io/component: worker }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app.kubernetes.io/name: nexus-worker }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: nexus-worker, app.kubernetes.io/component: worker }
+    spec:
+      serviceAccountName: nexus
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: nexus-api
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: NEXUS_RUNTIME_ROLES, value: worker }
+            - name: NEXUS_JWT_SECRET
+              valueFrom: { secretKeyRef: { name: nexus-secrets, key: NEXUS_JWT_SECRET } }
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom: { secretKeyRef: { name: nexus-secrets, key: SPRING_DATASOURCE_PASSWORD } }
+          envFrom:
+            - configMapRef: { name: nexus-config }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 200m, memory: 768Mi }
+            limits: { cpu: "2", memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }

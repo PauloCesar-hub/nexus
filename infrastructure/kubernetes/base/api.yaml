@@ -1,0 +1,87 @@
+# HTTP role (ADR-030). Image: an overlay pins it (production: by DIGEST from release.json, ADR-061).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-api
+  labels: { app.kubernetes.io/name: nexus-api, app.kubernetes.io/component: api }
+spec:
+  # No "replicas": the HPA owns it (autoscaling.yaml, min 2). A fixed value here would reset
+  # the HPA's choice on every `kubectl apply`.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app.kubernetes.io/name: nexus-api }
+  strategy:
+    # Never below the current capacity during a rollout: a new pod must be READY before an old
+    # one goes. Migrations run at startup, so they must be backward compatible (ADR-060).
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: nexus-api, app.kubernetes.io/component: api }
+    spec:
+      serviceAccountName: nexus
+      automountServiceAccountToken: false
+      # > preStop sleep + Spring's graceful shutdown (30 s per phase, server.shutdown=graceful).
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: nexus-api }
+      containers:
+        - name: api
+          image: nexus-api
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: NEXUS_RUNTIME_ROLES, value: api }
+            - name: NEXUS_JWT_SECRET
+              valueFrom: { secretKeyRef: { name: nexus-secrets, key: NEXUS_JWT_SECRET } }
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom: { secretKeyRef: { name: nexus-secrets, key: SPRING_DATASOURCE_PASSWORD } }
+          envFrom:
+            - configMapRef: { name: nexus-config }
+          # Liveness = the process is not wedged (never the database: a DB outage must not
+          # restart every pod). Readiness = it can serve (readinessState + db, application.yml).
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36   # 3 min: JVM start + Flyway on a large migration
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          lifecycle:
+            # Endpoints/ingress take a moment to drop a terminating pod: keep serving meanwhile.
+            preStop:
+              sleep: { seconds: 5 }
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { cpu: "2", memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }   # Tomcat work dirs, JVM temp files
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexus-api
+  labels: { app.kubernetes.io/name: nexus-api }
+spec:
+  selector: { app.kubernetes.io/name: nexus-api }
+  ports:
+    - { name: http, port: 8080, targetPort: http }

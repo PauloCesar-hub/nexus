@@ -1,0 +1,1 @@
+ALTER TABLE lockprobe.t ADD COLUMN c INT;

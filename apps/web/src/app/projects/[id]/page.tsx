@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { orPage } from "@/lib/load";
 import { signedInApi } from "@/server/session";
@@ -9,10 +10,12 @@ export default async function ProjectPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ q?: string; cursor?: string }>;
+  searchParams: Promise<{ q?: string | string[]; cursor?: string | string[] }>;
 }) {
   const { id } = await params;
-  const { q, cursor } = await searchParams;
+  const query = await searchParams;
+  const q = typeof query.q === "string" ? query.q : undefined;
+  const cursor = typeof query.cursor === "string" ? query.cursor : undefined;
   const api = await signedInApi();
   const project = orPage(await api.GET("/projects/{id}", { params: { path: { id } } }));
   const issues = orPage(
@@ -55,7 +58,7 @@ export default async function ProjectPage({
       {!project.archived && (
         <>
           <h2>New issue</h2>
-          <NewIssueForm projectId={id} />
+          <NewIssueForm key={id} projectId={id} initialKey={randomUUID()} />
         </>
       )}
     </>

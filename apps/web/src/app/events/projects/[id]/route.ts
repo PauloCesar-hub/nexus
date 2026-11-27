@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { projectActivityStream } from "@/server/realtime";
-import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/server/session";
-import { isUuid, StreamLimiter } from "@/server/sse";
+import { ACCESS_COOKIE, BROWSER_COOKIE, REFRESH_COOKIE } from "@/server/session";
+import { isUuid, StreamLimiter, streamKey } from "@/server/sse";
 
 /** Bounded: a browser keeps at most a few streams per session; the process at most this many. */
 const limiter = new StreamLimiter(1_000, 5);
@@ -23,7 +22,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!access || !session) {
     return new Response(null, { status: 401 });
   }
-  const release = limiter.acquire(createHash("sha256").update(session).digest("hex"));
+  const release = limiter.acquire(streamKey(jar.get(BROWSER_COOKIE)?.value, session));
   if (!release) {
     return new Response(null, { status: 503, headers: { "Retry-After": "5" } });
   }

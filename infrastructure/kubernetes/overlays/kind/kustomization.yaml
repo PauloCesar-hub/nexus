@@ -1,0 +1,41 @@
+# Local/CI test cluster (kind + Contour). Images are local builds loaded with `kind load`;
+# hosts are *.localhost (browsers resolve them to loopback and treat them as secure contexts,
+# so the BFF's Secure cookies work over plain http). Run it: test/kind-e2e.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The base's namespace applies only to the base's resources: the deps below need it too.
+namespace: nexus
+resources:
+  - ../../base
+  - deps/postgres.yaml
+  - deps/redis.yaml
+  - deps/smtp.yaml
+images:
+  - { name: nexus-api, newName: nexus-api, newTag: kind }
+  - { name: nexus-web, newName: nexus-web, newTag: kind }
+patches:
+  - target: { kind: ConfigMap, name: nexus-config }
+    patch: |-
+      - { op: replace, path: /data/NEXUS_TRUSTED_PROXIES, value: '10\.244\.\d{1,3}\.\d{1,3}' }
+      - { op: replace, path: /data/NEXUS_APP_BASE_URL, value: 'http://web.localhost:8088' }
+  - target: { kind: Ingress, name: nexus }
+    patch: |-
+      - { op: add, path: /spec/ingressClassName, value: contour }
+      - { op: replace, path: /spec/rules/0/host, value: web.localhost }
+      - { op: replace, path: /spec/rules/1/host, value: api.localhost }
+  # One small node (a CI runner has 2 vCPUs, and the control plane and Contour reserve their
+  # share): smaller CPU REQUESTS so every pod schedules. Limits and the production base are
+  # unchanged - requests are a scheduling promise, not what the pods may use. (The HPA's CPU
+  # target is relative to requests; harmless here: kind has no metrics-server, so it never scales.)
+  - target: { kind: Deployment, name: "nexus-api|nexus-worker" }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 50m }
+  - target: { kind: Deployment, name: nexus-web }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 25m }
+  - target: { kind: NetworkPolicy, name: nexus-api }
+    patch: |-
+      - { op: replace, path: /spec/ingress/0/from/1/namespaceSelector/matchLabels/kubernetes.io~1metadata.name, value: projectcontour }
+  - target: { kind: NetworkPolicy, name: nexus-web }
+    patch: |-
+      - { op: replace, path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name, value: projectcontour }

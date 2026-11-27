@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-059).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-063).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -241,6 +241,12 @@ if you change a rule here, change the test.
   (`ON CONFLICT DO NOTHING`), not versions.
 - Schema is owned by Flyway (`db/migration`, next: `V31__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
+  Zero downtime (ADR-060, docs/operations/migrations.md): release N-1 must run on
+  schema N - expand/contract, never rename/retype/drop in place; indexes on
+  existing tables `CONCURRENTLY` (alone in the file); constraints `NOT VALID` +
+  `VALIDATE`. `MigrationSafetyTest` lints every migration after V30; an exception
+  is an in-file `-- migration-safety: allow <rule> -- <reason>`. Flyway runs with
+  `lock_timeout` on its OWN connections (never the app pool).
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - API contract (ADR-051): `docs/api/openapi.json` is checked in CI against the
   generated spec. Any API change: bump `nexus.api.version` (MAJOR if an
@@ -309,7 +315,9 @@ if you change a rule here, change the test.
   (issuer, subject); NEVER link an external identity to an existing local
   account by e-mail alone (takeover).
 - Refresh tokens (ADR-020): rotate on every use; reuse of a rotated token
-  revokes the whole family; anything that changes credentials or disables
+  revokes the whole family - EXCEPT within `REUSE_GRACE` (10 s) of its rotation,
+  live family, at most `MAX_SUCCESSORS` (8): several BFF replicas refresh the same
+  session (another pair, same family). Never widen the window or the bound casually; anything that changes credentials or disables
   the account calls `RefreshTokens.revokeAll`. Failures inside the refresh
   transaction are RETURNED (revocations must commit), thrown only after.
 - Login failures are one exception/one message (no user enumeration), and
@@ -343,6 +351,25 @@ if you change a rule here, change the test.
   (`/organizations/{mine}/teams/{theirs}`): with the other tenant's scope in the
   path the access check fails first and never exercises the child filter
   (ADR-041, found by mutation testing).
+
+- Supply chain (ADR-059): gitleaks scans the WHOLE history in CI; a reviewed false
+  positive goes into `.gitleaksignore` as ONE fingerprint - never allowlist a path
+  or a rule. The image is Trivy-scanned on every run (fixable HIGH/CRITICAL gate).
+  Scanners run as containers pinned by DIGEST, never third-party actions; base
+  images are pinned by digest (Dependabot refreshes them).
+- Images (ADR-061, docs/operations/images.md): every image goes through
+  `.github/actions/scan-image`; `publish` pushes the SCANNED bytes (never rebuilds),
+  runs on push to develop/main only, executes no commit code, and is the ONLY job with
+  `packages: write` (workflow default `contents: read`). Deploy by DIGEST from
+  `release.json`, never by tag; no `latest`. The web image runs `server.mjs` on the
+  standalone bundle with the build-time config - Next's `server.js` is deleted (it
+  would skip the X-Forwarded-For fix).
+- Kubernetes (ADR-062, infrastructure/kubernetes): change the manifests only together with
+  `test/policy.py` + `test/kind-e2e.sh` (CI "Kubernetes (kind)"). The namespace enforces Pod
+  Security RESTRICTED (numeric image users, read-only root fs, no SA token); NetworkPolicy is
+  deny-by-default and is what makes `NEXUS_TRUSTED_PROXIES` = pod network safe - never open
+  the api to other pods without revisiting XFF trust. No `replicas` on HPA-managed
+  Deployments. Secrets never in git (`nexus-secrets` out of band). Liveness never checks the DB.
 
 ## Testing conventions
 

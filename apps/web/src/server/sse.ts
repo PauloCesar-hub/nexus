@@ -2,6 +2,8 @@
  * Pure helpers for the realtime bridge (ADR-058). No Next.js imports: unit-tested directly.
  */
 
+import { createHash } from "node:crypto";
+
 /** What the API pushes on /topic/projects/{id} (ADR-031): ids and an event type only. */
 export type Activity = { eventId: string; type: string; issueId: string; projectId: string; occurredAt: string };
 
@@ -53,7 +55,18 @@ export function closeDelayMs(expSeconds: number | null, nowMs: number, marginMs 
   return Math.max(0, expSeconds * 1000 - nowMs - marginMs);
 }
 
-/** Bounds concurrent streams: in total, and per session key (a hash of the session cookie). */
+/**
+ * The per-browser key for {@link StreamLimiter}: the browser id cookie, which survives refresh-token
+ * rotation. Keyed by the refresh token instead, every refresh granted a NEW budget, and a browser
+ * with one live tab plus five opened after a refresh held 6 streams - every HTTP/1.1 connection
+ * Chrome allows per host - so no other page of the site could load (found in 12.2's e2e).
+ * Fallback for a session that has no browser id yet: the refresh token (the old behaviour).
+ */
+export function streamKey(browserId: string | undefined, refreshToken: string): string {
+  return createHash("sha256").update(browserId ? "browser:" + browserId : "refresh:" + refreshToken).digest("hex");
+}
+
+/** Bounds concurrent streams: in total, and per browser ({@link streamKey}). */
 export class StreamLimiter {
   private total = 0;
   private readonly perKey = new Map<string, number>();

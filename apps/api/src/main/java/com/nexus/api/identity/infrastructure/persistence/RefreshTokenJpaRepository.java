@@ -26,6 +26,9 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshToken, U
             + "AND t.revokedAt IS NULL")
     int markRotated(@Param("id") UUID id, @Param("now") Instant now);
 
+    @Query("SELECT count(t) FROM RefreshToken t WHERE t.familyId = :familyId AND t.createdAt >= :since")
+    int countFamilyCreatedSince(@Param("familyId") UUID familyId, @Param("since") Instant since);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE RefreshToken t SET t.revokedAt = :now WHERE t.familyId = :familyId AND t.revokedAt IS NULL")
     int revokeFamily(@Param("familyId") UUID familyId, @Param("now") Instant now);

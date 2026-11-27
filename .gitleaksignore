@@ -1,0 +1,12 @@
+# gitleaks false positives, reviewed one by one (ADR-059). Each line is ONE finding's fingerprint
+# (commit:file:rule:line): a NEW secret in the same file is still caught. Never add a path or a rule.
+#  - README.md: a truncated example JWT ("eyJhbGciOiJIUzI1NiJ9..."), not a usable token.
+#  - JwtSecretGuardTest: REAL_SECRET is a test fixture (only ever in this file, checked across history).
+#  - kind-e2e.sh (commit e53e433, PR #107 only): the probe URL "nexus-api.nexus:8080/actuator/..."
+#    inside a JSON literal; rewritten in the next commit (the URL is built from a variable).
+129d497dfb9ffe8c8a8b7591f86013b270a0ec4e:README.md:generic-api-key:254
+13d44f731d21ce4d6c90975ea64b90e8f40ddce9:apps/api/src/test/java/com/nexus/api/identity/infrastructure/security/JwtSecretGuardTest.java:generic-api-key:12
+58e472984e6ebbb4eb0cfd266cb5fde42bc8ca67:apps/api/src/test/java/com/nexus/api/identity/infrastructure/security/JwtSecretGuardTest.java:generic-api-key:12
+e42ac13635ca9fd9ee07bc46f643eea846079087:README.md:generic-api-key:254
+f9b2b6576e52275dfdba3d512a84636dd0de4aa0:apps/api/src/test/java/com/nexus/api/identity/infrastructure/security/JwtSecretGuardTest.java:generic-api-key:12
+e53e43334eab4c2a18a5615fc1fc27f974444669:infrastructure/kubernetes/test/kind-e2e.sh:generic-api-key:127

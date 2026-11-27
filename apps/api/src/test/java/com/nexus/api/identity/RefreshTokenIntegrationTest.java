@@ -75,6 +75,7 @@ class RefreshTokenIntegrationTest extends AbstractPostgresIntegrationTest {
         JsonNode stolen = login(email);                                         // attacker copies this one
         JsonNode legit = json(refresh(stolen.get("refreshToken").asString()), 200);
         JsonNode otherDevice = login(email);                                    // a different session
+        pastTheReuseGrace(stolen.get("refreshToken").asString());
 
         HttpResponse<String> replay = refresh(stolen.get("refreshToken").asString());
         assertThat(replay.statusCode()).isEqualTo(401);
@@ -121,8 +122,11 @@ class RefreshTokenIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @RepeatedTest(3)
-    void concurrentRefreshesWithOneTokenLetExactlyOneThrough() throws Exception {
-        String token = login(register()).get("refreshToken").asString();
+    void concurrentRefreshesOfOneSessionAllSucceedInOneFamily() throws Exception {
+        // Several web BFF replicas refreshing the same browser session (ADR-057): the losers present
+        // the token the winner just rotated - within the grace window that is NOT reuse (ADR-020).
+        String email = register();
+        String token = login(email).get("refreshToken").asString();
         int clients = 6;
         CyclicBarrier startLine = new CyclicBarrier(clients);
         ExecutorService pool = Executors.newFixedThreadPool(clients);
@@ -141,11 +145,72 @@ class RefreshTokenIntegrationTest extends AbstractPostgresIntegrationTest {
         } finally {
             pool.shutdownNow();
         }
-        List<HttpResponse<String>> winners = answers.stream().filter(r -> r.statusCode() == 200).toList();
-        assertThat(winners).hasSize(1);
-        assertThat(answers.stream().filter(r -> r.statusCode() == 401)).hasSize(clients - 1);
-        // The losers looked like reuse, so the family is revoked - the winner's new token included.
-        assertThat(refresh(json(winners.get(0), 200).get("refreshToken").asString()).statusCode()).isEqualTo(401);
+        assertThat(answers).extracting(HttpResponse::statusCode).containsOnly(200);
+        List<String> successors = answers.stream().map(r -> json(r, 200).get("refreshToken").asString()).toList();
+        assertThat(successors).doesNotHaveDuplicates();
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT family_id) FROM refresh_tokens t JOIN users u "
+                + "ON u.id = t.user_id WHERE u.email = ?", Integer.class, email)).isEqualTo(1);
+        for (String next : successors) {                                       // each one is a normal token
+            assertThat(refresh(next).statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void aGraceSuccessorWorksAndTheFirstSuccessorStaysValid() throws Exception {
+        String original = login(register()).get("refreshToken").asString();
+        String first = json(refresh(original), 200).get("refreshToken").asString();
+        String second = json(refresh(original), 200).get("refreshToken").asString();    // within the grace
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(refresh(first).statusCode()).isEqualTo(200);
+        assertThat(refresh(second).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void theGraceIsBoundedAndThenItIsReuse() throws Exception {
+        String original = login(register()).get("refreshToken").asString();
+        List<String> successors = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {                                           // RefreshToken.MAX_SUCCESSORS
+            successors.add(json(refresh(original), 200).get("refreshToken").asString());
+        }
+        assertThat(refresh(original).statusCode()).as("a 9th successor is a mint, not a retry").isEqualTo(401);
+        for (String next : successors) {
+            assertThat(refresh(next).statusCode()).as("and it revoked the whole family").isEqualTo(401);
+        }
+    }
+
+    @Test
+    void aRotationInTheFutureGetsNoGrace() throws Exception {
+        // Clock skew between API instances: a rotation stamped ahead of this clock is not "recent".
+        String original = login(register()).get("refreshToken").asString();
+        String current = json(refresh(original), 200).get("refreshToken").asString();
+        jdbc.update("UPDATE refresh_tokens SET rotated_at = now() + interval '1 minute' WHERE token_hash = ?",
+                sha256(original));
+
+        assertThat(refresh(original).statusCode()).isEqualTo(401);
+        assertThat(refresh(current).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void theGraceNeverRevivesALoggedOutFamily() throws Exception {
+        String original = login(register()).get("refreshToken").asString();
+        String current = json(refresh(original), 200).get("refreshToken").asString();
+        assertThat(call("POST", "/auth/logout", Map.of("refreshToken", current), null).statusCode()).isEqualTo(204);
+
+        assertThat(refresh(original).statusCode()).isEqualTo(401);             // rotated 0 s ago, but revoked
+    }
+
+    @Test
+    void aGraceSuccessorIsStillPartOfTheFamilyForReuseDetection() throws Exception {
+        String original = login(register()).get("refreshToken").asString();
+        String first = json(refresh(original), 200).get("refreshToken").asString();
+        String second = json(refresh(original), 200).get("refreshToken").asString();
+        String third = json(refresh(second), 200).get("refreshToken").asString();
+        pastTheReuseGrace(second);
+
+        assertThat(refresh(second).statusCode()).isEqualTo(401);                // reuse of the grace branch
+        assertThat(refresh(first).statusCode()).as("the other branch dies too").isEqualTo(401);
+        assertThat(refresh(third).statusCode()).isEqualTo(401);
     }
 
     @Test
@@ -242,6 +307,13 @@ class RefreshTokenIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     // --- helpers
+
+    /** Moves the token's rotation back past RefreshToken.REUSE_GRACE (10 s). */
+    private void pastTheReuseGrace(String token) throws Exception {
+        assertThat(jdbc.update("UPDATE refresh_tokens SET rotated_at = rotated_at - interval '11 seconds' "
+                + "WHERE token_hash = ? AND rotated_at IS NOT NULL",
+                sha256(token))).isEqualTo(1);
+    }
 
     private int liveRefreshTokens(String email) {
         return jdbc.queryForObject("SELECT count(*) FROM refresh_tokens t JOIN users u ON u.id = t.user_id "

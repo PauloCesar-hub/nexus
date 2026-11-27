@@ -1,0 +1,26 @@
+# Non-secret settings shared by api and worker. Overlays patch the endpoints.
+# Secrets (NEXUS_JWT_SECRET, SPRING_DATASOURCE_PASSWORD) come from the Secret "nexus-secrets",
+# created out of band - never committed (ADR-009, ADR-062).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nexus-config
+data:
+  # Not dev/test: JwtSecretGuard refuses the built-in dev secret (ADR-009).
+  SPRING_PROFILES_ACTIVE: kubernetes
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/nexus
+  SPRING_DATASOURCE_USERNAME: nexus
+  # Several processes (api replicas + worker): realtime, cache invalidation and rate limits
+  # MUST go through Redis (ADR-032/033/036). The policy test fails if this is "local".
+  NEXUS_REALTIME_FANOUT: redis
+  NEXUS_REDIS_HOST: redis
+  NEXUS_MAIL_HOST: smtp
+  NEXUS_MAIL_PORT: "1025"
+  # Client address (ADR-056): honour X-Forwarded-For ONLY from the peers in this regex. It is
+  # the pod network; the NetworkPolicy makes the web pods and the ingress controller the only
+  # pods that can connect to the api at all.
+  NEXUS_FORWARD_HEADERS: native
+  NEXUS_TRUSTED_PROXIES: "REPLACE_IN_OVERLAY"
+  NEXUS_APP_BASE_URL: "REPLACE_IN_OVERLAY"
+  # The container has a memory limit; the JVM default (25%) would waste it.
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"

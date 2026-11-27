@@ -483,19 +483,37 @@ The schema already has most of these tables; no code uses them yet.
       `nexus.api.version` (MAJOR on removals); security mirrors
       `PublicEndpoints`; real 201/202/204; `Problem` schema; stable operation
       ids.)*
-- [ ] **12.2 Docker image** build in CI -> registry -> deploy (the CI has the
+- [x] **12.2 Docker image** build in CI -> registry -> deploy (the CI has the
       `docker build` step only on `main`; nothing is pushed).
-- [ ] **12.3 Kubernetes** (`infrastructure/kubernetes`): Deployment, Service,
+      Done 2026-11-26 (ADR-061, `docs/operations/images.md`). API and web images are built
+      and scanned on every run; a push to develop/main publishes THOSE bytes to GHCR as
+      `sha-<commit>` + branch, from a job that runs no commit code and alone holds
+      `packages: write`. `release.json` pins the digests. Web image: Next standalone,
+      294 MB (was 749 MB). Deploy CONSUMES `release.json`; its target arrives with 12.3.
+      The e2e against both images found a real 11.3 bug (stream budget reset on refresh,
+      PR #103).
+- [x] **12.3 Kubernetes** (`infrastructure/kubernetes`): Deployment, Service,
       Ingress, HPA, rolling update, readiness/liveness (Actuator probes are
       already enabled), resource limits. Config/secret handling (the dev JWT
       secret must never ship).
+      Done 2026-11-26 (ADR-062, `infrastructure/kubernetes/README.md`). Kustomize base +
+      kind/production overlays; namespace enforces Pod Security restricted; deny-by-default
+      NetworkPolicy (what makes trusting XFF from the pod network safe); secrets out of band.
+      `test/kind-e2e.sh` (CI job "Kubernetes (kind)", on the scanned images): server-validated
+      policy, PSA enforced, rollout, ingress, intruder pod refused, browser e2e through the
+      ingress, rolling restart with 0 failed requests. It found that 2 web replicas logged
+      users out (refresh reuse) - fixed by the ADR-020 grace window (owner's choice).
 - [ ] **12.4 Terraform** (`infrastructure/terraform`): network, database,
       cache, messaging, kubernetes, monitoring; document plan/apply/destroy.
       Cloud target (AWS per the brief) and cost guardrails first.
-- [ ] **12.5 Dependency and image scanning** gating CI (OWASP
+- [x] **12.5 Dependency and image scanning** gating CI (OWASP
       dependency-check or Trivy), secret scanning, Dependabot/Renovate.
-- [ ] **12.6 Migrations in production:** zero-downtime migration rules
+      Done 2026-11-26 (ADR-059): gitleaks over full history, Trivy image + Dockerfile
+      gates on every run, digest-pinned scanners and base images, Dependabot.
+- [x] **12.6 Migrations in production:** zero-downtime migration rules
       (expand/contract), Flyway `validate` on boot, rollback story.
+      Done 2026-11-26 (ADR-060): `docs/operations/migrations.md`, migration linter
+      after V30, `lock_timeout` on Flyway's own connections, hardened Flyway config.
 
 ## Phase 13 - Performance and chaos (sections 27-28)
 

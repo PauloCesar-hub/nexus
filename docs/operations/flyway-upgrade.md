@@ -1,3 +1,5 @@
+> Rules for writing new migrations: [migrations.md](migrations.md) (ADR-060).
+
 # Flyway upgrade checks
 
 Read the successful migration history of each target database before deployment.
