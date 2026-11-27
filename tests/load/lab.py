@@ -293,7 +293,8 @@ class Lab:
             "api_log": {
                 "errors": len(re.findall(r"^\S+\s+ERROR ", logs, re.M)),
                 "warnings": len(re.findall(r"^\S+\s+WARN ", logs, re.M)),
-                "pool_timeouts": logs.count("Connection is not available"),
+                # Hikari timeouts: Hibernate's line (silenced since 13.2) or GlobalExceptionHandler's, one each per timeout.
+                "pool_timeouts": max(logs.count("Connection is not available"), logs.count("Database unavailable")),
                 "out_of_memory": logs.count("OutOfMemoryError"),
             },
             "api_restarts": int(docker("inspect", "-f", "{{.RestartCount}}", self.names["api"], check=False) or 0),

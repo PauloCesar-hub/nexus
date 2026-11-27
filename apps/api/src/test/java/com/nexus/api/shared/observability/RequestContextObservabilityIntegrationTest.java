@@ -213,6 +213,13 @@ class RequestContextObservabilityIntegrationTest extends AbstractPostgresIntegra
             assertThat(queries).allSatisfy(q -> assertThat(q.getAttributes().asMap().toString())
                     .doesNotContain(email).doesNotContain("Bearer"));
         }
+        // ADR-064: queries ONLY. Connection and ResultSet observations cost about a fifth of the CPU
+        // under load and nothing reads them (acquire time comes from Hikari's own metrics).
+        assertThat(meters.find("jdbc.query").timers()).as("query timer kept").isNotEmpty();
+        assertThat(meters.find("jdbc.connection").meters()).as("no connection observation").isEmpty();
+        assertThat(meters.find("jdbc.result-set").meters()).as("no result-set observation").isEmpty();
+        assertThat(SPANS).as("no connection / result-set spans").noneMatch(s -> s.getKind() == SpanKind.CLIENT
+                && ("connection".equals(s.getName()) || "result-set".equals(s.getName())));
         List<String> traces = SPANS.stream().filter(s -> issueEvents.contains(s.getAttributes().get(
                 AttributeKey.stringKey("nexus.event_id")))).map(SpanData::getTraceId).distinct().toList();
         assertThat(traces).as("two requests, two traces").hasSize(2);

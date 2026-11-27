@@ -105,7 +105,9 @@ function outcome(status) {
 }
 
 function call(op, method, path, body, extra) {
-  const tags = { op, phase: phase() };
+  // `name` replaces the URL as k6's series key. With the URL (one per issue id) k6 kept 200,000+
+  // time series and was OOM-killed at 10,000 VUs once the api got faster (13.2).
+  const tags = { op, phase: phase(), name: op };
   const headers = { Authorization: `Bearer ${account().token}`, ...(extra?.headers || {}) };
   if (body !== null) headers["Content-Type"] = "application/json";
   const params = { headers, tags, timeout: "30s" };
