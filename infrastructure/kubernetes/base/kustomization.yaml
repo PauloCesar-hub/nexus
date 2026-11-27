@@ -1,0 +1,18 @@
+# ROADMAP 12.3 / ADR-062. Cluster-agnostic base; an overlay supplies images, hosts, the
+# trusted-proxy range and where Postgres/Redis/SMTP live. Secrets are NEVER here (see README).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nexus
+labels:
+  - pairs: { app.kubernetes.io/part-of: nexus }
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - config.yaml
+  - api.yaml
+  - worker.yaml
+  - web.yaml
+  - ingress.yaml
+  - autoscaling.yaml
+  - networkpolicy.yaml

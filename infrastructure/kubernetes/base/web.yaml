@@ -1,0 +1,83 @@
+# Web BFF (ADR-057). Stateless: the session is in the browser's cookies, the realtime limiter is
+# per process (ADR-058), so any replica serves any request.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-web
+  labels: { app.kubernetes.io/name: nexus-web, app.kubernetes.io/component: web }
+spec:
+  # No "replicas": the HPA owns it (autoscaling.yaml, min 2). A fixed value here would reset
+  # the HPA's choice on every `kubectl apply`.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app.kubernetes.io/name: nexus-web }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: nexus-web, app.kubernetes.io/component: web }
+    spec:
+      serviceAccountName: nexus
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: nexus-web }
+      containers:
+        - name: web
+          image: nexus-web
+          ports:
+            - { name: http, containerPort: 3000 }
+          env:
+            - { name: NEXUS_API_URL, value: "http://nexus-api:8080" }
+            # Behind the ingress controller: X-Forwarded-For's rightmost entry is what IT saw.
+            - { name: NEXUS_WEB_BEHIND_PROXY, value: "true" }
+          # /healthz is answered by server.mjs, which listens only after Next is prepared. It
+          # does NOT check the API: an API outage must not take the web pods out too.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: "1", memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: next-cache, mountPath: /app/.next/cache }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: next-cache
+          emptyDir: { sizeLimit: 128Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexus-web
+  labels: { app.kubernetes.io/name: nexus-web }
+spec:
+  selector: { app.kubernetes.io/name: nexus-web }
+  ports:
+    - { name: http, port: 3000, targetPort: http }
