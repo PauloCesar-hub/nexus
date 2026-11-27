@@ -1,0 +1,29 @@
+# Chaos lab (ROADMAP 13.3): the app's metrics reach Prometheus as in the observability stack
+# (OTLP -> collector -> Prometheus scrape), so the REPOSITORY's alert rules are what detects a
+# fault. Traces and logs are accepted and dropped: no exporter error noise in the app's logs.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+  nop: {}
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]
+    traces:
+      receivers: [otlp]
+      exporters: [nop]
+    logs:
+      receivers: [otlp]
+      exporters: [nop]

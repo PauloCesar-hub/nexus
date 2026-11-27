@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-065).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-066).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -382,6 +382,13 @@ if you change a rule here, change the test.
     threads failed 85 % at 5,000 VUs (no concurrency limit in front of the pool).
   - **A new Hibernate/driver logger that prints SQL errors is turned OFF:** the driver's detail
     carries the duplicate VALUE (an e-mail).
+- Chaos (ADR-065, `tests/chaos`, reports in `docs/chaos/`):
+  - **Detection is judged ONLY by the repository's alert rules**, never by rules written for the
+    lab.
+  - **A dependency outage is tested HUNG as well as dead** (`tc netem loss 100%`): a hung one is
+    worse.
+  - **"Recovered" means back to the steady level, never "exactly zero":** traffic keeps running.
+  - **A resilience fix (13.4) is proved by a before/after pair of chaos runs.**
 - Kubernetes (ADR-062, infrastructure/kubernetes): change the manifests only together with
   `test/policy.py` + `test/kind-e2e.sh` (CI "Kubernetes (kind)"). The namespace enforces Pod
   Security RESTRICTED (numeric image users, read-only root fs, no SA token); NetworkPolicy is

@@ -551,11 +551,29 @@ The schema already has most of these tables; no code uses them yet.
         - platform threads: virtual threads failed 85 % at 5,000 VUs with no concurrency limit
           in front of the pool.
       - No N+1 and no slow query, so no index or cache change.
-- [ ] **13.3 Chaos** (`tests/chaos`): kill API instance / worker / Redis /
+- [x] **13.3 Chaos** (`tests/chaos`): kill API instance / worker / Redis /
       RabbitMQ, add latency, drop packets, fill disk, CPU stress. Report per
       experiment: Failure, Impact, Detection, Recovery, Root Cause, Fix.
+      - Done 2026-11-27, ADR-065, report `docs/chaos/2026-11-27-chaos.md`.
+      - The lab: two api pods behind an ingress with ingress-nginx's defaults, readiness as in
+        Kubernetes, and detection judged by the repository's own alert rules. Nine experiments,
+        two runs each.
+      - What held: no acknowledged write was lost in any of the 9 experiments, and the API
+        recovered within 1 s of every fault's removal.
+      - Six findings, F1-F6 (the fixes are 13.4).
 - [ ] **13.4** Resilience features the chaos findings will demand: circuit
-      breakers, retries with jitter, timeouts, bulkheads.
+      breakers, retries with jitter, timeouts, bulkheads. From 13.3:
+      - F1: a short timeout for the Redis rate limiter, and no pooled connection held while the
+        tenant limit waits (a hung Redis froze the API for about 4 s);
+      - F2: a breaker or bounded executor on the realtime publish (a hung Redis stalled event
+        delivery: backlog about 2,000);
+      - F3: the ingress' connect timeout goes to 1 s, plus an unavailable-replicas alert (a lost
+        pod cost up to 10 s of near-zero throughput);
+      - F4: SQLSTATE class 53 -> 503; subscription retries with exponential backoff and jitter
+        (5 x 10 s outlasted by a 60 s outage -> DLQ); the relay logs a DB outage once;
+      - F5: a `nexus.outbox.lag` gauge plus an alert (a dead worker was invisible);
+      - F6: the relay logs a broker outage once, not per event (3,226 WARN lines in 60 s).
+      - Done when `tests/chaos` re-runs show each finding fixed: a before/after pair.
 
 ## Phase 14 - Documentation (continuous, not at the end)
 
