@@ -81,6 +81,15 @@ Before the first deploy, replace the example values in
 - the database, cache and SMTP endpoints;
 - the TLS secret.
 
+**The ingress controller's connect timeout must be 1 s (ADR-066, chaos finding F3).** A lost
+pod's IP does not refuse connections; it does not answer. With ingress-nginx's 5 s default,
+every request routed to the lost pod waited 5 s before the retry, and throughput fell to near
+zero until readiness removed the pod (up to 10 s). The base Ingress sets this through
+ingress-nginx annotations, and `test/policy.py` enforces it. For any other controller, the
+overlay sets the equivalent. On Contour and Envoy, for example, that is the cluster connect
+timeout. The cluster's monitoring should also alert on unavailable replicas
+(`kube_deployment_status_replicas_unavailable` from kube-state-metrics).
+
 12.4 (Terraform) supplies these for AWS. The HPAs need metrics-server or any
 `metrics.k8s.io` provider. Without one they stay at `minReplicas`.
 

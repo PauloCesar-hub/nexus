@@ -29,16 +29,19 @@ public class RedisCacheInvalidationBus {
 
     private static final Logger log = LoggerFactory.getLogger(RedisCacheInvalidationBus.class);
 
+    /**
+     * Never on the committing thread (chaos F2, ADR-066): {@code afterCommit} still holds the
+     * transaction's pooled connection, and a hung Redis would hold it for the 2 s timeout. A
+     * dropped broadcast leaves other instances stale up to the TTL, the documented degraded mode.
+     */
+    @Bean(destroyMethod = "destroy")
+    BestEffortRedisPublisher cacheInvalidationPublisher(StringRedisTemplate redis, MeterRegistry meters) {
+        return new BestEffortRedisPublisher("cache-invalidation-publish", redis, meters);
+    }
+
     @Bean
-    CacheInvalidationBus redisCacheInvalidation(StringRedisTemplate redis) {
-        return (cache, key) -> {
-            try {
-                redis.convertAndSend(CHANNEL, cache + "\n" + key);
-            } catch (RuntimeException failure) {
-                log.warn("cache invalidation broadcast lost ({}): other instances stale up to the TTL",
-                        failure.getClass().getSimpleName());
-            }
-        };
+    CacheInvalidationBus redisCacheInvalidation(BestEffortRedisPublisher cacheInvalidationPublisher) {
+        return (cache, key) -> cacheInvalidationPublisher.publish(CHANNEL, cache + "\n" + key);
     }
 
     /** One thread, bounded queue (ADR-064): never a thread per message. */

@@ -27,7 +27,7 @@ image is pinned by digest in `chaos.py`.
 | worker | 6 | 768 MiB | The worker Deployment |
 | Postgres 16 | 4-5 | 1.5 GiB | Data on a **512 MiB filesystem** (tmpfs volume kept mounted by a holder container), `--restart on-failure` |
 | Redis, RabbitMQ, Mailpit | 7 | | No Redis persistence |
-| nginx | 8 | | **The ingress**, with ingress-nginx's defaults: next pod on a connect error or timeout, 3 tries, 5 s connect timeout, no passive health checks |
+| nginx | 8 | | **The ingress**, with ingress-nginx's defaults (next pod on a connect error or timeout, 3 tries, no passive health checks) and the connect timeout of `infrastructure/kubernetes/base/ingress.yaml` |
 | k6 | 8 | 512 MiB | On the same Docker network |
 | collector, Prometheus | 9 | | Scrape and evaluation every 5 s |
 

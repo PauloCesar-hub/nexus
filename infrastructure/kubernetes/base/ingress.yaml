@@ -5,6 +5,15 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: nexus
+  annotations:
+    # ADR-066 (chaos F3): a lost pod's IP does not refuse, it does not answer. Each request sent to
+    # it waited for the controller's connect timeout (ingress-nginx: 5 s) before the retry, and
+    # throughput fell to near zero until readiness removed the pod (up to 10 s). A pod on the
+    # cluster network connects in well under a millisecond, so 1 s is generous.
+    # ingress-nginx reads these; for another controller the overlay sets the equivalent (README).
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "1"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "3"
 spec:
   rules:
     - host: web.REPLACE_IN_OVERLAY

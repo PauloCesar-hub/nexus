@@ -1,5 +1,6 @@
 package com.nexus.api.shared.security;
 
+import com.nexus.api.shared.infrastructure.persistence.DatabaseFailures;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
@@ -150,7 +151,9 @@ public class IdempotencyKeyFilter extends OncePerRequestFilter {
             fail(response, failure, HttpStatus.SERVICE_UNAVAILABLE);
             return;
         } catch (RuntimeException failure) {
-            fail(response, failure, HttpStatus.INTERNAL_SERVER_ERROR);
+            // Untranslated transient DB failures (a full disk via Hibernate) are 503 too (ADR-066).
+            fail(response, failure, DatabaseFailures.isUnavailable(failure)
+                    ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.INTERNAL_SERVER_ERROR);
             return;
         }
         if (outcome == RequestOutcome.LOOKUP) {

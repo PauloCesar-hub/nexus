@@ -136,6 +136,10 @@ def check(items, overlay):
     if "INGRESS_NAMESPACE" in json.dumps(policies):
         errors.append("NetworkPolicy: the overlay must set the ingress controller's namespace")
     for obj in by_kind.get("Ingress", {}).values():
+        # ADR-066 (chaos F3): a lost pod must cost a request at most a 1 s connect, then the retry.
+        timeout = obj["metadata"].get("annotations", {}).get("nginx.ingress.kubernetes.io/proxy-connect-timeout")
+        if timeout != "1":
+            err(obj, "proxy-connect-timeout must be \"1\" (seconds): a lost pod blackholes connects (ADR-066)")
         for rule in obj["spec"].get("rules", []):
             if "REPLACE" in rule.get("host", ""):
                 err(obj, f"host {rule['host']!r} is a placeholder")

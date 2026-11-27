@@ -13,7 +13,7 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-066).
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-067).
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.
 
@@ -389,6 +389,21 @@ if you change a rule here, change the test.
     worse.
   - **"Recovered" means back to the steady level, never "exactly zero":** traffic keeps running.
   - **A resilience fix (13.4) is proved by a before/after pair of chaos runs.**
+- Resilience (ADR-066):
+  - **A best-effort Redis PUBLISH goes through `BestEffortRedisPublisher`:** bounded hand-off,
+    breaker and drop counter. Never `convertAndSend` on a committing thread: `afterCommit` still
+    holds the pooled connection.
+  - **Rate limiters use their own 250 ms connection** (`RateLimitRedis`), never the shared 2 s
+    one, and never a second `RedisConnectionFactory` bean: Boot's would back off.
+  - **A transient DB failure is 503 everywhere,** decided by `DatabaseFailures.isUnavailable`
+    (SQLSTATE 08/53/57P/58), never a 500.
+  - **Subscription retries back off exponentially with jitter,** one queue per delay
+    (`<queue>.retry.<ms>ms`). Never change an existing queue's TTL: declare a new queue
+    (expand/contract).
+  - **A dependency outage is logged once** (`OutageLog`: WARN at the start, INFO at the end),
+    never per operation.
+  - **`nexus.outbox.lag` runs on every role:** an alert about the worker must not depend on it.
+  - **The Ingress keeps `proxy-connect-timeout: "1"`** (`policy.py`).
 - Kubernetes (ADR-062, infrastructure/kubernetes): change the manifests only together with
   `test/policy.py` + `test/kind-e2e.sh` (CI "Kubernetes (kind)"). The namespace enforces Pod
   Security RESTRICTED (numeric image users, read-only root fs, no SA token); NetworkPolicy is

@@ -101,3 +101,22 @@ export NEXUS_ALERTING_PROJECT_ID=<a project in it, e.g. "Platform">
 - Without a token the webhook does not exist (404).
 - With a token but no valid project it answers 503, and Alertmanager retries.
 - A resolved alert adds a note; people resolve the incident.
+
+## Resilience signals (ROADMAP 13.4, ADR-066)
+
+| Signal | Meaning |
+|---|---|
+| `nexus.outbox.lag` (seconds) | Age of the oldest event that is neither delivered nor dead. |
+| `NexusOutboxLagging` (lag > 60 s for 2 min) | The relay, the worker, the broker or a consumer is behind. |
+| `nexus.pubsub.dropped{listener}` | Best-effort Redis publishes (realtime, cache invalidation) dropped while Redis was unreachable. |
+| 503 `database_unavailable` | A transient database failure, including a full disk, never a 500. |
+
+**`nexus.outbox.lag`.**
+- Every role publishes it, so a dead worker still raises the alert.
+- It is NaN while the database cannot be read.
+
+**`NexusOutboxLagging`.** It fires about 3 minutes after the worker dies.
+
+**Outage logs.** An outage of the broker, of the database seen by the relay, or of Redis seen by
+a publisher logs one WARN at the start. The end logs one INFO with its duration ("available
+again after N s"). Look for that pair, not for a flood.
