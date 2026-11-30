@@ -236,7 +236,8 @@ if you change a rule here, change the test.
 - Listings: keyset pagination only (ADR-012) via `Pagination` + `KeysetJpql` +
   `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
   EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
-- String case conversion of input: always `Locale.ROOT`.
+- String case conversion: always `Locale.ROOT` (checked by `LocaleArchitectureTest`, method
+  references included).
 - User text (comments, descriptions) is stored verbatim and returned as
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes

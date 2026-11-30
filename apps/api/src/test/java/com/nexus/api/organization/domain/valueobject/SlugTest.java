@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexus.api.shared.domain.DomainValidationException;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 class SlugTest {
@@ -43,5 +44,17 @@ class SlugTest {
     @Test
     void equalsIsValueBased() {
         assertThat(Slug.of("acme")).isEqualTo(Slug.of("ACME"));
+    }
+
+    /** With the default locale, Turkish rules change the letter i, and a valid value is refused. */
+    @Test
+    void normalizesTheSameWayUnderATurkishDefaultLocale() {
+        Locale original = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            assertThat(Slug.of("INDIGO-TEAM").value()).isEqualTo("indigo-team");
+        } finally {
+            Locale.setDefault(original);
+        }
     }
 }

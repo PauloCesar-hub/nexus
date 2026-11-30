@@ -46,9 +46,6 @@ The [threat model](security/threat-model.md#residual-risks) lists every remainin
 
 ## Code and documentation
 
-- **`Email`, `Slug` and `ProjectKey` change letter case without `Locale.ROOT`,** against the project
-  rule. Under a Turkish default locale, `I` and `i` would convert incorrectly. Confirmed in the
-  code on 2026-11-30.
 - **Most of the [reference pages](reference/README.md) have not been checked since roadmap 9.4.**
 - **ADR-024 gives an old number of audit event types.** The code is right.
 - **`application.yml` still says `milestone: sprint-0-engineering-foundation`.**

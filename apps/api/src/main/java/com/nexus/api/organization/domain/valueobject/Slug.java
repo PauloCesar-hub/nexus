@@ -1,6 +1,7 @@
 package com.nexus.api.organization.domain.valueobject;
 
 import com.nexus.api.shared.domain.DomainValidationException;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -25,7 +26,7 @@ public final class Slug {
         if (raw == null || raw.isBlank()) {
             throw new DomainValidationException("Slug must not be blank.");
         }
-        String normalized = raw.trim().toLowerCase();
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
         if (normalized.length() < MIN_LENGTH || normalized.length() > MAX_LENGTH) {
             throw new DomainValidationException(
                     "Slug must be between " + MIN_LENGTH + " and " + MAX_LENGTH + " characters.");

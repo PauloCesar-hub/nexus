@@ -1,6 +1,7 @@
 package com.nexus.api.identity.domain.valueobject;
 
 import com.nexus.api.shared.domain.DomainValidationException;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -30,7 +31,7 @@ public final class Email {
         if (raw == null || raw.isBlank()) {
             throw new DomainValidationException("Email must not be blank.");
         }
-        String normalized = raw.trim().toLowerCase();
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
         if (!PATTERN.matcher(normalized).matches()) {
             throw new DomainValidationException("Email is not well-formed.");
         }

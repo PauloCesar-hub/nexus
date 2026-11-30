@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexus.api.shared.domain.DomainValidationException;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 class ProjectKeyTest {
@@ -38,5 +39,17 @@ class ProjectKeyTest {
     void acceptsUpToTenCharacters() {
         assertThat(ProjectKey.of("ABCDEFGHIJ").value()).hasSize(10);
         assertThatThrownBy(() -> ProjectKey.of("ABCDEFGHIJK")).isInstanceOf(DomainValidationException.class);
+    }
+
+    /** With the default locale, Turkish rules change the letter i, and a valid value is refused. */
+    @Test
+    void normalizesTheSameWayUnderATurkishDefaultLocale() {
+        Locale original = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            assertThat(ProjectKey.of("infra").value()).isEqualTo("INFRA");
+        } finally {
+            Locale.setDefault(original);
+        }
     }
 }
