@@ -15,6 +15,7 @@ const PATHS = {
   bell: <path d="M8 2a4 4 0 0 0-4 4v3l-1.5 2.5h11L12 9V6a4 4 0 0 0-4-4zM6.5 13.5a1.6 1.6 0 0 0 3 0" />,
   settings: <><circle cx="8" cy="8" r="2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" /></>,
   trash: <path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9M6.8 7v4M9.2 7v4" />,
+  automation: <path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z" />,
   building: <><rect x="3" y="2" width="10" height="12" rx="1" /><path d="M6 5h1M9 5h1M6 8h1M9 8h1M7 14v-3h2v3" /></>,
   BACKLOG: <circle cx="8" cy="8" r="6" strokeDasharray="2.4 2.3" />,
   TODO: <circle cx="8" cy="8" r="6" />,

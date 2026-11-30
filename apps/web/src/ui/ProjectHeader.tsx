@@ -5,10 +5,13 @@ import { organizationName } from "@/server/people";
 import { Icon, type IconName } from "./icons";
 import { Breadcrumbs } from "./parts";
 
-export type ProjectTab = "issues" | "labels" | "settings";
+export type ProjectTab = "issues" | "environments" | "incidents" | "automation" | "labels" | "settings";
 
 const TABS: { tab: ProjectTab; label: string; icon: IconName; path: string }[] = [
   { tab: "issues", label: "Issues", icon: "issue", path: "" },
+  { tab: "environments", label: "Environments", icon: "rocket", path: "/environments" },
+  { tab: "incidents", label: "Incidents", icon: "alert", path: "/incidents" },
+  { tab: "automation", label: "Automation", icon: "automation", path: "/automation" },
   { tab: "labels", label: "Labels", icon: "tag", path: "/labels" },
   { tab: "settings", label: "Settings", icon: "settings", path: "/settings" },
 ];

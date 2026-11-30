@@ -120,7 +120,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <li key={incident.id} className="row">
                     <span className="tone" data-tone="bad"><Icon name="alert" /></span>
                     <div className="row-main">
-                      <strong>{incident.title}</strong>
+                      <Link className="row-link" href={`/projects/${incident.projectId}/incidents/${incident.id}`}>{incident.title}</Link>
                       <div className="row-meta">
                         {incident.key} - {incident.severity} - {sentence(incident.status)} -{" "}
                         <Link href={`/projects/${incident.projectId}`}>{incident.projectName}</Link>
@@ -139,7 +139,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <li key={deployment.id} className="row">
                     <span className="tone" data-tone={deploymentTone(deployment.status)}><Icon name="rocket" /></span>
                     <div className="row-main">
-                      <strong>{deployment.release}</strong> to {deployment.environmentName}
+                      <Link className="row-link" href={`/projects/${deployment.projectId}/deployments/${deployment.id}`}>{deployment.release}</Link>{" "}
+                      to {deployment.environmentName}
                       <div className="row-meta">
                         {sentence(deployment.status)} -{" "}
                         <Link href={`/projects/${deployment.projectId}`}>{deployment.projectName}</Link>

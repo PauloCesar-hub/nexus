@@ -376,7 +376,7 @@ const bob = await signIn(BOB);
   await page.click("button:has-text('Create label')");
   await page.waitForSelector(".label-list >> text=design");
   check("a project manager can create a label", true);
-  await page.click("button:has-text('Create label')");   // the same content: the same request, replayed
+  await page.click("button:has-text('Create label')");   // it was cleared after the API confirmed it, so there is nothing to send
   await page.waitForTimeout(1_000);
   check("sending the same form again does not create a second label", await page.locator(".label-list li").count() === 1);
 
@@ -755,6 +755,146 @@ const bob = await signIn(BOB);
   const gone = await fetch(API + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: ERIN, password: "new-secret-1" }) });
   check("a deactivated account cannot sign in", gone.status === 401);
   await erin.ctx.close();
+}
+
+// 7f. operations: environments, deployments, automations, incidents, alert rules
+{
+  const page = alice.page;
+  await page.goto(WEB + "/dashboard?org=" + org.id);   // renews alice's session if needed
+  const aliceToken = (await alice.ctx.cookies()).find(c => c.name === "nx_at").value;
+  const get = async (path) => (await fetch(API + path, { headers: { Authorization: "Bearer " + aliceToken } })).json();
+  const ops = (await api("/projects", { organizationId: org.id, name: "Operations", key: "OPS", visibility: "ORGANIZATION" }, aliceToken)).id;
+  const home = WEB + "/projects/" + ops;
+  const form = (button) => page.locator("form", { has: page.locator(`button:text-is("${button}")`) });
+
+  // environments
+  await page.goto(home + "/environments");
+  const create = form("Create environment");
+  for (const [name, tier] of [["staging", "STAGING"], ["production", "PRODUCTION"]]) {
+    await create.locator("input[name=name]").fill(name); await create.locator("select").selectOption(tier);
+    await create.locator("button").click();
+    await page.waitForSelector(`.row-title:text-is("${name}")`);
+    check(`the form is cleared after creating ${name}`, (await create.locator("input[name=name]").inputValue()) === "");
+  }
+  await create.locator("input[name=name]").fill("staging");
+  await create.locator("button").click();
+  await page.waitForSelector("text=already has an environment with that name");
+  check("a repeated environment name is explained and kept", (await create.locator("input[name=name]").inputValue()) === "staging");
+  const environments = await get(`/projects/${ops}/environments`);
+  const idOf = (name) => environments.find(e => e.name === name).id;
+  const staging = page.locator(".row", { has: page.locator('.row-title:text-is("staging")') });
+  await staging.locator("summary").click();
+  await fetch(`${API}/projects/${ops}/environments/${idOf("staging")}`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + aliceToken }, body: JSON.stringify({ name: "staging-2", expectedVersion: 0 }) });
+  await staging.locator("input[name=name]").fill("mine");
+  await staging.locator("button:text-is('Save')").click();
+  await page.waitForSelector("text=Someone else changed this in the meantime");
+  check("an environment changed by someone else is not overwritten", (await get(`/projects/${ops}/environments/${idOf("staging")}`)).name === "staging-2");
+
+  // automations, created from the page
+  await page.goto(home + "/automation");
+  await page.click("summary:has-text('open an incident after a deployment')");
+  const afterDeploy = page.locator("details", { hasText: "open an incident after a deployment" });
+  await afterDeploy.locator("input[name=name]").fill("Failed deployment");
+  await afterDeploy.locator("button").click();
+  await page.waitForSelector("text=ends as failed, rollback failed, rolled back, open a SEV2 incident");
+  await page.click("summary:has-text('add a note to new incidents')");
+  const addNote = page.locator("details", { hasText: "add a note to new incidents" });
+  await addNote.locator("input[name=name]").fill("Who to call");
+  await addNote.locator("textarea").fill("Call <b>the on-call person</b>");
+  await addNote.locator("button").click();
+  await page.waitForSelector('text=When an incident opens, add a note: "Call <b>the on-call person</b>"');
+  check("both kinds of automation can be created, and are explained", true);
+
+  // a deployment that works, then one that fails and starts the chain
+  await page.goto(home + "/environments/" + idOf("staging"));
+  await page.fill("input[name=release]", "1.0.0");
+  await Promise.all([page.waitForURL("**/deployments/**"), page.click("button:has-text('Deploy (simulated)')")]);
+  await page.waitForSelector(".sub-head .badge:text-is('Succeeded')", { timeout: 30_000 });
+  check("a deployment page follows the deployment to its end", (await page.textContent(".timeline")).includes("Succeeded")
+    && await page.locator("text=Cancel deployment").count() === 0);
+  const first = page.url();
+  await page.goto(home + "/environments/" + idOf("staging"));
+  await page.fill("input[name=release]", "1.0.0");
+  await Promise.all([page.waitForURL("**/deployments/**"), page.click("button:has-text('Deploy (simulated)')")]);
+  check("the same release can be deployed again", page.url() !== first);
+  await page.waitForSelector(".sub-head .badge:text-is('Succeeded')", { timeout: 30_000 });
+  await page.goto(home + "/environments/" + idOf("staging"));
+  await page.fill("input[name=release]", "1.0.1+fail-deploy");
+  await Promise.all([page.waitForURL("**/deployments/**"), page.click("button:has-text('Deploy (simulated)')")]);
+  await page.waitForSelector("text=It failed at: Deploy", { timeout: 30_000 });
+  let incident;
+  for (let i = 0; i < 60 && !incident; i++) {
+    incident = (await get(`/projects/${ops}/incidents?unresolvedOnly=true`)).items[0];
+    if (!incident) await new Promise(r => setTimeout(r, 500));
+  }
+  await page.goto(home + "/incidents");
+  await Promise.all([page.waitForURL("**/incidents/" + incident.id), page.click(".row-title")]);
+  for (let i = 0; i < 20 && !(await page.textContent(".timeline")).includes("on-call"); i++) { await page.waitForTimeout(500); await page.reload(); }
+  check("a failed deployment opens an incident, and a second automation adds its note as plain text",
+    (await page.textContent(".timeline")).includes("Call <b>the on-call person</b>") && await page.locator(".timeline b").count() === 0);
+  await page.goto(home + "/automation");
+  await Promise.all([page.waitForURL(/automation\/[0-9a-f-]{36}$/), page.click(".row-title:has-text('Failed deployment')")]);
+  check("the automation's run links to its incident", (await page.getAttribute("a:has-text('Open the incident')", "href")).endsWith(incident.id));
+
+  // the incident: only the API's transitions, versions, and notes
+  await page.goto(home + "/incidents/" + incident.id);
+  const offered = async () => (await page.locator(".transitions button").allTextContents()).sort().join();
+  check("only the allowed status changes are offered", await offered() === "Mark as acknowledged,Mark as resolved", await offered());
+  const stale = await alice.ctx.newPage();
+  await stale.goto(page.url());
+  await page.click("button:text-is('Mark as acknowledged')");
+  await page.waitForSelector(".sub-head .badge:text-is('Acknowledged')");
+  await stale.click("button:text-is('Mark as acknowledged')");
+  await stale.waitForSelector("text=Someone else changed this in the meantime");
+  check("a stale page cannot change the status", (await get(`/projects/${ops}/incidents/${incident.id}`)).version === 1);
+  await stale.close();
+  for (let i = 1; i <= 2; i++) {
+    await page.fill("textarea[name=text]", "Same note " + run);
+    await page.click("button:text-is('Add note')");
+    await page.waitForFunction((n) => [...document.querySelectorAll(".timeline-note")].filter(e => e.textContent.startsWith("Same note")).length === n, i);
+  }
+  check("the same note can be added twice on purpose", true);
+  await page.click("button:text-is('Mark as resolved')");
+  check("resolving asks first", (await get(`/projects/${ops}/incidents/${incident.id}`)).status === "ACKNOWLEDGED");
+  await page.click(".transitions button:text-is('Yes')");
+  await page.waitForSelector(".sub-head .badge:text-is('Resolved')");
+  check("a resolved incident offers nothing more", await page.locator(".transitions").count() === 0);
+
+  // alert rule -> incident, then disabled for good
+  await page.goto(home + "/automation");
+  await page.click("summary:has-text('New alert rule')");
+  const rule = form("Create alert rule");
+  await rule.locator("input[name=metric]").fill("error_rate"); await rule.locator("input[name=threshold]").fill("2.5");
+  await rule.locator("button").click();
+  await page.waitForSelector("text=error_rate > 2.5");
+  await api(`/projects/${ops}/metric-samples`, { metric: "error_rate", value: 9 }, aliceToken);
+  await page.goto(home + "/incidents");
+  await page.waitForSelector(".row-title:has-text('error_rate')");
+  check("a metric above an alert rule's limit opens an incident", true);
+  await page.goto(home + "/automation");
+  const ruleRow = page.locator(".row", { hasText: "error_rate" });
+  await ruleRow.locator("button:text-is('Disable')").click();
+  await ruleRow.locator("button:text-is('Yes')").click();
+  await ruleRow.locator(".badge:text-is('Disabled')").waitFor();
+  check("an alert rule can be disabled, after asking", (await get(`/projects/${ops}/alert-rules`))[0].enabled === false);
+
+  // a plain member: may deploy to staging, not to production
+  const bobAgain = await signIn(BOB);
+  await bobAgain.page.goto(home + "/environments/" + idOf("production"));
+  await bobAgain.page.fill("input[name=release]", "2.0.0");
+  await bobAgain.page.click("button:has-text('Deploy (simulated)')");
+  await bobAgain.page.waitForSelector("text=You do not have permission");
+  check("a member cannot deploy to production", (await get(`/projects/${ops}/environments/${idOf("production")}/deployments`)).items.length === 0);
+  await bobAgain.ctx.close();
+
+  // another organization sees none of it
+  const carolAgain = await signIn(CAROL);
+  const paths = ["/environments", "/environments/" + idOf("staging"), "/incidents", "/incidents/new", "/incidents/" + incident.id, "/automation",
+    "/settings", "/trash", "/labels", first.slice(home.length)];
+  const answers = [];
+  for (const path of paths) answers.push((await carolAgain.page.goto(home + path)).status());
+  check("every project page is 404 for another organization", answers.every(status => status === 404), JSON.stringify(answers));
+  await carolAgain.ctx.close();
 }
 
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit
