@@ -618,9 +618,13 @@ The schema already has most of these tables; no code uses them yet.
         work. `docs/operations/migrations.md` now has tested steps.
       - Still open: a safe way to close an event that must not be replayed. With 12.4: a
         database disk alert, and monitoring in Kubernetes.
-- [ ] **14.5** README final form per brief section 35
+- [x] **14.5** README final form per brief section 35
       (Architecture -> Decisions -> Implementation -> Testing -> Security ->
       Observability -> Performance -> Chaos -> Production).
+      - Done 2026-11-30: from 2,533 to about 250 lines. The quick start was run exactly as
+        written. The details are in `docs/reference/`, and most of those pages have not been
+        checked since 9.4.
+      - New: `docs/known-gaps.md` and `docs/adr/README.md` (checked by `AdrIndexTest`).
 
 ---
 
