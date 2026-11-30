@@ -67,6 +67,7 @@ profile overrides hostnames and fan-out in `application-docker.yml`.
 | `NEXUS_OIDC_AUDIENCE` | `nexus-api` | Required `aud` on external tokens |
 | `NEXUS_OIDC_JWKS_URI` | empty | HTTPS (HTTP allowed only for loopback/compose) |
 | `NEXUS_MAIL_HOST` / `PORT` / `FROM` | `localhost` / `1025` / `Nexus <no-reply@nexus.local>` | SMTP relay |
+| `NEXUS_MAIL_USERNAME` / `PASSWORD` / `STARTTLS` | empty / empty / `false` | SMTP login and required TLS (ADR-019). A real relay needs all three |
 | `NEXUS_APP_BASE_URL` | `http://localhost:3000` | Base URL used in e-mail links |
 | `NEXUS_DB_CONNECTION_TIMEOUT_MS` | `3000` | Hikari connection timeout (pool of 10) |
 | `NEXUS_REDIS_HOST` / `PORT` | `localhost` / `6379` | Rate limits, cache bus, fan-out |

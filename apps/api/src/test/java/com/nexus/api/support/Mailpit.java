@@ -25,7 +25,7 @@ public final class Mailpit {
     private final HttpClient http = HttpClient.newHttpClient();
     private final ObjectMapper json = JsonMapper.builder().build();
 
-    Mailpit(String baseUrl) {
+    public Mailpit(String baseUrl) {
         this.baseUrl = baseUrl;
     }
 

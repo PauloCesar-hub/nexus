@@ -58,7 +58,15 @@ spring:
   mail:
     host: ${NEXUS_MAIL_HOST:localhost}
     port: ${NEXUS_MAIL_PORT:1025}
+    username: ${NEXUS_MAIL_USERNAME:}
+    password: ${NEXUS_MAIL_PASSWORD:}
     properties:
+      # Off for Mailpit. A real relay needs it (ADR-019): the mails carry single-use tokens, and a
+      # username above means a login. "required" makes a server without STARTTLS an error: never a
+      # silent fallback to plain text.
+      mail.smtp.starttls.enable: ${NEXUS_MAIL_STARTTLS:false}
+      mail.smtp.starttls.required: ${NEXUS_MAIL_STARTTLS:false}
+      mail.smtp.ssl.checkserveridentity: true
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
