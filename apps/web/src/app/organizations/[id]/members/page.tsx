@@ -5,9 +5,9 @@ import { ActionButton } from "@/lib/ActionButton";
 import { ChangeForm } from "@/lib/ChangeForm";
 import { DraftForm } from "@/lib/DraftForm";
 import { orPage } from "@/lib/load";
-import { organizationName } from "@/server/people";
 import { signedInApi } from "@/server/session";
-import { Avatar, Breadcrumbs } from "@/ui/parts";
+import { OrganizationHeader } from "@/ui/OrganizationHeader";
+import { Avatar } from "@/ui/parts";
 import { addMember, changeRole, removeMember } from "./actions";
 
 const ROLES = [
@@ -26,24 +26,20 @@ export default async function MembersPage({ params, searchParams }: {
   const { id } = await params;
   const { cursor } = await searchParams;
   const api = await signedInApi();
-  const [page, organization, mePage] = await Promise.all([
+  const [page, mePage] = await Promise.all([
     api.GET("/organizations/{organizationId}/members", {
       params: {
         path: { organizationId: id },
         query: { limit: 50, cursor: typeof cursor === "string" ? cursor : undefined },
       },
     }),
-    organizationName(api, id),
     api.GET("/me"),
   ]);
   const me = orPage(mePage);
   const members = orPage(page);
   return (
     <>
-      <Breadcrumbs items={[
-        { label: organization, href: `/projects?${new URLSearchParams({ org: id })}` },
-        { label: "Members" },
-      ]} />
+      <OrganizationHeader api={api} id={id} active="members" />
       <div className="page-head"><h1>Members</h1></div>
       <div className="box table-scroll">
         <table className="stack-table">

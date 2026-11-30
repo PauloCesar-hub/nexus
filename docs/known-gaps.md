@@ -8,9 +8,9 @@
 - **Nexus does not deploy anything.** Deployments use a simulated executor. The states, steps,
   rollback and cancellation are real and tested, but nothing connects to a deployment system
   (ADR-039).
-- **The web client covers only accounts, organizations, members (list and add), projects, issues,
-  labels (create, and put on issues), comments, notifications and a read-only dashboard.** Accounts means sign-up, e-mail confirmation and password reset. Everything else needs
-  the API, including changing a role, removing a member and managing who can see a private project.
+- **The web client covers almost all of the API** ([ADR-073](adr/ADR-073-web-management.md)). Metric
+  samples can be sent only through the API. Names and the team picker use the first 100 members of
+  the organization.
 - **Anyone who can reach the API can create an account.** There are no invitations, and nothing
   requires a confirmed e-mail.
 - **There is no list of active sessions** and no "log out everywhere" option.

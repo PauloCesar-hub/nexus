@@ -19,4 +19,6 @@ export const config = {
   secureCookies: process.env.NEXUS_WEB_INSECURE_COOKIES !== "true",
   /** One deadline for every call to the API. */
   apiTimeoutMs: 10_000,
+  /** Except the assistant: its model can take minutes (the API has its own deadlines, ADR-049). */
+  assistantTimeoutMs: 180_000,
 };

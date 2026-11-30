@@ -897,6 +897,100 @@ const bob = await signIn(BOB);
   await carolAgain.ctx.close();
 }
 
+// 7g. teams, audit log, assistant
+{
+  const page = alice.page;
+  await page.goto(WEB + "/dashboard?org=" + org.id);
+  const token = async () => (await alice.ctx.cookies()).find(c => c.name === "nx_at").value;
+  const get = async (path) => (await fetch(API + path, { headers: { Authorization: "Bearer " + await token() } })).json();
+  const home = WEB + "/organizations/" + org.id;
+
+  await page.goto(home + "/teams");
+  await page.fill("input[name=name]", "Platform"); await page.fill("input[name=slug]", "platform");
+  await Promise.all([page.waitForURL(/teams\/[0-9a-f-]{36}$/), page.click("button:text-is('Create team')")]);
+  const teamId = page.url().split("/").pop();
+  check("a new team opens", (await page.textContent("h1")).includes("Platform"));
+  const bobOption = page.locator("select[name=userId] option", { hasText: BOB });
+  await page.selectOption("select[name=userId]", await bobOption.getAttribute("value"));
+  await page.click("button:text-is('Add to the team')");
+  await page.waitForSelector(`.plain-list >> text=${BOB}`);
+  check("a person can be added, and is not offered again", await bobOption.count() === 0);
+  await page.locator("section.card", { hasText: "Details" }).locator("input[name=description]").fill("Runs <i>everything</i>");
+  await page.click("button:text-is('Save')");
+  await page.waitForSelector("p.muted:text-is('Runs <i>everything</i>')");
+  check("a team can be edited, and its text is plain text", (await get(`/organizations/${org.id}/teams/${teamId}`)).version >= 1);
+  await page.click(".plain-list button:text-is('Remove')");
+  await page.click(".plain-list button:text-is('Yes')");
+  await page.waitForSelector("text=No one yet");
+  await page.click("button:text-is('Archive team')");
+  await page.click(".danger-zone button:text-is('Yes')");
+  await page.waitForSelector("button:text-is('Restore team')");
+  check("a person can be removed and the team archived", (await get(`/organizations/${org.id}/teams/${teamId}`)).archived === true);
+
+  await page.goto(home + "/audit");
+  await page.waitForSelector(".audit-list");
+  const before = await page.locator(".audit-list .row").count();
+  const name = await page.locator(".audit-list .row-link").first().textContent();
+  await page.locator(".audit-list .row-link").first().click();
+  await page.waitForSelector("text=Clear the filters");
+  const names = await page.locator(".audit-list .row-link").allTextContents();
+  check("the audit log lists actions and filters by one", before > 5 && names.length > 0 && names.every(n => n === name), name);
+  // The page shows people's names, and in this test a name IS an e-mail: so check the log itself.
+  const log = [];
+  for (let next = ""; next !== null && log.length < 1_000;) {
+    const part = await get(`/organizations/${org.id}/audit-events?limit=100${next && "&cursor=" + encodeURIComponent(next)}`);
+    log.push(...part.items);
+    next = part.nextCursor ?? null;
+  }
+  check("the audit log holds no e-mail", log.length > 20 && !JSON.stringify(log).includes("@"), log.length + " entries");
+  const bobAgain = await signIn(BOB);
+  await bobAgain.page.goto(home + "/audit");
+  check("a plain member cannot see the audit log", (await bobAgain.page.textContent("main")).includes("Only owners and admins")
+    && await bobAgain.page.locator(".audit-list").count() === 0);
+  await bobAgain.ctx.close();
+  const carolAgain = await signIn(CAROL);
+  const answers = [];
+  for (const path of ["/members", "/teams", "/teams/" + teamId, "/audit", "/projects/new"]) answers.push((await carolAgain.page.goto(home + path)).status());
+  answers.push((await carolAgain.page.goto(WEB + `/projects/${PRJ}/assistant`)).status());
+  check("every organization page is 404 for another organization", answers.every(s => s === 404), JSON.stringify(answers));
+  await carolAgain.ctx.close();
+
+  // assistant: off by default in this environment
+  await page.goto(WEB + `/projects/${PRJ}/assistant`);
+  await page.fill("textarea[name=question]", "What is open?");
+  await page.click("button:text-is('Ask')");
+  await page.waitForSelector("text=The assistant is turned off");
+  check("a turned-off assistant says so and keeps the question", (await page.inputValue("textarea[name=question]")) === "What is open?");
+  // a hostile answer is text: nothing runs, links or loads
+  const outside = [];
+  page.on("request", r => { if (!r.url().startsWith(WEB)) outside.push(r.url()); });
+  const hostile = '<img src="https://evil.test/a.png" onerror="window.__pwned=1"><script>window.__pwned=1</script> ![x](https://evil.test/b.png) [click](https://evil.test)';
+  await page.route("**/assistant/ask", r => r.fulfill({ json: { answer: hostile, outcome: "ANSWERED", tools: ["search_issues"] } }));
+  await page.click("button:text-is('Ask')");
+  await page.waitForSelector(".answer");
+  await page.waitForTimeout(1_000);
+  check("a hostile answer is shown as plain text and loads nothing", (await page.textContent(".answer")) === hostile
+    && await page.locator(".answer *").count() === 0 && outside.length === 0 && !(await page.evaluate(() => window.__pwned)), JSON.stringify(outside));
+  await page.unroute("**/assistant/ask");
+  // a slow answer can be abandoned
+  await page.route("**/assistant/ask", () => {});
+  await page.fill("textarea[name=question]", "Slow one");
+  await page.click("button:text-is('Ask')");
+  await page.click("button:text-is('Stop waiting')");
+  await page.waitForSelector("text=You stopped waiting");
+  check("a slow answer can be abandoned", (await page.inputValue("textarea[name=question]")) === "Slow one");
+  await page.unroute("**/assistant/ask");
+  // other sites: the cookies are there, the Origin is not ours
+  const ask = (headers, data) => alice.ctx.request.post(WEB + `/projects/${PRJ}/assistant/ask`, { headers, data, maxRedirects: 0 });
+  const codes = [
+    (await ask({ "Content-Type": "application/json", Origin: "https://evil.test" }, '{"question":"x"}')).status(),
+    (await ask({ "Content-Type": "application/json" }, '{"question":"x"}')).status(),
+    (await ask({ "Content-Type": "text/plain", Origin: WEB }, '{"question":"x"}')).status(),
+    (await ask({ "Content-Type": "application/json", Origin: WEB }, JSON.stringify({ question: "x".repeat(50_000) }))).status(),
+  ];
+  check("questions from another site, without an origin, not JSON, or too big are refused", codes.join() === "403,403,415,413", codes.join());
+}
+
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit
 if (process.env.NEXUS_E2E_SKIP_RATE_LIMIT !== "true") {
   // The limiter is a weighted sliding window over clock-aligned minutes (ADR-035/037): it assumes

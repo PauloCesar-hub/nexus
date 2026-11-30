@@ -9,11 +9,11 @@ import { config } from "./config";
  *
  * - the destination is fixed by configuration; paths come from the typed operations;
  * - redirects are refused (a redirect could carry the token elsewhere);
- * - every call has a deadline;
+ * - every call has a deadline (longer only for the assistant, whose model is slow);
  * - the client's address is forwarded as ONE value (ADR-056): the API trusts it only
  *   from this server's address (NEXUS_TRUSTED_PROXIES).
  */
-export function nexusApi(accessToken: string | null, clientIp: string | null) {
+export function nexusApi(accessToken: string | null, clientIp: string | null, timeoutMs = config.apiTimeoutMs) {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (clientIp) headers["X-Forwarded-For"] = clientIp;
@@ -21,7 +21,7 @@ export function nexusApi(accessToken: string | null, clientIp: string | null) {
     baseUrl: config.apiOrigin,
     headers,
     fetch: (request: Request) =>
-      fetch(request, { redirect: "error", signal: AbortSignal.timeout(config.apiTimeoutMs), cache: "no-store" }),
+      fetch(request, { redirect: "error", signal: AbortSignal.timeout(timeoutMs), cache: "no-store" }),
   });
 }
 

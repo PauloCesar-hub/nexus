@@ -481,6 +481,9 @@ The schema already has most of these tables; no code uses them yet.
       endpoints over the projects the caller can see, index V34, API contract 1.2.0.
 - [x] **11.6** Notifications in the header, with an inbox page. Done 2026-11-30 (ADR-070):
       the background count never renews the session.
+- [x] **11.7** The rest of the API in the web client. Done 2026-11-30 (ADR-073): settings, roles,
+      trash, account, environments, simulated deployments, incidents, alert rules, automations,
+      teams, audit log and assistant.
 
 ## Phase 12 - Platform, delivery, hardening
 

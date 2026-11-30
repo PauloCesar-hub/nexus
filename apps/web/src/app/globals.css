@@ -209,6 +209,10 @@ td .avatar { margin-right: 8px; }
 .creator summary { cursor: pointer; font-weight: 600; color: var(--link); }
 .creator[open] summary { margin-bottom: 16px; }
 
+.assistant { max-width: 860px; }
+.answer-tools { padding: 8px 16px; font-size: 12px; border-top: 1px solid var(--soft-border); }
+.audit-list .row-meta { overflow-wrap: anywhere; }
+
 /* Notifications */
 .bell { position: relative; }
 .bell:hover { text-decoration: none; }

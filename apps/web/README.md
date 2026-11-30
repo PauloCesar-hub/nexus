@@ -1,7 +1,7 @@
 # apps/web - Nexus web client (ROADMAP Phase 11)
 
-Next.js 16 + React + TypeScript: accounts, organizations, members, projects,
-issues and comments, with light and dark themes. The look is ADR-068: plain CSS
+Next.js 16 + React + TypeScript. It covers almost all of the API (ADR-073), with
+light and dark themes. The look is ADR-068: plain CSS
 in `src/app/globals.css` and shared parts in `src/ui`, with no UI library. The API client is generated from the checked-in contract
 `docs/api/openapi.json` (ROADMAP 11.2). Design and security model: ADR-057.
 
