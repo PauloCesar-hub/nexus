@@ -6,6 +6,22 @@ projects and issues (ROADMAP 11.1). The API client is generated from the checked
 
 ## Run it locally
 
+**To use Nexus on your own machine,** run these from the repository root (they need Docker, JDK 25
+and Node 24 or later):
+
+```bash
+docker compose up -d postgres redis mailpit
+scripts/local-run.sh   # http://localhost:3000, Ctrl-C stops it
+```
+
+If you already have a local database, read [backup.md](../../docs/operations/backup.md) first.
+The script builds and runs the api and the web app. Both accept connections from this machine only,
+and the JWT secret is new on every start. Logs go to `~/nexus-logs`.
+
+**To develop,** run each part yourself. These commands listen on EVERY network interface, and the
+`dev` profile uses a public JWT secret. Add `SERVER_ADDRESS=127.0.0.1` to the first command and
+`HOSTNAME=127.0.0.1` to the last one on any network you do not trust:
+
 ```bash
 # 1. the API, trusting this app as its proxy (ADR-056)
 cd apps/api

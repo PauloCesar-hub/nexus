@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Builds and runs Nexus (api + web) on this machine only: http://localhost:3000. Ctrl-C stops both.
+# Start the databases first: docker compose up -d postgres redis mailpit
+#
+# Both servers listen on 127.0.0.1 only. The JWT secret is new on every start, so nothing known
+# can sign a token. A signed-in browser needs a new access token after a restart, and gets one
+# from its refresh token.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+logs="${NEXUS_LOCAL_LOGS:-$HOME/nexus-logs}"
+umask 077
+mkdir -p "$logs"
+
+# macOS: JAVA_HOME often points at another JDK, so look for 25 even when it is set.
+if [ -x /usr/libexec/java_home ] && found="$(/usr/libexec/java_home -v 25 2>/dev/null)"; then
+  export JAVA_HOME="$found"
+fi
+java="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+"$java" -version 2>&1 | grep -q 'version "25' || { echo "Nexus needs JDK 25. Set JAVA_HOME to it." >&2; exit 1; }
+for port in 8080 3000; do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    echo "Port $port is already in use. Is Nexus already running?" >&2
+    exit 1
+  fi
+done
+
+echo "Building (logs in $logs)..."
+(cd "$root/apps/api" && ./mvnw -q clean package -DskipTests) > "$logs/build.log" 2>&1 \
+  || { echo "The API build failed: $logs/build.log" >&2; exit 1; }
+(cd "$root/apps/web" && { [ -d node_modules ] || npm ci; } && npm run build) >> "$logs/build.log" 2>&1 \
+  || { echo "The web build failed: $logs/build.log" >&2; exit 1; }
+# A copy: a later build must not replace the file under a running JVM.
+cp "$root"/apps/api/target/nexus-api-*.jar "$logs/nexus-api.jar"
+
+api= web=
+trap 'kill $api $web 2>/dev/null || true; wait 2>/dev/null || true' EXIT
+trap 'exit 0' INT TERM
+
+(cd "$logs" && exec env SPRING_PROFILES_ACTIVE=local SERVER_ADDRESS=127.0.0.1 \
+  SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/nexus \
+  NEXUS_JWT_SECRET="$(openssl rand -hex 32)" NEXUS_APP_BASE_URL=http://localhost:3000 \
+  NEXUS_FORWARD_HEADERS=native NEXUS_TRUSTED_PROXIES='127\.0\.0\.1|0:0:0:0:0:0:0:1' \
+  "$java" -jar nexus-api.jar) > "$logs/api.log" 2>&1 &
+api=$!
+(cd "$root/apps/web" && exec env NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3000 \
+  NEXUS_API_URL=http://127.0.0.1:8080 NEXUS_WEB_INSECURE_COOKIES=true node server.mjs) > "$logs/web.log" 2>&1 &
+web=$!
+
+for _ in $(seq 1 90); do
+  kill -0 "$api" 2>/dev/null || { echo "The API stopped: $logs/api.log" >&2; exit 1; }
+  kill -0 "$web" 2>/dev/null || { echo "The web app stopped: $logs/web.log" >&2; exit 1; }
+  if curl -sf http://127.0.0.1:8080/actuator/health >/dev/null && curl -sf http://127.0.0.1:3000/healthz >/dev/null; then
+    echo "Nexus is ready: http://localhost:3000 (account e-mails: http://localhost:8025). Ctrl-C stops it."
+    while kill -0 "$api" 2>/dev/null && kill -0 "$web" 2>/dev/null; do sleep 2; done
+    echo "A server stopped. Logs: $logs" >&2
+    exit 1
+  fi
+  sleep 1
+done
+echo "Nexus did not become ready. Logs: $logs" >&2
+exit 1
