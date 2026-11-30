@@ -114,3 +114,47 @@ bulkheads. Each finding gets the one that removes its root cause, and no more.
   until it is contracted.
 - **A new best-effort Redis publish goes through `BestEffortRedisPublisher`.** A new background
   dependency logs its outages through `OutageLog`.
+
+## Amendment (2026-11-30, ROADMAP 14.4): dead events need their own signal
+
+**The gap.** `nexus.outbox.lag` leaves out dead events on purpose: they are not waiting for
+delivery. So when an event dies, **the lag improves**. Nothing else kept reporting it:
+- **`NexusDeadLetters`** only reads RabbitMQ queues, and messaging is off by default.
+- **`NexusEventDeliveryFailures`** needs failures that continue for 10 minutes, and it clears once
+  the failing events are dead. An unreadable event dies on its first attempt **without throwing an
+  error**, so it is not counted as a failure. This can happen after a rollback: the older version
+  does not know the newer event types.
+
+**Decision.**
+- **Gauge `nexus.outbox.dead`:** published by every role, like the lag. It is NaN while the
+  database cannot be read. Dead rows are never purged, so it stays above 0 until someone acts.
+- **Alert `NexusOutboxDeadEvents`:** fires when the gauge is above 0 for 1 minute (severity high).
+- **Index `idx_outbox_dead` (V31):** partial, and created `CONCURRENTLY`. The previous release
+  ignores it. With 500,000 delivered rows, the count took 16.9 ms with a parallel sequential scan
+  and 0.04 ms with the index. Each is a single run on a laptop.
+- **Replay** is a manual step with a runbook. Consumers remember handled events for 30 days
+  (ADR-028), so the runbook asks for approval before replaying older ones.
+
+**Verified.**
+- An integration test covers pending, delivered, dead and replayed events.
+- A promtool unit test, run by hand and not in CI, covers three cases: it fires on a dead event
+  while another instance reports NaN, and it stays quiet at 0 and when every value is NaN. It
+  failed when the threshold was changed to 5.
+- **From start to finish (2026-11-30):** the packaged application, the chaos lab's collector and
+  Prometheus with the repository's rules, in throwaway containers. Scraping and evaluation ran
+  every 5 s.
+  - The metric arrived as `nexus_outbox_dead`.
+  - An event of an unknown type died on its first attempt, and the failed-delivery query returned
+    no data. This confirms the gap.
+  - The alert fired 89 s after two events died, and cleared once none were left.
+  - The other event was replayed and delivered while the application was running.
+- **V31 failing half-way:** the recovery steps in `docs/operations/migrations.md` did not work, so
+  they were corrected. Dropping the invalid index is not enough. The failed row in
+  `flyway_schema_history` must be deleted too.
+- **V31 also exposed two problems in the tests.** Two test classes ran Flyway with its default
+  lock, so `CONCURRENTLY` waited forever. They also left `search_path` changed on pooled
+  connections. `support.TestFlyway` fixes both.
+- **Not verified:** no chaos experiment creates a dead event. The replay did not test that work
+  already done is skipped, because no consumer had recorded the event.
+
+**Open:** there is no safe way to close an event that must not be replayed.

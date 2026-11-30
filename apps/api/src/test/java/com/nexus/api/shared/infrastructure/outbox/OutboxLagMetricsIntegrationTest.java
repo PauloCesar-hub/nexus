@@ -46,6 +46,26 @@ class OutboxLagMetricsIntegrationTest extends AbstractPostgresIntegrationTest {
         }
     }
 
+    /** A dead event is invisible to the lag, so it needs its own gauge (ROADMAP 14.4). */
+    @Test
+    void onlyDeadEventsCountAsDeadUntilSomeoneHandlesThem() {
+        lag.refresh();
+        double before = meters.get("nexus.outbox.dead").gauge().value();   // other tests may leave dead rows
+        UUID pending = insert("now()", null, null);
+        UUID delivered = insert("now()", "now()", null);
+        UUID dead = insert("now()", null, "now()");
+        try {
+            lag.refresh();
+            assertThat(meters.get("nexus.outbox.dead").gauge().value()).isEqualTo(before + 1);
+
+            jdbc.update("UPDATE outbox_events SET dead_at = NULL, attempts = 0, available_at = now() WHERE id = ?", dead);
+            lag.refresh();
+            assertThat(meters.get("nexus.outbox.dead").gauge().value()).as("replayed").isEqualTo(before);
+        } finally {
+            jdbc.update("DELETE FROM outbox_events WHERE id IN (?, ?, ?)", pending, delivered, dead);
+        }
+    }
+
     private UUID insert(String createdAt, String publishedAt, String deadAt) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO outbox_events (id, event_type, payload, occurred_at, created_at, published_at, dead_at) "

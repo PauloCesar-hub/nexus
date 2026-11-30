@@ -108,8 +108,12 @@ export NEXUS_ALERTING_PROJECT_ID=<a project in it, e.g. "Platform">
 |---|---|
 | `nexus.outbox.lag` (seconds) | Age of the oldest event that is neither delivered nor dead. |
 | `NexusOutboxLagging` (lag > 60 s for 2 min) | The relay, the worker, the broker or a consumer is behind. |
+| `nexus.outbox.dead` | Outbox events that will never be delivered without someone's help. |
+| `NexusOutboxDeadEvents` (dead > 0 for 1 min) | Someone must fix the cause and replay them. |
 | `nexus.pubsub.dropped{listener}` | Best-effort Redis publishes (realtime, cache invalidation) dropped while Redis was unreachable. |
 | 503 `database_unavailable` | A transient database failure, including a full disk, never a 500. |
+
+**What to do for each alert:** see the [runbooks](runbooks.md).
 
 **`nexus.outbox.lag`.**
 - Every role publishes it, so a dead worker still raises the alert.

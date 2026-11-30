@@ -82,8 +82,65 @@ instances stopped.
   - With Flyway's default lock, held in an open transaction,
     `CREATE INDEX CONCURRENTLY` waits for Flyway itself and never finishes.
   - A test shows it fails with the default and passes with ours.
-- **A failed `CREATE INDEX CONCURRENTLY` leaves an INVALID index.** Drop it
-  (`DROP INDEX CONCURRENTLY ix_name`), then re-run.
+- **A failed `CREATE INDEX CONCURRENTLY` stops the new version from starting until someone fixes
+  it.** See [below](#when-create-index-concurrently-fails).
+
+### When CREATE INDEX CONCURRENTLY fails
+
+It waits for open transactions that could affect the index. If one lasts longer than
+`lock_timeout` (5 s), the migration fails and leaves **two** things behind:
+- an **INVALID index**;
+- a **failed row in `flyway_schema_history`**. Until it is removed, every start of the new version
+  stops with `Detected failed migration to version N`, even after the index is dropped.
+
+**Before the deployment,** look for long transactions:
+
+```sql
+SELECT pid, state, now() - xact_start AS age, left(query, 60) AS query
+FROM pg_stat_activity
+WHERE datname = current_database() AND now() - xact_start > interval '5 seconds'
+ORDER BY xact_start;
+```
+
+**To recover:**
+
+1. **Stop the rollout,** so that no instance starts during the repair. Wait for the long
+   transaction to finish, or ask its owner to end it.
+2. **Confirm what failed.** Continue only if both are true:
+   - the failed version is the one you expect;
+   - its file contains **only** the `CREATE INDEX CONCURRENTLY`. Any other migration may have
+     left partial changes.
+
+   ```sql
+   SELECT version, description, success FROM flyway_schema_history WHERE NOT success;
+   SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
+   ```
+
+3. **Drop the invalid index, then delete only that failed row.** This is the V31 example. Run
+   each statement on its own, because `DROP INDEX CONCURRENTLY` cannot run in a transaction:
+
+   ```sql
+   DROP INDEX CONCURRENTLY IF EXISTS idx_outbox_dead;
+   DELETE FROM flyway_schema_history WHERE version = '31' AND NOT success;   -- must be DELETE 1
+   ```
+
+4. **Resume the rollout.** The migration runs again. Check that the index is valid.
+
+**Never delete a row with `success = true`.** Do not run a general `flyway repair` instead: it can
+also change the checksums of other migrations and hide an edited file.
+
+**Tested on 2026-11-30** with the packaged application and V31, on a throwaway database:
+
+| Step | Result |
+|---|---|
+| Start with a write transaction open | The application exits with `lock timeout`. The index is invalid and the V31 row is failed |
+| Restart after that transaction ends, with nothing cleaned up | Exits: `Detected failed migration` |
+| Restart after dropping **only the index** (what this page used to say) | Exits with the same error |
+| Restart after also deleting the failed row | **Starts.** V31 succeeds and the index is valid |
+
+**Not tested:** whether the **previous** version can restart while the failed row is there. Until
+that is known, treat the repair as urgent, even if the old pods are still running. The Kubernetes
+rollout steps were not tested either.
 
 ## Backfills
 

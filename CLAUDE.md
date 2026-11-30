@@ -239,7 +239,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V31__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V32__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Zero downtime (ADR-060, docs/operations/migrations.md): release N-1 must run on
   schema N - expand/contract, never rename/retype/drop in place; indexes on
@@ -247,6 +247,9 @@ if you change a rule here, change the test.
   `VALIDATE`. `MigrationSafetyTest` lints every migration after V30; an exception
   is an in-file `-- migration-safety: allow <rule> -- <reason>`. Flyway runs with
   `lock_timeout` on its OWN connections (never the app pool).
+  A test that migrates its own schema uses `support.TestFlyway`: Flyway's default lock hangs
+  forever on `CONCURRENTLY`. Never run `SET search_path` on a pooled connection: it goes back to
+  the pool that way.
   Every table: constraints, FKs, indexes, `version` where concurrently edited.
 - API contract (ADR-051): `docs/api/openapi.json` is checked in CI against the
   generated spec. Any API change: bump `nexus.api.version` (MAJOR if an
@@ -408,7 +411,11 @@ if you change a rule here, change the test.
     (expand/contract).
   - **A dependency outage is logged once** (`OutageLog`: WARN at the start, INFO at the end),
     never per operation.
-  - **`nexus.outbox.lag` runs on every role:** an alert about the worker must not depend on it.
+  - **`nexus.outbox.lag` and `nexus.outbox.dead` run on every role:** an alert about the worker
+    must not depend on it. Dead events are not lag, so they have their own alert.
+  - **Every alert has a runbook section** (`docs/operations/runbooks.md`, checked by
+    `AlertRunbooksTest`). Say which commands were tested. A chaos post-mortem in
+    `docs/incidents/` must say that it was an exercise.
   - **The Ingress keeps `proxy-connect-timeout: "1"`** (`policy.py`).
 - Kubernetes (ADR-062, infrastructure/kubernetes): change the manifests only together with
   `test/policy.py` + `test/kind-e2e.sh` (CI "Kubernetes (kind)"). The namespace enforces Pod

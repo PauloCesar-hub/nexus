@@ -12,6 +12,7 @@ groups:
         labels:
           severity: critical
         annotations:
+          runbook: docs/operations/runbooks.md#nexushigherrorrate
           summary: More than 5% of API requests fail with a 5xx
 
       - alert: NexusHighLatency
@@ -22,6 +23,7 @@ groups:
         labels:
           severity: warning
         annotations:
+          runbook: docs/operations/runbooks.md#nexushighlatency
           summary: API p95 latency above 1 s
 
       - alert: NexusDeadLetters
@@ -30,6 +32,7 @@ groups:
         labels:
           severity: high
         annotations:
+          runbook: docs/operations/runbooks.md#nexusdeadletters
           summary: "{{ $labels.queue }} holds events that failed every retry - a human must look"
 
       - alert: NexusConnectionPoolSaturated
@@ -38,6 +41,7 @@ groups:
         labels:
           severity: warning
         annotations:
+          runbook: docs/operations/runbooks.md#nexusconnectionpoolsaturated
           summary: Requests wait for a database connection
 
       - alert: NexusEventDeliveryFailures
@@ -46,6 +50,7 @@ groups:
         labels:
           severity: warning
         annotations:
+          runbook: docs/operations/runbooks.md#nexuseventdeliveryfailures
           summary: Event deliveries keep failing (retries, then the DLQ)
 
       # ADR-066 (chaos F5): a dead worker, a dead broker or stuck consumers were invisible. Every
@@ -56,7 +61,19 @@ groups:
         labels:
           severity: high
         annotations:
+          runbook: docs/operations/runbooks.md#nexusoutboxlagging
           summary: Events wait more than 60 s for delivery (worker, broker or consumers)
+
+      # ROADMAP 14.4: an event the relay gave up on leaves the lag, and nothing else reported it.
+      # NexusDeadLetters covers only RabbitMQ, which is off by default.
+      - alert: NexusOutboxDeadEvents
+        expr: max(nexus_outbox_dead{job="nexus-api"}) > 0
+        for: 1m
+        labels:
+          severity: high
+        annotations:
+          runbook: docs/operations/runbooks.md#nexusoutboxdeadevents
+          summary: The outbox holds events that will never be delivered - a human must look
 
       - alert: NexusTargetDown
         expr: up == 0
@@ -64,4 +81,5 @@ groups:
         labels:
           severity: critical
         annotations:
+          runbook: docs/operations/runbooks.md#nexustargetdown
           summary: "{{ $labels.job }} is not being scraped"

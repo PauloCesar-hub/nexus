@@ -606,8 +606,18 @@ The schema already has most of these tables; no code uses them yet.
       - Open risks, each needing a decision: no row-level security (R1), no Redis password or
         TLS (R2), unrestricted egress (R3), the app uses the database owner's account (R4), and
         no purge of old refresh tokens and login throttles (R10).
-- [ ] **14.4** `docs/operations/` runbooks; `docs/incidents/` post-mortems
+- [x] **14.4** `docs/operations/` runbooks; `docs/incidents/` post-mortems
       from chaos runs; `docs/performance/` load-test reports.
+      - Done 2026-11-30: a runbook for every alert (`docs/operations/runbooks.md`, checked by
+        `AlertRunbooksTest`) and three post-mortems, marked as exercises. The load reports are
+        from 13.1 and 13.2.
+      - Found while writing the runbooks: no alert reported dead outbox events. Added
+        `nexus.outbox.dead`, `NexusOutboxDeadEvents` and V31 (ADR-066 amendment). The alert
+        fired in an end-to-end test.
+      - Also found: the documented recovery for a failed `CREATE INDEX CONCURRENTLY` did not
+        work. `docs/operations/migrations.md` now has tested steps.
+      - Still open: a safe way to close an event that must not be replayed. With 12.4: a
+        database disk alert, and monitoring in Kubernetes.
 - [ ] **14.5** README final form per brief section 35
       (Architecture -> Decisions -> Implementation -> Testing -> Security ->
       Observability -> Performance -> Chaos -> Production).

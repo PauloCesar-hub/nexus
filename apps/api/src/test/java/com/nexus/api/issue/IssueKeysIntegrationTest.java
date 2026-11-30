@@ -5,10 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.nexus.api.support.AbstractPostgresIntegrationTest;
+import com.nexus.api.support.TestFlyway;
 import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -112,10 +113,10 @@ class IssueKeysIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void migrationNumbersExistingIssuesPerProjectInCreationOrder() {
         String schema = "v10_check_" + System.nanoTime();
-        JdbcTemplate j = new JdbcTemplate(dataSource);
+        SingleConnectionDataSource own = TestFlyway.connection(infrastructureProperties(), schema);
+        JdbcTemplate j = new JdbcTemplate(own);
         try {
-            Flyway.configure().dataSource(dataSource).schemas(schema).target("9").load().migrate();
-            j.execute("SET search_path TO " + schema);
+            TestFlyway.configure(dataSource, schema).target("9").load().migrate();
             j.update("INSERT INTO users (id, email, password_hash, display_name) VALUES "
                     + "('00000000-0000-0000-0000-000000000001', 'o@example.com', 'x', 'O')");
             j.update("INSERT INTO organizations (id, name, slug) VALUES ('00000000-0000-0000-0000-000000000002', 'O', 'o-org')");
@@ -129,7 +130,7 @@ class IssueKeysIntegrationTest extends AbstractPostgresIntegrationTest {
                         "00000000-0000-0000-0000-00000000000" + row[0], row[1]);
             }
 
-            Flyway.configure().dataSource(dataSource).schemas(schema).load().migrate();
+            TestFlyway.configure(dataSource, schema).load().migrate();
 
             assertThat(j.queryForList("SELECT number FROM issues WHERE project_id = "
                     + "'00000000-0000-0000-0000-00000000000a' ORDER BY created_at", Integer.class)).containsExactly(1, 2, 3);
@@ -137,9 +138,9 @@ class IssueKeysIntegrationTest extends AbstractPostgresIntegrationTest {
                     .isEqualTo(4);
             assertThat(j.queryForObject("SELECT next_issue_number FROM projects WHERE key = 'BBB'", Integer.class))
                     .isEqualTo(2);
-            j.execute("SET search_path TO public");
         } finally {
             j.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            own.destroy();
         }
     }
 
