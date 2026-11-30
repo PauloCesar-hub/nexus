@@ -52,4 +52,5 @@ The [threat model](security/threat-model.md#residual-risks) lists every remainin
 - **Most of the [reference pages](reference/README.md) have not been checked since roadmap 9.4.**
 - **ADR-024 gives an old number of audit event types.** The code is right.
 - **`application.yml` still says `milestone: sprint-0-engineering-foundation`.**
-- **The learning notes cover only a few topics** (ROADMAP 14.1).
+- **The learning notes were written afterwards, from project records.** Their "Your turn"
+  questions are unanswered on purpose.
