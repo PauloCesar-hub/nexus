@@ -106,6 +106,7 @@ class Lab:
         eventually(lambda: docker("exec", self.names["rabbit"], "rabbitmq-diagnostics", "-q", "check_running"))
         common = (
             "-e", "SPRING_PROFILES_ACTIVE=staging",
+            "-e", "NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true",  # throwaway containers (ADR-072)
             "-e", f"SPRING_DATASOURCE_URL=jdbc:postgresql://{self.names['db']}:5432/nexus",
             "-e", "SPRING_DATASOURCE_USERNAME=nexus", "-e", f"SPRING_DATASOURCE_PASSWORD={self.password}",
             "-e", f"NEXUS_JWT_SECRET={self.jwt}", "-e", f"NEXUS_MAIL_HOST={self.names['mail']}",

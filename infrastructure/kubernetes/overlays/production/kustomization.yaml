@@ -3,7 +3,9 @@
 # database/cache/SMTP endpoints); 12.4 (Terraform) provides them for AWS.
 #
 # Out of band, never committed (README.md):
-#   - Secret nexus-secrets: NEXUS_JWT_SECRET, SPRING_DATASOURCE_PASSWORD
+#   - Secret nexus-secrets: NEXUS_JWT_SECRET, SPRING_DATASOURCE_PASSWORD, NEXUS_REDIS_PASSWORD
+#   - ConfigMap nexus-datastore-ca: ca.crt, the authority that signed the database's and the
+#     cache's certificates (docs/operations/data-stores.md)
 #   - Secret ghcr-pull: a docker-registry secret able to read the (private) GHCR packages
 # Images: release/ is GENERATED from a publish run's release.json (test/set-release.sh) and
 # pins both images by digest (ADR-061).
@@ -16,8 +18,12 @@ components:
 patches:
   - target: { kind: ConfigMap, name: nexus-config }
     patch: |-
-      - { op: replace, path: /data/SPRING_DATASOURCE_URL, value: 'jdbc:postgresql://nexus-db.internal.example.com:5432/nexus?sslmode=verify-full' }
+      - { op: replace, path: /data/SPRING_DATASOURCE_URL, value: 'jdbc:postgresql://nexus-db.internal.example.com:5432/nexus?sslmode=verify-full&sslrootcert=/etc/nexus/ca/ca.crt' }
       - { op: replace, path: /data/NEXUS_REDIS_HOST, value: nexus-cache.internal.example.com }
+      # Verified TLS to Redis, trusting the same authority (ADR-072).
+      - { op: add, path: /data/NEXUS_REDIS_TLS, value: "true" }
+      - { op: add, path: /data/SPRING_DATA_REDIS_SSL_BUNDLE, value: datastores }
+      - { op: add, path: /data/SPRING_SSL_BUNDLE_PEM_DATASTORES_TRUSTSTORE_CERTIFICATE, value: 'file:/etc/nexus/ca/ca.crt' }
       - { op: replace, path: /data/NEXUS_MAIL_HOST, value: smtp.internal.example.com }
       - { op: replace, path: /data/NEXUS_MAIL_PORT, value: "587" }
       # The cluster's POD network (the web pods and the ingress controller connect from it).
@@ -38,3 +44,16 @@ patches:
   - target: { kind: Deployment }
     patch: |-
       - { op: add, path: /spec/template/spec/imagePullSecrets, value: [{ name: ghcr-pull }] }
+  - target: { kind: Deployment, name: "nexus-api|nexus-worker" }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: NEXUS_REDIS_PASSWORD
+          valueFrom: { secretKeyRef: { name: nexus-secrets, key: NEXUS_REDIS_PASSWORD } }
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: { name: datastore-ca, mountPath: /etc/nexus/ca, readOnly: true }
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: { name: datastore-ca, configMap: { name: nexus-datastore-ca } }

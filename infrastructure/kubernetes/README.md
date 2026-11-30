@@ -53,7 +53,10 @@ Cache invalidation and rate limits follow it. The policy test fails if it is
 ```bash
 kubectl -n nexus create secret generic nexus-secrets \
   --from-literal=NEXUS_JWT_SECRET="$(openssl rand -hex 32)" \
-  --from-literal=SPRING_DATASOURCE_PASSWORD='<the database password>'
+  --from-literal=SPRING_DATASOURCE_PASSWORD='<the database password>' \
+  --from-literal=NEXUS_REDIS_PASSWORD='<the Redis password>'   # production only
+# production only: the authority that signed the database's and Redis's certificates (public)
+kubectl -n nexus create configmap nexus-datastore-ca --from-file=ca.crt='<certificate file>'
 # production only: pull access to the private GHCR packages
 kubectl -n nexus create secret docker-registry ghcr-pull --docker-server=ghcr.io \
   --docker-username=<user> --docker-password=<token with read:packages>
@@ -72,6 +75,9 @@ infrastructure/kubernetes/test/set-release.sh release.json   # from a "Publish i
 kubectl apply -k infrastructure/kubernetes/overlays/production
 kubectl -n nexus rollout status deployment/nexus-api deployment/nexus-worker deployment/nexus-web
 ```
+
+**Nexus refuses to start without verified TLS and passwords** for PostgreSQL and Redis (ADR-072,
+[guide](../../docs/operations/data-stores.md)).
 
 Before the first deploy, replace the example values in
 `overlays/production/kustomization.yaml`:

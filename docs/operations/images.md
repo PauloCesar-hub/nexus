@@ -78,6 +78,7 @@ docker run -d --name nx-e2e-pg --network nx-e2e -e POSTGRES_DB=nexus -e POSTGRES
   -e POSTGRES_PASSWORD=e2e_only pgvector/pgvector:0.8.1-pg16
 docker run -d --name nx-e2e-api --network nx-e2e --ip 172.31.77.10 -p 127.0.0.1:18080:8080 \
   -e SPRING_DATASOURCE_URL=jdbc:postgresql://nx-e2e-pg:5432/nexus -e SPRING_DATASOURCE_PASSWORD=e2e_only \
+  -e NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true \
   -e NEXUS_JWT_SECRET=$(openssl rand -hex 32) -e NEXUS_FORWARD_HEADERS=native \
   -e 'NEXUS_TRUSTED_PROXIES=172\.31\.77\.20' nexus-api:e2e
 docker run -d --name nx-e2e-web --network nx-e2e --ip 172.31.77.20 -p 127.0.0.1:13000:3000 \

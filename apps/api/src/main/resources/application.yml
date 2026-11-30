@@ -38,6 +38,9 @@ spring:
     redis:
       host: ${NEXUS_REDIS_HOST:localhost}
       port: ${NEXUS_REDIS_PORT:6379}
+      password: ${NEXUS_REDIS_PASSWORD:}
+      ssl:
+        enabled: ${NEXUS_REDIS_TLS:false}   # checked at startup (ADR-072); a private CA: docs/operations/data-stores.md
       timeout: 2s
       connect-timeout: 2s
   rabbitmq:
@@ -271,6 +274,9 @@ nexus:
   app:
     base-url: ${NEXUS_APP_BASE_URL:http://localhost:3000}
   security:
+    # ADR-072: outside pure dev/test profiles, the API refuses to start unless PostgreSQL and Redis
+    # have a password and verified TLS. true = a local stack or a lab, never real data.
+    allow-unprotected-data-stores: ${NEXUS_ALLOW_UNPROTECTED_DATA_STORES:false}
     jwt:
       # DEV ONLY. This default is committed to source control on purpose so
       # the explicit dev profile works out of the box locally - it must

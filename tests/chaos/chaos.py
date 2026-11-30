@@ -131,6 +131,7 @@ class Lab:
     def api_env(self, instance):
         env = {
             "SPRING_PROFILES_ACTIVE": "chaos,otel",
+            "NEXUS_ALLOW_UNPROTECTED_DATA_STORES": "true",  # throwaway containers (ADR-072)
             "SPRING_DATASOURCE_URL": "jdbc:postgresql://db:5432/nexus",
             "SPRING_DATASOURCE_USERNAME": "nexus",
             "SPRING_DATASOURCE_PASSWORD": self.secret,

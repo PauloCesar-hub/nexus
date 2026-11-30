@@ -18,6 +18,8 @@ patches:
     patch: |-
       - { op: replace, path: /data/NEXUS_TRUSTED_PROXIES, value: '10\.244\.\d{1,3}\.\d{1,3}' }
       - { op: replace, path: /data/NEXUS_APP_BASE_URL, value: 'http://web.localhost:8088' }
+      # TEST-ONLY Postgres and Redis, without TLS (ADR-072). policy.py refuses this in production.
+      - { op: add, path: /data/NEXUS_ALLOW_UNPROTECTED_DATA_STORES, value: "true" }
   - target: { kind: Ingress, name: nexus }
     patch: |-
       - { op: add, path: /spec/ingressClassName, value: contour }

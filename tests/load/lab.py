@@ -80,6 +80,7 @@ class Lab:
     def api_env(self):
         env = {
             "SPRING_PROFILES_ACTIVE": "load",
+            "NEXUS_ALLOW_UNPROTECTED_DATA_STORES": "true",  # throwaway containers (ADR-072)
             "SPRING_DATASOURCE_URL": f"jdbc:postgresql://{self.names['db']}:5432/nexus",
             "SPRING_DATASOURCE_USERNAME": "nexus",
             "SPRING_DATASOURCE_PASSWORD": self.db_password,

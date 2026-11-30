@@ -34,14 +34,18 @@ final class RateLimitRedis implements DisposableBean {
 
     RateLimitRedis(LettuceConnectionFactory shared, Duration timeout) {
         RedisStandaloneConfiguration target = shared.getStandaloneConfiguration();
+        ClientOptions.Builder options = ClientOptions.builder()
+                .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
+                .socketOptions(SocketOptions.builder().connectTimeout(timeout).build())
+                .timeoutOptions(TimeoutOptions.enabled(timeout));
+        // The authorities the shared connection trusts (ADR-072). Without them, a private CA works for
+        // everything except the rate limits, which then silently count per instance.
+        shared.getClientConfiguration().getClientOptions().map(ClientOptions::getSslOptions)
+                .ifPresent(options::sslOptions);
         LettuceClientConfiguration.LettuceClientConfigurationBuilder client = LettuceClientConfiguration.builder()
                 .commandTimeout(timeout)
                 .shutdownTimeout(Duration.ZERO)
-                .clientOptions(ClientOptions.builder()
-                        .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
-                        .socketOptions(SocketOptions.builder().connectTimeout(timeout).build())
-                        .timeoutOptions(TimeoutOptions.enabled(timeout))
-                        .build());
+                .clientOptions(options.build());
         if (shared.isUseSsl()) {
             client.useSsl();
         }

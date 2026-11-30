@@ -9,6 +9,7 @@ export NEXUS_JWT_SECRET="$(openssl rand -base64 48)"
 NEXUS_SPRING_PROFILES=docker,otel docker compose --profile app up -d
 
 # 2b. ...or from the IDE / a shell
+NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true \
 NEXUS_OTEL_COLLECTOR=localhost NEXUS_JWT_SECRET="$(openssl rand -base64 48)" \
   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,otel
 ```

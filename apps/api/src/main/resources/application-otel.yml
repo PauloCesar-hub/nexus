@@ -4,7 +4,8 @@
 #   compose:  NEXUS_SPRING_PROFILES=docker,otel docker compose --profile app --profile observability up -d
 #   IDE:      --spring.profiles.active=dev,otel  (NEXUS_OTEL_COLLECTOR=localhost)
 # With `otel` the development JWT secret is REFUSED (JwtSecretGuard: only pure dev/test may use it):
-# set NEXUS_JWT_SECRET (>= 32 random bytes) even locally.
+# set NEXUS_JWT_SECRET (>= 32 random bytes) even locally. Locally it also needs
+# NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true (ADR-072).
 nexus:
   otel:
     collector: ${NEXUS_OTEL_COLLECTOR:otel-collector}

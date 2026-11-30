@@ -14,7 +14,7 @@ way they are, `README.md` for the vision.
   (the owner's decision): React, plain CSS variables in `globals.css`, shared parts in
   `src/ui`, text in English. No UI library, external font or CDN without a new ADR.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-072; 067 is taken by `prototype/r1-rls`), listed in
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-073; 067 is taken by `prototype/r1-rls`), listed in
   `docs/adr/README.md` (`AdrIndexTest`). The README stays short: details go in `docs/reference/`,
   and anything missing goes in `docs/known-gaps.md`.
 - Be honest about what was verified. "Compiled and tests passed" and "looks
@@ -334,6 +334,10 @@ if you change a rule here, change the test.
   session (another pair, same family). Never widen the window or the bound casually; anything that changes credentials or disables
   the account calls `RefreshTokens.revokeAll`. Failures inside the refresh
   transaction are RETURNED (revocations must commit), thrown only after.
+- Data stores (ADR-072): `DataStoreTransportGuard` refuses to start without verified TLS and a
+  password for PostgreSQL and Redis, BEFORE any bean exists. A new way to configure either one
+  must be added to it. Never use `sslmode=require`. A new Redis connection copies the shared
+  one's SSL options. `NEXUS_ALLOW_UNPROTECTED_DATA_STORES` is for local stacks and labs only.
 - Cleanup of security state (ADR-071): delete a row only when it can no longer change an answer.
   Refresh tokens go by `family_expires_at`, NEVER `expires_at` (an expired, rotated token still
   reveals theft). Throttles go only after their window. The one-day `MARGIN` is never a setting.

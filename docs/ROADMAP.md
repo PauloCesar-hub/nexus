@@ -617,6 +617,7 @@ The schema already has most of these tables; no code uses them yet.
         TLS (R2), unrestricted egress (R3), the app uses the database owner's account (R4), and
         no purge of old refresh tokens and login throttles (R10). Those two are purged since
         2026-11-30 (ADR-071). R10 now covers only old account link tokens.
+        R2 is reduced since 2026-11-30 (ADR-072): only RabbitMQ is left.
 - [x] **14.4** `docs/operations/` runbooks; `docs/incidents/` post-mortems
       from chaos runs; `docs/performance/` load-test reports.
       - Done 2026-11-30: a runbook for every alert (`docs/operations/runbooks.md`, checked by

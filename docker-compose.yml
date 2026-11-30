@@ -100,6 +100,7 @@ services:
       # add `otel` (and --profile observability) to export traces, metrics and logs (ADR-045)
       SPRING_PROFILES_ACTIVE: ${NEXUS_SPRING_PROFILES:-docker}
       NEXUS_JWT_SECRET: ${NEXUS_JWT_SECRET:-}   # empty = the API refuses to boot (ADR-009)
+      NEXUS_ALLOW_UNPROTECTED_DATA_STORES: "true"   # local only: plain Postgres and Redis (ADR-072)
       NEXUS_RUNTIME_ROLES: api
       NEXUS_MESSAGING_ENABLED: ${NEXUS_MESSAGING_ENABLED:-false}
       # ROADMAP 9.4 / ADR-047: the operations project that platform alerts open incidents in.

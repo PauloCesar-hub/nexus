@@ -80,3 +80,4 @@ missing from this list.
 | [069](ADR-069-organization-overviews.md) | Organization overviews: one source of visibility, one read per context |
 | [070](ADR-070-web-notifications.md) | Notifications in the web client: a background count that never renews the session |
 | [071](ADR-071-expired-credential-cleanup.md) | Expired credentials are deleted only when they can no longer change an answer |
+| [072](ADR-072-protected-data-stores.md) | PostgreSQL and Redis need verified TLS and a password, or Nexus does not start |

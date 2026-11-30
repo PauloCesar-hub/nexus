@@ -63,6 +63,8 @@ profile overrides hostnames and fan-out in `application-docker.yml`.
 |---|---|---|
 | `NEXUS_JWT_SECRET` | dev-only value | **Required** outside `dev`/`test`, at least 32 bytes |
 | `NEXUS_JWT_EXPIRATION_MINUTES` | `15` | Access-token lifetime |
+| `NEXUS_REDIS_PASSWORD` / `NEXUS_REDIS_TLS` | empty / `false` | Both required outside dev/test profiles if Redis is used ([guide](../operations/data-stores.md)) |
+| `NEXUS_ALLOW_UNPROTECTED_DATA_STORES` | `false` | Starts without protected PostgreSQL and Redis. Local stacks and labs only |
 | `NEXUS_OIDC_ISSUER` | empty | Enables external OIDC when set |
 | `NEXUS_OIDC_AUDIENCE` | `nexus-api` | Required `aud` on external tokens |
 | `NEXUS_OIDC_JWKS_URI` | empty | HTTPS (HTTP allowed only for loopback/compose) |

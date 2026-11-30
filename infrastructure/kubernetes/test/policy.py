@@ -125,6 +125,24 @@ def check(items, overlay):
         if data.get("SPRING_PROFILES_ACTIVE", "") in ("", "dev", "test", "dev,test"):
             err(config, "SPRING_PROFILES_ACTIVE must not be dev/test (the dev JWT secret would be accepted)")
 
+        # 5b. Verified TLS to PostgreSQL and Redis, with passwords (ADR-072, threat model R2). The API
+        # refuses to start otherwise, so nothing may switch that check off outside the kind cluster.
+        if overlay != "kind":
+            flag = re.compile(r"ALLOW_?UNPROTECTED_?DATA_?STORES", re.I)
+            for obj in items:
+                if flag.search(json.dumps(obj.get("data", {}))) or flag.search(json.dumps(pod_spec(obj) or {})):
+                    err(obj, "must not allow unprotected data stores")
+            if "sslmode=verify-full" not in data.get("SPRING_DATASOURCE_URL", ""):
+                err(config, "SPRING_DATASOURCE_URL must use sslmode=verify-full")
+            if data.get("NEXUS_REDIS_TLS") != "true":
+                err(config, "NEXUS_REDIS_TLS must be true")
+            for name in ("nexus-api", "nexus-worker"):
+                env = by_kind["Deployment"][name]["spec"]["template"]["spec"]["containers"][0].get("env", [])
+                secret = next((e.get("valueFrom", {}).get("secretKeyRef") for e in env
+                               if e["name"] == "NEXUS_REDIS_PASSWORD"), None)
+                if not secret:
+                    errors.append(f"Deployment/{name}: NEXUS_REDIS_PASSWORD must come from a Secret")
+
     # 6. Deny-by-default network: it is what makes trusting the pod network for XFF safe.
     policies = by_kind.get("NetworkPolicy", {})
     deny = policies.get("default-deny-ingress")

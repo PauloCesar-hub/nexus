@@ -46,7 +46,8 @@ The [threat model](security/threat-model.md#residual-risks) lists every remainin
 **open**, with no decision yet or with work still to do:
 
 - **R1:** PostgreSQL does not separate tenants. Only the application does.
-- **R2:** nothing here sets a Redis password, or TLS for PostgreSQL and Redis.
+- **R2 (reduced):** RabbitMQ has no TLS setting. PostgreSQL and Redis are protected
+  ([ADR-072](adr/ADR-072-protected-data-stores.md)).
 - **R3:** pods can connect to any destination.
 - **R4:** the application uses the database owner's account, which can remove the audit trail's
   protection.

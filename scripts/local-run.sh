@@ -52,6 +52,7 @@ trap 'kill $api $web 2>/dev/null || true; wait 2>/dev/null || true' EXIT
 trap 'exit 0' INT TERM
 
 (cd "$logs" && exec env SPRING_PROFILES_ACTIVE="$profiles" NEXUS_OTEL_COLLECTOR=127.0.0.1 SERVER_ADDRESS=127.0.0.1 \
+  NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true \
   SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/nexus \
   NEXUS_JWT_SECRET="$(openssl rand -hex 32)" NEXUS_APP_BASE_URL=http://localhost:3000 \
   NEXUS_FORWARD_HEADERS=native NEXUS_TRUSTED_PROXIES='127\.0\.0\.1|0:0:0:0:0:0:0:1' \
