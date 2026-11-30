@@ -14,7 +14,7 @@ way they are, `README.md` for the vision.
   (the owner's decision): React, plain CSS variables in `globals.css`, shared parts in
   `src/ui`, text in English. No UI library, external font or CDN without a new ADR.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-071; 067 is taken by `prototype/r1-rls`), listed in
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-072; 067 is taken by `prototype/r1-rls`), listed in
   `docs/adr/README.md` (`AdrIndexTest`). The README stays short: details go in `docs/reference/`,
   and anything missing goes in `docs/known-gaps.md`.
 - Be honest about what was verified. "Compiled and tests passed" and "looks
@@ -250,7 +250,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V35__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V36__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Zero downtime (ADR-060, docs/operations/migrations.md): release N-1 must run on
   schema N - expand/contract, never rename/retype/drop in place; indexes on
@@ -334,6 +334,10 @@ if you change a rule here, change the test.
   session (another pair, same family). Never widen the window or the bound casually; anything that changes credentials or disables
   the account calls `RefreshTokens.revokeAll`. Failures inside the refresh
   transaction are RETURNED (revocations must commit), thrown only after.
+- Cleanup of security state (ADR-071): delete a row only when it can no longer change an answer.
+  Refresh tokens go by `family_expires_at`, NEVER `expires_at` (an expired, rotated token still
+  reveals theft). Throttles go only after their window. The one-day `MARGIN` is never a setting.
+  Every scheduled job shares ONE thread with the outbox relay: limit its work per run.
 - Login failures are one exception/one message (no user enumeration), and
   every login path does exactly one BCrypt comparison (timing, ROADMAP 1.4) -
   except throttled attempts (429, ADR-023), which do none, for known and

@@ -50,7 +50,8 @@ The [threat model](security/threat-model.md#residual-risks) lists every remainin
 - **R3:** pods can connect to any destination.
 - **R4:** the application uses the database owner's account, which can remove the audit trail's
   protection.
-- **R10:** expired refresh tokens and login throttle rows are never deleted.
+- **R10:** old account link tokens (e-mail confirmation and password reset) are never deleted.
+  Refresh tokens and login throttle rows are (ADR-071).
 
 ## Code and documentation
 

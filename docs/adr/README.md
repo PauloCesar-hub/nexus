@@ -79,3 +79,4 @@ missing from this list.
 | [068](ADR-068-web-design.md) | The web client gets a real design, still in React, with no UI library |
 | [069](ADR-069-organization-overviews.md) | Organization overviews: one source of visibility, one read per context |
 | [070](ADR-070-web-notifications.md) | Notifications in the web client: a background count that never renews the session |
+| [071](ADR-071-expired-credential-cleanup.md) | Expired credentials are deleted only when they can no longer change an answer |

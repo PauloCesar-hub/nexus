@@ -86,7 +86,8 @@ inbox cannot be flooded through us.
 
   Escalating locks (1, 2, 4... hours) were rejected for exactly this reason.
 - **The throttle table grows.** It grows with distinct submitted e-mails and
-  is bounded per IP. A cleanup job (index on `window_started_at`) is Phase 7.
+  is bounded per IP. Rows are deleted one day after their window ends (ADR-071,
+  2026-11-30), using the index on `window_started_at`.
 - **Test configuration.** Integration tests run from 127.0.0.1 and log in
   constantly, so `src/test/resources/application.properties` relaxes both
   limits. `LoginThrottleIntegrationTest` and `AuthRateLimitIntegrationTest`

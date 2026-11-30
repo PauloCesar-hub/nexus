@@ -10,7 +10,8 @@ losing access to a project hides its notifications and lowers the count. The web
 count in the header of every page. That makes it ask in the BACKGROUND, without the person doing
 anything, which raises two problems:
 - `proxy.ts` renews an expiring session on every request. A forgotten tab would keep someone
-  signed in, with its refresh token rotating all the time.
+  signed in until the session's absolute limit (30 days after login, ADR-020), with its refresh
+  token rotating all the time. Without those requests, the session ends after 14 days unused.
 - Next.js runs Server Actions one at a time. A count in one could hold up a save.
 
 ## Decision

@@ -77,8 +77,8 @@ short access tokens plus a revocable refresh token.
   for a deactivated account are rejected after the change commits.
 - **Password changes and logout.** Access tokens of an active account remain
   valid until expiry. Refresh-session revocation takes effect immediately.
-- **Old rows are never purged.** Expired and revoked rows stay in the table.
-  A cleanup job belongs to Phase 7 (scheduled jobs).
+- **Old rows** are deleted one day after the FAMILY ends (ADR-071, 2026-11-30). Until then,
+  expired and revoked rows stay: an expired, rotated token is still evidence of reuse.
 - **No session list.** There is no "list my sessions" or "log out
   everywhere" endpoint yet. The data model (families) supports it.
 

@@ -106,6 +106,7 @@ Application properties worth knowing:
 |---|---|---|
 | `nexus.security.login-throttle.max-attempts` | `5` | Per e-mail, per window |
 | `nexus.security.login-throttle.window` | `15m` | Fixed window |
+| `nexus.security.credential-cleanup.enabled` / `.interval` | `true` / `1h` | Deletes tokens of ended sessions and ended throttles, on workers only (ADR-071) |
 | `nexus.security.rate-limit.enabled` | `true` | Per-IP filter on public auth routes |
 | `nexus.outbox.relay.enabled` | `true` | Off in tests for determinism |
 | `nexus.outbox.relay.poll-interval` | `500ms` | Relay polling |
