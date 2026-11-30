@@ -8,8 +8,8 @@
 - **Nexus does not deploy anything.** Deployments use a simulated executor. The states, steps,
   rollback and cancellation are real and tested, but nothing connects to a deployment system
   (ADR-039).
-- **The web client covers only accounts, organizations, members (list and add), projects, issues
-  and comments (read and add).** Accounts means sign-up, e-mail confirmation and password reset. Everything else needs
+- **The web client covers only accounts, organizations, members (list and add), projects, issues,
+  labels (create, and put on issues) and comments.** Accounts means sign-up, e-mail confirmation and password reset. Everything else needs
   the API, including changing a role, removing a member and managing who can see a private project.
 - **Anyone who can reach the API can create an account.** There are no invitations, and nothing
   requires a confirmed e-mail.

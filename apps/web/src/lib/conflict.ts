@@ -5,11 +5,17 @@
  * their change on top of the new version (a retry with the NEW version) or drop it.
  * Never retried silently: that would overwrite the other person's change unseen.
  */
-export type IssueFields = { title: string; description: string; priority: string; status: string };
+export type IssueFields = {
+  title: string; description: string; priority: string; status: string;
+  assigneeId: string;   // "" = no one
+};
 
 export type EditState =
   | { kind: "idle" }
   | { kind: "error"; message: string }
+  // Part of the save went through, then a later part was refused: the form continues on top of
+  // the version that part produced, so the next save does not conflict with the caller's own.
+  | { kind: "partial"; message: string; current: IssueFields & { version: number }; draft: Partial<IssueFields> }
   | { kind: "conflict"; current: IssueFields & { version: number }; draft: Partial<IssueFields> };
 
 export const idle: EditState = { kind: "idle" };

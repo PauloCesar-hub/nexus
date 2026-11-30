@@ -53,6 +53,7 @@ export default async function ProjectPage({ params, searchParams }: {
         <span className="badge">
           {project.visibility === "PRIVATE" ? <><Icon name="lock" />Private</> : "Organization"}
         </span>
+        <Link className="button secondary" href={`/projects/${id}/labels`}><Icon name="tag" />Labels</Link>
         {project.archived ? <span className="badge">Archived: read-only</span> : (
           <Link className="button" href={`/projects/${id}/issues/new`}><Icon name="plus" />New issue</Link>
         )}

@@ -7,6 +7,8 @@ import { Icon } from "@/ui/icons";
 import { Avatar } from "@/ui/parts";
 import { saveIssue } from "./actions";
 
+export type Person = { id: string; name: string };
+
 const FORM = "issue-editor";
 
 /**
@@ -17,20 +19,28 @@ const FORM = "issue-editor";
  * Title and description are read first and edited on request. Status and priority sit in the
  * side column but belong to the same form (`form=`), so there is one save and one version check.
  */
-export function IssueEditor({ id, version, issue, readOnly, author, authorId, children }: {
+export function IssueEditor({ id, version, issue, readOnly, author, authorId, people, children }: {
   id: string; version: number; issue: IssueFields; readOnly: boolean;
-  author: string; authorId?: string; children: ReactNode;
+  author: string; authorId?: string; people: Person[]; children: ReactNode;
 }) {
   const [wantsEdit, setWantsEdit] = useState(false);
   const [state, action, pending] = useActionState<EditState, FormData>(saveIssue, idle);
 
   const conflict = state.kind === "conflict" ? state : null;
-  const base = conflict ? conflict.current : issue;
-  const baseVersion = conflict ? conflict.current.version : version;
-  const values: IssueFields = conflict ? { ...conflict.current, ...conflict.draft } : issue;
+  const rebased = state.kind === "conflict" || state.kind === "partial" ? state : null;
+  const base = rebased ? rebased.current : issue;
+  const baseVersion = rebased ? rebased.current.version : version;
+  const values: IssueFields = rebased ? { ...rebased.current, ...rebased.draft } : issue;
   const clashes = conflict ? clashingFields(issue, conflict.current, conflict.draft) : [];
 
   const editing = !readOnly && (wantsEdit || conflict !== null);
+  const show = (field: keyof IssueFields, value = "") => {
+    if (field !== "assigneeId") return field === "status" || field === "priority" ? labelOf(value) : value;
+    return value ? people.find((person) => person.id === value)?.name ?? "Someone" : "No one";
+  };
+  // Someone outside the list must stay selectable, or a save would silently change the assignee.
+  const missing = [...new Set([base.assigneeId, values.assigneeId])]
+    .filter((person) => person && !people.some((known) => known.id === person));
 
   return (
     <>
@@ -47,14 +57,20 @@ export function IssueEditor({ id, version, issue, readOnly, author, authorId, ch
             <ul>
               {clashes.map((field) => (
                 <li key={field}>
-                  <strong>{field}</strong>: now &ldquo;{conflict.current[field]}&rdquo;, you wanted &ldquo;
-                  {conflict.draft[field]}&rdquo;
+                  <strong>{field === "assigneeId" ? "assignee" : field}</strong>: now
+                  {" "}&ldquo;{show(field, conflict.current[field])}&rdquo;, you wanted &ldquo;
+                  {show(field, conflict.draft[field])}&rdquo;
                 </li>
               ))}
             </ul>
           )}
           <a href={`/issues/${id}`}>Discard my changes</a>
         </div>
+      )}
+      {state.kind === "partial" && (
+        <p className="error" role="alert">
+          {state.message} Your other changes were saved. What was not saved is still filled in.
+        </p>
       )}
       {state.kind === "error" && <p className="error" role="alert">{state.message}</p>}
 
@@ -95,10 +111,10 @@ export function IssueEditor({ id, version, issue, readOnly, author, authorId, ch
           </div>
         ) : (
           <>
-            <input type="hidden" name="title" value={issue.title} />
-            <input type="hidden" name="description" value={issue.description} />
+            <input type="hidden" name="title" value={values.title} />
+            <input type="hidden" name="description" value={values.description} />
             <div className="post-body issue-description">
-              {issue.description || <span className="muted">No description.</span>}
+              {values.description || <span className="muted">No description.</span>}
             </div>
           </>
         )}
@@ -117,6 +133,14 @@ export function IssueEditor({ id, version, issue, readOnly, author, authorId, ch
             Priority
             <select name="priority" form={FORM} defaultValue={values.priority}>
               {PRIORITIES.map((p) => <option key={p} value={p}>{labelOf(p)}</option>)}
+            </select>
+          </label>
+          <label>
+            Assignee
+            <select name="assigneeId" form={FORM} defaultValue={values.assigneeId}>
+              <option value="">No one</option>
+              {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+              {missing.map((person) => <option key={person} value={person}>Someone</option>)}
             </select>
           </label>
           {!editing && (

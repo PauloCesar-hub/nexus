@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { changedFields, clashingFields, type IssueFields } from "../src/lib/conflict";
 
-const base: IssueFields = { title: "Login slow", description: "9 s", priority: "LOW", status: "TODO" };
+const base: IssueFields = { title: "Login slow", description: "9 s", priority: "LOW", status: "TODO", assigneeId: "" };
 
 describe("409 conflict UX", () => {
   it("sends only what the user changed", () => {

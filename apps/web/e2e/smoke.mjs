@@ -169,9 +169,53 @@ const bob = await signIn(BOB);
   check("adding and receiving comments keeps the unsaved edit and announces nothing",
     (await alice.page.inputValue("input[name=title]")) === "Alice is typing this" && await alice.page.locator(".notice").count() === 0);
   check("each comment appears once", await alice.page.locator(".comment").count() === 2 && await bob.page.locator(".comment").count() === 2);
+  // labels: changed by bob, applied on alice's page without touching her edit
+  await api(`/projects/${PRJ}/labels`, { name: "bug", color: "#D73A4A" }, (await api("/auth/login", { email: ALICE, password: "s3cret1234" })).accessToken);
+  await bob.page.reload();
+  await bob.page.click("text=Change labels");
+  await bob.page.check(".picker label:has-text('bug') input");
+  await bob.page.waitForSelector(".label-set >> text=bug");
+  await alice.page.waitForFunction(() => !document.querySelector(".label-set").textContent.includes("None"), null, { timeout: 10_000 });
+  check("a label change arrives without a reload, keeps the unsaved edit and announces nothing",
+    (await alice.page.inputValue("input[name=title]")) === "Alice is typing this" && await alice.page.locator(".notice").count() === 0);
+
+  // comments: only the author's own, the same one edited in two windows, and delete
+  check("only your own comments can be edited or deleted", await bob.page.locator("[aria-label='Edit comment']").count() === 1
+    && await bob.page.locator("[aria-label='Delete comment']").count() === 1);
+  const bob2 = await bob.ctx.newPage();
+  await bob2.goto(WEB + "/issues/" + ISS);
+  await bob.page.click("[aria-label='Edit comment']");
+  await bob.page.fill("textarea[name=edited]", "From window 1");
+  await bob2.click("[aria-label='Edit comment']");
+  await bob2.fill("textarea[name=edited]", "From window 2");
+  await bob2.click("button:has-text('Save comment')");
+  await alice.page.waitForSelector("text=From window 2", { timeout: 10_000 });   // so window 1 got the live update too
+  await bob.page.waitForTimeout(1_500);
+  await bob.page.click("button:has-text('Save comment')");
+  await bob.page.waitForSelector(".post-edit .conflict");
+  check("an edit never overwrites a newer one unseen, even after a live update",
+    (await bob.page.textContent(".quoted")) === "From window 2" && (await bob.page.inputValue("textarea[name=edited]")) === "From window 1");
+  await bob.page.click("button:has-text('Replace with my text')");
+  await alice.page.waitForSelector("text=From window 1", { timeout: 10_000 });
+  check("after seeing it, the author can replace it", !(await alice.page.textContent(".issue-comments")).includes("From window 2"));
+  await bob2.waitForSelector("text=From window 1", { timeout: 10_000 });
+  await bob2.click("[aria-label='Edit comment']");
+  await bob2.fill("textarea[name=edited]", "Still writing this");
+  await bob.page.click("[aria-label='Delete comment']");
+  check("deleting asks first", await bob.page.locator(".comment").count() === 2);
+  await bob.page.click("button:has-text('Yes, delete')");
+  await alice.page.waitForFunction(() => document.querySelectorAll(".comment").length === 1, null, { timeout: 10_000 });
+  await bob2.waitForTimeout(1_500);
+  check("text being written survives the comment's deletion elsewhere", (await bob2.inputValue("textarea[name=edited]")) === "Still writing this");
+  await bob2.click("button:has-text('Save comment')");
+  await bob2.waitForSelector("text=This comment was deleted");
+  check("saving a deleted comment says so and keeps the text", (await bob2.inputValue("textarea[name=edited]")) === "Still writing this");
+  await bob2.close();
+  check("after all that, the unsaved issue edit is still there", (await alice.page.inputValue("input[name=title]")) === "Alice is typing this");
+
   const patch = await fetch(API + "/issues/" + ISS, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await bobToken()) }, body: JSON.stringify({ description: "Changed by Bob " + run, expectedVersion: 2 }) });
   check("(setup) bob edits the issue", patch.ok, String(patch.status));
-  await alice.page.waitForSelector("text=just changed by someone else", { timeout: 10_000 });
+  await alice.page.waitForSelector("text=has changed since you opened it", { timeout: 10_000 });
   check("the issue page announces the change instead of applying it", (await alice.page.inputValue("input[name=title]")) === "Alice is typing this");
   await alice.page.click("button:has-text('Reload')");
   await alice.page.waitForFunction((t) => document.querySelector(".issue-description")?.textContent === t, "Changed by Bob " + run, { timeout: 10_000 });
@@ -303,6 +347,38 @@ const bob = await signIn(BOB);
   await page.click("button:text-is('Update')");
   await page.waitForSelector(".error[role=alert]");
   check("the API still decides which status changes are allowed", (await page.textContent(".error[role=alert]")).includes("not allowed"));
+  // a save whose second part is refused: the first part is kept and is not a conflict afterwards
+  await page.reload();
+  await page.selectOption("select[name=priority]", "HIGH");
+  await page.selectOption("select[name=status]", "DONE");
+  await page.click("button:text-is('Update')");
+  await page.waitForSelector("text=Your other changes were saved");
+  await page.selectOption("select[name=status]", "IN_PROGRESS");
+  await page.click("button:text-is('Update')");
+  await page.waitForSelector(".status-pill:has-text('In progress')");
+  check("after a partly refused save, correcting it does not conflict with your own change",
+    await page.locator(".conflict").count() === 0 && (await page.inputValue("select[name=priority]")) === "HIGH");
+  await page.selectOption("select[name=assigneeId]", { label: "Dave" });
+  await page.click("button:text-is('Update')");
+  await page.waitForSelector("text=Version 4");
+  await page.reload();
+  const assigned = await page.locator("select[name=assigneeId] option:checked").textContent();
+  await page.selectOption("select[name=assigneeId]", "");
+  await page.click("button:text-is('Update')");
+  await page.waitForSelector("text=Version 5");
+  await page.reload();
+  check("the assignee can be set and removed", assigned === "Dave"
+    && (await page.locator("select[name=assigneeId] option:checked").textContent()) === "No one", assigned);
+  await page.click(".picker summary"); await page.click("text=All labels");
+  await page.waitForURL("**/labels");
+  await page.fill("input[name=name]", "design");
+  await page.click("button:has-text('Create label')");
+  await page.waitForSelector(".label-list >> text=design");
+  check("a project manager can create a label", true);
+  await page.click("button:has-text('Create label')");   // the same content: the same request, replayed
+  await page.waitForTimeout(1_000);
+  check("sending the same form again does not create a second label", await page.locator(".label-list li").count() === 1);
+
   const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.click("[aria-label='Switch between light and dark']");
   const after = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);

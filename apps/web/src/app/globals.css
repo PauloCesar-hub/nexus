@@ -105,6 +105,8 @@ p.hint { margin: -10px 0 16px; color: var(--muted); }
 .button.secondary, main button.secondary { background: var(--panel); color: var(--text); border-color: var(--border); }
 .button.secondary:hover, main button.secondary:hover { background: var(--hover); }
 main button:disabled { opacity: .6; cursor: default; }
+main button.danger { background: var(--danger-bg); color: var(--danger); border-color: currentcolor; }
+main button.danger:hover { background: var(--bg); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .error, .notice, .conflict { padding: 10px 14px; margin: 0 0 16px; border: 1px solid; border-radius: 6px; overflow-wrap: anywhere; }
 .error { color: var(--danger); background: var(--danger-bg); }
@@ -211,6 +213,18 @@ td .avatar { margin-right: 8px; }
 }
 .post-head .push { margin-left: auto; }
 .post-head button { padding: 2px 10px; font-size: 12px; }
+.post-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; }
+.post-edit .actions { margin-top: 12px; }
+.quoted { padding: 4px 12px; margin-bottom: 8px; border-left: 3px solid var(--warn-border); white-space: pre-wrap; }
+.label-set { display: flex; flex-wrap: wrap; gap: 4px; }
+.label-set .label-chip, .picker .label-chip { margin: 0; }
+.picker { margin-top: 12px; }
+.picker summary { cursor: pointer; color: var(--link); list-style: none; }
+.picker summary::-webkit-details-marker { display: none; }
+.picker summary .icon { margin-right: 6px; }
+.picker label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.picker input { width: auto; margin: 0; }
+input[type="color"] { width: 64px; height: 36px; padding: 4px; cursor: pointer; }
 .post-body { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .post-edit { padding: 16px; }
 .comment-form { padding-top: 16px; border-top: 2px solid var(--soft-border); }

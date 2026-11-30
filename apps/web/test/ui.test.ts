@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mergeComments, type Comment } from "../src/lib/comments";
 import { hueOf, initials, relativeTime, safeColor } from "../src/lib/format";
-import { filterQuery, isOutdated, issueStamp, parseFilters, statusesFor } from "../src/lib/issues";
+import { filterQuery, isOutdated, parseFilters, statusesFor } from "../src/lib/issues";
 
 describe("relative time", () => {
   const now = Date.parse("2026-11-30T12:00:00Z");
@@ -67,29 +67,17 @@ describe("issue filters", () => {
 });
 
 describe("is the issue on screen out of date?", () => {
-  const red = { id: "1", name: "bug", color: "#FF0000" }, blue = { id: "2", name: "ui", color: "#0000FF" };
-  const v1 = issueStamp({ version: 1 }), v2 = issueStamp({ version: 2 });
-
-  it("does not depend on the order of the labels", () => {
-    expect(issueStamp({ version: 1, labels: [red, blue] })).toBe(issueStamp({ version: 1, labels: [blue, red] }));
-  });
-
   it("announces a newer version, never the page's own or an older one", () => {
-    expect(isOutdated(v1, null)).toBe(false);
-    expect(isOutdated(v1, { shown: v1, now: v2 })).toBe(true);
-    expect(isOutdated(v2, { shown: v1, now: v2 })).toBe(false);   // the caller's own save
-    expect(isOutdated(v2, { shown: v1, now: v1 })).toBe(false);   // a late read
+    expect(isOutdated(1, null)).toBe(false);
+    expect(isOutdated(1, { shown: 1, now: 2 })).toBe(true);
+    expect(isOutdated(2, { shown: 1, now: 2 })).toBe(false);   // the caller's own save
+    expect(isOutdated(2, { shown: 1, now: 1 })).toBe(false);   // a late read
+    expect(isOutdated(2, { shown: 1, now: 3 })).toBe(true);    // someone else, after that save
   });
 
-  it("announces changed labels, until the page has been rendered again", () => {
-    const labelled = issueStamp({ version: 1, labels: [red] });
-    expect(isOutdated(v1, { shown: v1, now: labelled })).toBe(true);
-    expect(isOutdated(issueStamp({ version: 1, labels: [red, blue] }), { shown: v1, now: labelled })).toBe(false);
-  });
-
-  it("assumes a change when the issue cannot be read", () => {
-    expect(isOutdated(v1, { shown: v1, now: null })).toBe(true);
-    expect(isOutdated(v2, { shown: v1, now: null })).toBe(false);
+  it("assumes a change when the issue cannot be read, until the page has been rendered again", () => {
+    expect(isOutdated(1, { shown: 1, now: null })).toBe(true);
+    expect(isOutdated(2, { shown: 1, now: null })).toBe(false);
   });
 });
 

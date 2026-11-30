@@ -218,8 +218,8 @@ if you change a rule here, change the test.
   server-side STOMP session with the caller's token; forward only
   `sanitizeActivity` output (ids); end the stream before `exp` so the browser
   reconnects through `proxy.ts`. Never auto-refresh a page with an open editor:
-  announce the change. Comments never refresh the issue page, and neither does the theme
-  switch. The editor restarts only for a new version (ADR-068). User values reach an inline
+  announce the change. Comments and labels never refresh the issue page, and neither does the
+  theme switch. A comment edit sends the version it STARTED from, never a live one. The editor restarts only for a new version (ADR-068). User values reach an inline
   style only through `safeColor`.
 - AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
   threat to the test that proves its control; `AiSecurityCatalogTest` fails on a

@@ -7,7 +7,7 @@ export type DraftField = {
   name: string;
   label: string;
   hint?: string;
-  type?: "text" | "email";
+  type?: "text" | "email" | "color";
   maxLength?: number;
   minLength?: number;
   pattern?: string;

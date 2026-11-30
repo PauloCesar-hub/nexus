@@ -26,6 +26,10 @@ const MESSAGES: Record<string, string> = {
   already_member: "This person is already a member.",
   user_not_found: "No account uses this e-mail. The person must create one first.",
   invalid_request: "Some fields are not valid. Check the format next to each field.",
+  invalid_assignee: "This person cannot see the project, so the issue cannot be assigned to them.",
+  comment_not_found: "This comment was deleted.",
+  label_not_found: "This label was deleted.",
+  label_name_taken: "This project already has a label with that name.",
   forbidden: "You do not have permission to do that.",
 };
 

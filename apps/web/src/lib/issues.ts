@@ -58,20 +58,13 @@ export function filterQuery(filters: IssueFilters, cursor?: string): string {
   return "?" + params.toString();
 }
 
-/** What decides whether the issue on screen is out of date. Comments are not part of it. */
-export function issueStamp(issue: { version?: number; labels?: { id?: string; name?: string; color?: string }[] }): string {
-  const labels = (issue.labels ?? []).map((label) => [label.id, label.name, label.color].join("/")).sort();
-  return JSON.stringify([issue.version ?? 0, labels]);
-}
-
 /**
- * Is the page out of date? `seen` is one read of the issue after a live event: the stamp the page
- * had at that moment, and what was read (null = the read failed, so assume a change). A read that
- * is OLDER than the page, e.g. one that raced the caller's own save, is not a change.
+ * Is the page out of date? `seen` is one read of the issue after a live event: the version the
+ * page had at that moment, and the version read (null = the read failed, so assume a change). A
+ * version that is not NEWER than the page is not a change: it is the caller's own save, or a late
+ * read. Labels and comments have no version here: they update by themselves.
  */
-export function isOutdated(stamp: string, seen: { shown: string; now: string | null } | null): boolean {
-  if (!seen || seen.now === stamp) return false;
-  if (seen.now === null) return seen.shown === stamp;
-  const [read, shown] = [JSON.parse(seen.now)[0] as number, JSON.parse(stamp)[0] as number];
-  return read === shown ? seen.shown === stamp : read > shown;   // same version = only labels differ
+export function isOutdated(version: number, seen: { shown: number; now: number | null } | null): boolean {
+  if (!seen) return false;
+  return seen.now === null ? seen.shown === version : seen.now > version;
 }
