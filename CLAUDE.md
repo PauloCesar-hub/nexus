@@ -13,8 +13,9 @@ way they are, `README.md` for the vision.
 - Backend first. No frontend polish until the roadmap says so. The web client
   (`apps/web`, Phase 11) stays deliberately plain.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-068; 067 is only PROPOSED, do not build on it), listed in
-  `docs/adr/README.md` (`AdrIndexTest`). The README stays short: details go in `docs/reference/`,
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-068), listed in
+  `docs/adr/README.md` (`AdrIndexTest`). ADR-067: only step 1 is accepted, and it waits until CI is
+  back and the open branches are on `develop`. RLS is NOT approved. The README stays short: details go in `docs/reference/`,
   and anything missing goes in `docs/known-gaps.md`.
 - Be honest about what was verified. "Compiled and tests passed" and "looks
   right" are different claims; say which one it is.

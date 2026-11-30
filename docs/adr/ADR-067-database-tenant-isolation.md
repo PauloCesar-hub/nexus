@@ -1,6 +1,12 @@
 # ADR-067 - Tenant isolation in the database: a separate role first, then row-level security on child tables
 
-**Status:** Proposed. **The owner has not decided yet, and none of this is in production code.**
+**Status:** **Step 1 accepted** by the owner on 2026-11-30, **but not built yet**. Steps 2 and 3
+(row-level security) are still **proposed**. None of this is in production code.
+
+**When to build step 1:** after CI is working again and the open branches are on `develop`. It must
+be finished before the first real deployment. It changes how deployments run migrations, so CI
+must be able to test it. **Decide on step 2 after step 1 is built.**
+
 **Date:** 2026-11-30
 
 ## Context
@@ -28,11 +34,12 @@ and a Java prototype that covers **only `alert_rules`**. It shows that:
 7. **A query outside a transaction finds nothing and gives no error.**
 8. **RLS does not check foreign keys,** and it cannot stop an attacker who can run any SQL.
 
-## Proposed decision
+## Decision
 
-Each step is a separate change. **Steps 2 and 3 each need the owner's approval.**
+Each step is a separate change. **Only step 1 is approved. Steps 2 and 3 each need their own
+approval.**
 
-**Step 1: a separate database account for the application.**
+**Step 1 (accepted): a separate database account for the application.**
 - The new account can read and write the data it needs. It owns no tables, is not a superuser and
   cannot bypass RLS. Flyway uses the owner's account.
 - It can only add and read audit records, and it cannot remove their protection. **This reduces
@@ -44,14 +51,14 @@ Each step is a separate change. **Steps 2 and 3 each need the owner's approval.*
 
 **This step is useful even without RLS.**
 
-**Step 2: RLS on `alert_rules` only.**
+**Step 2 (proposed): RLS on `alert_rules` only.**
 - Move the prototype's approach into production code. The tenant setting applies only to the
   transaction, and the policy uses `NULLIF`.
 - **A query on a protected table outside a transaction must fail with an error.** How to do this is
   still undecided. If there is no reliable way, **stop here**.
 - Run load tests before and after, as ADR-063 requires, and test the rollout and rollback.
 
-**Step 3: other child tables that have an organization column,** such as incidents, automations,
+**Step 3 (proposed): other child tables that have an organization column,** such as incidents, automations,
 environments and deployments. Add them one at a time, after checking every query and background
 job that uses each table.
 
@@ -82,7 +89,8 @@ job that uses each table.
 
 ## Recommendation
 
-**Approve step 1 now, and decide on step 2 once it is done.** Step 1 reduces a known risk and is
+**Approve step 1 now, and decide on step 2 once it is done.** The owner agreed and chose to wait
+before building step 1 (see Status). Step 1 reduces a known risk and is
 needed for RLS. Step 2 should go ahead only if queries outside a transaction can reliably be made
 to fail, and the load tests show an acceptable cost.
 
