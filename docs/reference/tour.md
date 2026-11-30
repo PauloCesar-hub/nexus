@@ -19,7 +19,7 @@ curl -s -X POST $API/auth/login -H 'Content-Type: application/json' \
 
 ```json
 {
-  "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+  "accessToken": "<access token>",
   "tokenType": "Bearer",
   "expiresInSeconds": 900,
   "refreshToken": "0f9c…",
