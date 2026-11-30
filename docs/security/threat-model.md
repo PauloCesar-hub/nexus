@@ -177,9 +177,15 @@ notifications and automations.
 | `environmentId` in an automation | caught | caught |
 | A notification belongs to its recipient | caught | caught |
 
-- **The gap it closed:** without the alert rule check, a project manager in one organization could
-  disable another organization's rule by its id. The check was in the code, so this was never
-  exploitable. None of the seven classes would have noticed its removal.
+- **The gap it closed:** none of the seven classes noticed when the alert rule check was removed.
+  The check has always been in the code. Without it, another organization's rule id gets a
+  **500 instead of a 404**, which reveals that the rule exists.
+- **Correction (2026-11-30).** This page used to say that, without the check, a manager in another
+  organization could **disable** the rule. **That was wrong:** it assumed the result from the
+  missing check, but nobody had looked at the response or the database. When the attack was
+  repeated, `AuditRecorder` refused to record another tenant's event in this request. The whole
+  change was rolled back, and none of the tables the sweep compares had changed. This protection
+  applies only across tenants, and only to changes that are audited.
 - **The gap in the sweep itself:** its first version caught 10 of 11. Without its check, the metric
   sample endpoint accepted any environment id. The victim's id and a nonexistent one got the same
   answer, and nothing was written. The body attack now also requires a 4xx. After that change, the

@@ -79,10 +79,15 @@ it going wrong.
 
 ## 5. A fixed list will miss new routes
 
-Our tests for access between tenants covered the routes someone had remembered to add. They missed
-one check: **nothing would have failed if an alert rule no longer had to belong to the project in
-the URL**. The check was there, so nobody could exploit this, but seven existing test classes
-would not have noticed its removal.
+Our tests for access between tenants covered the routes someone had remembered to add. When we
+removed the check that an alert rule belongs to the project in the URL, **none of the seven
+existing test classes we ran noticed**. The new test did.
+
+**We then got the impact wrong.** We wrote that another organization could have disabled the rule,
+but we had not looked at the response or the database. When we repeated the attack, the audit
+trail refused to record another tenant's event, so the change was rolled back. The real problem
+was smaller: a 500 instead of a 404 revealed that the rule existed. **A failed test shows that
+something changed, not what an attacker could do.**
 
 **The rule.** Build the list from its source. One test now reads the API contract and attacks every
 operation that takes an id. A new kind of id makes it fail until someone adds test data for it.
