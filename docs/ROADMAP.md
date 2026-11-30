@@ -595,8 +595,17 @@ The schema already has most of these tables; no code uses them yet.
       - Done 2026-11-30: `docs/architecture/container-view.md` (new) and
         `system-context.md` (rewritten; it still described Sprint 0). Every
         connection names the code behind it.
-- [ ] **14.3** `docs/security/`: threat model (STRIDE) for the tenancy model;
+- [x] **14.3** `docs/security/`: threat model (STRIDE) for the tenancy model;
       the AI security report (10.4).
+      - Done 2026-11-30: `docs/security/threat-model.md`. Every control names its test, and
+        `ThreatModelCatalogTest` checks that each one exists. The AI report is
+        `docs/security/ai-security-tests.md` (10.4).
+      - `TenantRouteSweepIntegrationTest` attacks every contract operation that takes an id, in
+        the path, the body or a filter. It found no leak. 11 of 11 mutants were caught, one of
+        them only after a fix to the sweep. The seven existing test classes run with it missed one.
+      - Open risks, each needing a decision: no row-level security (R1), no Redis password or
+        TLS (R2), unrestricted egress (R3), the app uses the database owner's account (R4), and
+        no purge of old refresh tokens and login throttles (R10).
 - [ ] **14.4** `docs/operations/` runbooks; `docs/incidents/` post-mortems
       from chaos runs; `docs/performance/` load-test reports.
 - [ ] **14.5** README final form per brief section 35

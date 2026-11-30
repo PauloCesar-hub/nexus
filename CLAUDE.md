@@ -352,6 +352,12 @@ if you change a rule here, change the test.
   path the access check fails first and never exercises the child filter
   (ADR-041, found by mutation testing).
 
+- Threat model (`docs/security/threat-model.md`): a new kind of boundary (store, async hop,
+  external system) adds its threats there, each with its test, or a residual risk.
+  `TenantRouteSweepIntegrationTest` attacks every id-taking operation in `openapi.json`: a new id
+  or body goes into its fixture, and `NOT_404` needs a reason. Identical answers are not enough for
+  an id in a body: it must also be REFUSED (4xx). Resource-specific tenant tests are still required.
+
 - Supply chain (ADR-059): gitleaks scans the WHOLE history in CI; a reviewed false
   positive goes into `.gitleaksignore` as ONE fingerprint - never allowlist a path
   or a rule. The image is Trivy-scanned on every run (fixable HIGH/CRITICAL gate).

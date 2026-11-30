@@ -113,6 +113,24 @@ class RealtimeGatewayIntegrationTest extends AbstractPostgresIntegrationTest {
         awaitDisconnected(second);
     }
 
+    /** A real member of ANOTHER organization, on a project every member of the owner's one can see. */
+    @Test
+    void anotherOrganizationsMemberIsRefusedAndReceivesNothing() throws Exception {
+        String project = project("RT9", "ORGANIZATION");
+        User outsider = user("out");
+        ok(send("POST", "/organizations", Map.of("name", "O", "slug", "o-" + suffix()), outsider));
+        BlockingQueue<Map<String, Object>> ownerInbox = subscribe(connect(owner.token()), "/topic/projects/" + project);
+        StompSession session = connect(outsider.token());
+        BlockingQueue<Map<String, Object>> inbox = subscribe(session, "/topic/projects/" + project);
+
+        id(send("POST", "/issues", Map.of("projectId", project, "title", "t"), owner));
+        relay.drainAll();
+
+        assertThat(ownerInbox.poll(5, TimeUnit.SECONDS)).as("control: the event was pushed").isNotNull();
+        assertThat(inbox.poll(1, TimeUnit.SECONDS)).isNull();
+        awaitDisconnected(session);
+    }
+
     @Test
     void losingAccessAfterSubscribingStopsTheMessages() throws Exception {
         String project = project("RT3", "ORGANIZATION");
