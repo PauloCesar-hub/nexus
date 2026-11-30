@@ -18,6 +18,10 @@ If you already have a local database, read [backup.md](../../docs/operations/bac
 The script builds and runs the api and the web app. Both accept connections from this machine only,
 and the JWT secret is new on every start. Logs go to `~/nexus-logs`.
 
+`scripts/local-run.sh --dashboards` also starts Grafana at http://localhost:3001, with the
+dashboards in the "Nexus" folder. Its containers keep running after Ctrl-C. To stop them:
+`docker compose stop grafana prometheus tempo loki otel-collector alertmanager postgres-exporter redis-exporter`.
+
 **To develop,** run each part yourself. These commands listen on EVERY network interface, and the
 `dev` profile uses a public JWT secret. Add `SERVER_ADDRESS=127.0.0.1` to the first command and
 `HOSTNAME=127.0.0.1` to the last one on any network you do not trust:

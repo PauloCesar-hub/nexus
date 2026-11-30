@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 # Builds and runs Nexus (api + web) on this machine only: http://localhost:3000. Ctrl-C stops both.
 # Start the databases first: docker compose up -d postgres redis mailpit
+# With --dashboards it also starts Grafana (http://localhost:3001) and sends it metrics, traces
+# and logs. Those containers keep running after Ctrl-C (how to stop them: apps/web/README.md).
 #
 # Both servers listen on 127.0.0.1 only. The JWT secret is new on every start, so nothing known
 # can sign a token. A signed-in browser needs a new access token after a restart, and gets one
 # from its refresh token.
 set -euo pipefail
+
+profiles=local
+case "${1:-}" in
+  "") ;;
+  --dashboards) profiles=local,otel ;;
+  *) echo "usage: local-run.sh [--dashboards]" >&2; exit 1 ;;
+esac
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 logs="${NEXUS_LOCAL_LOGS:-$HOME/nexus-logs}"
@@ -25,6 +34,11 @@ for port in 8080 3000; do
   fi
 done
 
+if [ "$profiles" = local,otel ]; then
+  # grafana brings prometheus, tempo, loki, the collector, alertmanager and the exporters with it.
+  (cd "$root" && docker compose --profile observability up -d grafana)
+fi
+
 echo "Building (logs in $logs)..."
 (cd "$root/apps/api" && ./mvnw -q clean package -DskipTests) > "$logs/build.log" 2>&1 \
   || { echo "The API build failed: $logs/build.log" >&2; exit 1; }
@@ -37,7 +51,7 @@ api= web=
 trap 'kill $api $web 2>/dev/null || true; wait 2>/dev/null || true' EXIT
 trap 'exit 0' INT TERM
 
-(cd "$logs" && exec env SPRING_PROFILES_ACTIVE=local SERVER_ADDRESS=127.0.0.1 \
+(cd "$logs" && exec env SPRING_PROFILES_ACTIVE="$profiles" NEXUS_OTEL_COLLECTOR=127.0.0.1 SERVER_ADDRESS=127.0.0.1 \
   SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/nexus \
   NEXUS_JWT_SECRET="$(openssl rand -hex 32)" NEXUS_APP_BASE_URL=http://localhost:3000 \
   NEXUS_FORWARD_HEADERS=native NEXUS_TRUSTED_PROXIES='127\.0\.0\.1|0:0:0:0:0:0:0:1' \
@@ -52,6 +66,7 @@ for _ in $(seq 1 90); do
   kill -0 "$web" 2>/dev/null || { echo "The web app stopped: $logs/web.log" >&2; exit 1; }
   if curl -sf http://127.0.0.1:8080/actuator/health >/dev/null && curl -sf http://127.0.0.1:3000/healthz >/dev/null; then
     echo "Nexus is ready: http://localhost:3000 (account e-mails: http://localhost:8025). Ctrl-C stops it."
+    if [ "$profiles" = local,otel ]; then echo "Dashboards: http://localhost:3001"; fi
     while kill -0 "$api" 2>/dev/null && kill -0 "$web" 2>/dev/null; do sleep 2; done
     echo "A server stopped. Logs: $logs" >&2
     exit 1
