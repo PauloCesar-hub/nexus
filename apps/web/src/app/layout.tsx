@@ -13,7 +13,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body>
         <header>
           <strong>Nexus</strong>
-          <nav>{signedIn && <Link href="/projects">Projects</Link>}</nav>
+          <nav>{signedIn && <><Link href="/projects">Projects</Link> <Link href="/account">Account</Link></>}</nav>
           {signedIn && (
             <form action={logout}>
               <button type="submit">Log out</button>

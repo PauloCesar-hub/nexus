@@ -6,7 +6,12 @@ import com.nexus.api.shared.application.mail.TransactionalMailer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** The account e-mails' wording and links (ADR-019). Plain text; sent after commit. */
+/**
+ * The account e-mails' wording and links (ADR-019). Plain text; sent after commit.
+ *
+ * <p>The secret goes in the link's FRAGMENT ({@code #token=}): browsers never send it, so it
+ * cannot end up in the access logs of the ingress or of the web client (ADR-057).
+ */
 @Service
 public class AccountEmails {
 
@@ -22,7 +27,7 @@ public class AccountEmails {
         mailer.sendAfterCommit(new MailMessage(user.email().value(), "Confirm your e-mail address",
                 "Hi " + user.displayName() + ",\n\n"
                         + "Confirm your e-mail address for Nexus:\n\n"
-                        + baseUrl + "/verify-email?token=" + token + "\n\n"
+                        + baseUrl + "/verify-email#token=" + token + "\n\n"
                         + "The link is valid for 24 hours. If you did not create an account, ignore this e-mail.\n"));
     }
 
@@ -30,7 +35,7 @@ public class AccountEmails {
         mailer.sendAfterCommit(new MailMessage(user.email().value(), "Reset your password",
                 "Hi " + user.displayName() + ",\n\n"
                         + "Someone asked to reset your Nexus password. To choose a new one:\n\n"
-                        + baseUrl + "/reset-password?token=" + token + "\n\n"
+                        + baseUrl + "/reset-password#token=" + token + "\n\n"
                         + "The link is valid for 30 minutes and works once. If it was not you, ignore this e-mail;"
                         + " your password has not changed.\n"));
     }

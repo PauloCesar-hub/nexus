@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { config as server } from "@/server/config";
 import { RefreshCoordinator, type RefreshOutcome } from "@/server/refresh";
-import { clientAddress, needsRefresh, safeNext } from "@/server/tokens";
+import { clientAddress, isPublicPage, needsRefresh, safeNext } from "@/server/tokens";
 
 /**
  * Runs before every page and Server Action (ADR-057). Server Components cannot set cookies,
@@ -47,7 +47,7 @@ function toLogin(request: NextRequest): NextResponse {
 }
 
 export async function proxy(request: NextRequest) {
-  const isLogin = request.nextUrl.pathname === "/login";
+  const isPublic = isPublicPage(request.nextUrl.pathname);
   const access = request.cookies.get(ACCESS)?.value;
   const refresh = request.cookies.get(REFRESH)?.value;
 
@@ -55,14 +55,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
   if (!refresh) {
-    return isLogin ? NextResponse.next() : toLogin(request);
+    return isPublic ? NextResponse.next() : toLogin(request);
   }
 
   const outcome = await coordinator.refresh(refresh, clientAddress(request.headers.get("x-forwarded-for")));
   if (!outcome.ok) {
     // 401: the session is over (expired, revoked, reused) - forget it. Anything else (API down,
     // rate limited) is transient: keep the cookies, the page will show the error.
-    const response = isLogin || outcome.status !== 401 ? NextResponse.next() : toLogin(request);
+    const response = isPublic || outcome.status !== 401 ? NextResponse.next() : toLogin(request);
     if (outcome.status === 401) {
       response.cookies.delete(ACCESS);
       response.cookies.delete(REFRESH);

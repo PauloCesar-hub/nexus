@@ -39,6 +39,16 @@ export function safeNext(next: unknown): string {
   return url.pathname + url.search + url.hash;
 }
 
+/**
+ * Pages that work without a session: exact paths only, like the API's PublicEndpoints. Everything
+ * else goes to /login. Account links (ADR-019) are opened by people who cannot sign in.
+ */
+const PUBLIC_PAGES = new Set(["/login", "/register", "/verify-email", "/forgot-password", "/reset-password"]);
+
+export function isPublicPage(pathname: string): boolean {
+  return PUBLIC_PAGES.has(pathname);
+}
+
 /** The one client address the BFF forwards (ADR-056/057): the rightmost entry, i.e. what OUR server saw. */
 export function clientAddress(forwardedFor: string | null): string | null {
   if (!forwardedFor) return null;

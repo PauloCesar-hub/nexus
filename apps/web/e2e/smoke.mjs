@@ -6,6 +6,9 @@ import { chromium } from "playwright";
  *
  *   NEXUS_E2E_WEB=http://127.0.0.1:13000 NEXUS_E2E_API=http://127.0.0.1:18080 npm run e2e
  *
+ * With NEXUS_E2E_MAILPIT=http://127.0.0.1:8025 (the Mailpit the API sends to), it also follows the
+ * links in the account e-mails.
+ *
  * The API must run with NEXUS_FORWARD_HEADERS=native and NEXUS_TRUSTED_PROXIES matching the
  * web app's address. The last check locks login from this machine for about a minute; skip it
  * with NEXUS_E2E_SKIP_RATE_LIMIT=true. Uses the installed Chrome (no browser download).
@@ -200,6 +203,150 @@ const bob = await signIn(BOB);
   check("the old refresh token is revoked at the API", r.status === 401, String(r.status));
   await bob.page.goto(WEB + "/projects");
   check("after logout, pages go to /login", bob.page.url().startsWith(WEB + "/login"));
+}
+
+// 7b. first use, in the browser only: account -> organization -> project -> member -> issue
+{
+  const DAVE = `dave-${run}@e2e.test`;
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  const seenUrls = [];   // every URL any server is asked for: a link's token must never be in one
+  page.on("request", r => seenUrls.push(r.url()));
+  await page.goto(WEB + "/login");
+  await page.click("text=Create an account");
+  await page.waitForURL("**/register");
+  await page.fill("input[name=displayName]", "Dave"); await page.fill("input[name=email]", DAVE);
+  await page.fill("input[name=password]", "first-pass-1"); await page.fill("input[name=confirmation]", "different-1");
+  await page.click("button:has-text('Create account')");
+  await page.waitForSelector(".error[role=alert]");
+  check("different passwords are refused and the e-mail is kept", (await page.inputValue("input[name=email]")) === DAVE
+    && (await page.inputValue("input[name=password]")) === "");
+  await page.fill("input[name=password]", "first-pass-1"); await page.fill("input[name=confirmation]", "first-pass-1");
+  await Promise.all([page.waitForURL("**/login?notice=registered"), page.click("button:has-text('Create account')")]);
+  check("registering goes to sign in, with a notice", (await page.textContent(".notice")).includes("Account created"));
+  await page.fill("input[name=email]", DAVE); await page.fill("input[name=password]", "first-pass-1");
+  await Promise.all([page.waitForURL("**/projects"), page.click("button:has-text('Sign in')")]);
+  check("a new account is told to create an organization", (await page.textContent("main")).includes("Create one below"));
+
+  const orgForm = page.locator("form", { has: page.locator("input[name=slug]") });
+  await orgForm.locator("input[name=name]").fill("Dave Inc"); await orgForm.locator("input[name=slug]").fill("e2e-" + run);
+  await orgForm.locator("button").click();
+  await page.waitForSelector(".error[role=alert]");
+  check("a taken short name is explained and the form is kept", (await page.textContent(".error[role=alert]")).includes("already uses this short name")
+    && (await orgForm.locator("input[name=name]").inputValue()) === "Dave Inc");
+  await orgForm.locator("input[name=slug]").fill("dave-" + run);
+  await Promise.all([page.waitForURL("**/projects?org=*"), orgForm.locator("button").click()]);
+  await page.waitForSelector("h2:has-text('Dave Inc')");
+  check("creating an organization selects it and clears the form", (await orgForm.locator("input[name=name]").inputValue()) === "");
+
+  await page.click("text=Members");
+  await page.waitForURL("**/members");
+  await page.fill("input[name=email]", "nobody-" + run + "@e2e.test");
+  await page.click("button:has-text('Add member')");
+  await page.waitForSelector(".error[role=alert]");
+  check("adding someone without an account is explained", (await page.textContent(".error[role=alert]")).includes("must create one first"));
+  await page.fill("input[name=email]", CAROL);
+  await page.click("button:has-text('Add member')");
+  await page.waitForSelector(`td:has-text("${CAROL}")`);
+  check("an added member appears in the list", true);
+  const members = page.url();
+
+  await page.click("text=Back to projects");
+  await page.waitForURL("**/projects?org=*");
+  const projectForm = page.locator("form", { has: page.locator("input[name=key]") });
+  await projectForm.locator("input[name=name]").fill("First project"); await projectForm.locator("input[name=key]").fill("ONE");
+  await Promise.all([page.waitForURL(/\/projects\/[0-9a-f-]{36}$/), projectForm.locator("button").click()]);
+  check("creating a project opens it", (await page.textContent("h1")).includes("ONE - First project"));
+  await page.fill("input[name=title]", "First issue");
+  await Promise.all([page.waitForURL("**/issues/**"), page.click("text=Create issue")]);
+  check("a first issue can be created", (await page.textContent("h1")).includes("First issue"));
+
+  const outsider = await alice.ctx.newPage();   // a real user of ANOTHER organization
+  const refused = await outsider.goto(members);
+  check("another organization's member list is not found", refused.status() === 404 && !(await outsider.content()).includes(DAVE), String(refused.status()));
+  await outsider.close();
+
+  const MAIL = process.env.NEXUS_E2E_MAILPIT;
+  if (MAIL) {
+    // The newest mail to Dave with this subject: its link, and the token in it.
+    const link = async (subject, not) => {
+      for (let i = 0; i < 40; i++) {
+        const found = await (await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${DAVE} subject:"${subject}"`)}`)).json();
+        const id = found.messages?.[0]?.ID;
+        if (id) {
+          const url = (await (await fetch(`${MAIL}/api/v1/message/${id}`)).json()).Text.match(/https?:\S+token=[A-Za-z0-9_-]{43}/)?.[0];
+          if (url && url !== not) return url;
+        }
+        await new Promise(r => setTimeout(r, 250));
+      }
+      throw new Error("no mail: " + subject);
+    };
+    const here = (url) => { const u = new URL(url); return WEB + u.pathname + u.search + u.hash; };   // same link, this web app
+    const tokens = [];
+    const tokenOf = (url) => { const t = url.split("token=")[1]; tokens.push(t); return t; };
+
+    const firstLink = await link("Confirm your e-mail address");
+    tokenOf(firstLink);
+    check("the mail's link keeps the token in the fragment", firstLink.includes("/verify-email#token="), firstLink.split("token=")[0]);
+    await page.goto(WEB + "/account");
+    await page.click("button:has-text('Send a new confirmation link')");
+    await page.waitForSelector("text=Check your inbox");
+    // At most one mail a minute (ADR-023): nothing new yet, and the page must not claim otherwise.
+    await new Promise(r => setTimeout(r, 2_000));
+    check("no second mail within a minute, and the page says so", (await link("Confirm your e-mail address")) === firstLink
+      && (await page.textContent(".notice")).includes("less than a minute ago"));
+    await new Promise(r => setTimeout(r, 60_000));
+    await page.click("button:has-text('Send a new confirmation link')");
+    const newLink = await link("Confirm your e-mail address", firstLink);
+    tokenOf(newLink);
+
+    const fresh = await browser.newContext(); const mailPage = await fresh.newPage();   // no session, as from a mail app
+    mailPage.on("request", r => seenUrls.push(r.url()));
+    await mailPage.goto(here(firstLink));
+    await mailPage.waitForFunction(() => location.hash === "");
+    await mailPage.click("button:has-text('Confirm my e-mail')");
+    await mailPage.waitForSelector(".error[role=alert]");
+    check("the older link no longer works", (await mailPage.textContent(".error[role=alert]")).includes("invalid or has expired"));
+    await mailPage.goto(here(newLink));   // same tab, only the fragment changes: no page load
+    await mailPage.waitForFunction(() => location.hash === "");
+    await page.reload();
+    check("opening a link does not use it up: a click is required", (await page.textContent("main")).includes("not confirmed yet"));
+    await mailPage.click("button:has-text('Confirm my e-mail')");
+    await mailPage.waitForSelector("text=Your e-mail is confirmed");
+    check("the token leaves the address bar and stays out", !mailPage.url().includes("token") && mailPage.url() === WEB + "/verify-email", mailPage.url().split("#")[0]);
+    await page.reload();
+    check("the account page shows the e-mail as confirmed", (await page.textContent("main")).includes("Your e-mail is confirmed"));
+
+    await mailPage.goto(WEB + "/forgot-password");
+    await mailPage.fill("input[name=email]", "nobody-" + run + "@e2e.test");
+    await mailPage.click("button:has-text('Send the link')");
+    const unknown = await mailPage.textContent(".notice");
+    await mailPage.goto(WEB + "/forgot-password");
+    await mailPage.fill("input[name=email]", DAVE);
+    await mailPage.click("button:has-text('Send the link')");
+    check("a forgotten password gets the same answer with or without an account", (await mailPage.textContent(".notice")) === unknown);
+    const resetLink = await link("Reset your password");
+    tokenOf(resetLink);
+    const daveRefresh = (await ctx.cookies()).find(c => c.name === "nx_rt").value;
+    await page.goto(here(resetLink));   // in the signed-in browser
+    await page.waitForFunction(() => location.hash === "");
+    await page.fill("input[name=password]", "\u{1F511}\u{1F511}\u{1F511}\u{1F511}\u{1F511}\u{1F511}\u{1F511}\u{1F511}");
+    await page.fill("input[name=confirmation]", "\u{1F511}\u{1F511}\u{1F511}\u{1F511}\u{1F511}\u{1F511}\u{1F511}\u{1F511}");
+    await page.click("button:has-text('Save the new password')");
+    await page.waitForSelector(".error[role=alert]");
+    check("a refused password is explained", (await page.textContent(".error[role=alert]")).includes("not allowed"));
+    await page.fill("input[name=password]", "second-pass-2"); await page.fill("input[name=confirmation]", "second-pass-2");
+    await Promise.all([page.waitForURL("**/login?notice=password-reset"), page.click("button:has-text('Save the new password')")]);
+    check("the link survives a refused password, and the reset ends this browser's session",
+      !(await ctx.cookies()).some(c => ["nx_at", "nx_rt", "nx_sid"].includes(c.name)));
+    const old = await fetch(API + "/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: daveRefresh }) });
+    check("the reset revoked the old session at the API", old.status === 401, String(old.status));
+    await page.fill("input[name=email]", DAVE); await page.fill("input[name=password]", "second-pass-2");
+    await Promise.all([page.waitForURL("**/projects"), page.click("button:has-text('Sign in')")]);
+    check("the new password signs in", true);
+    check("no request URL ever carried a link's token", tokens.length === 3 && !seenUrls.some(u => tokens.some(t => u.includes(t))), seenUrls.length + " requests");
+    await fresh.close();
+  }
+  await ctx.close();
 }
 
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit

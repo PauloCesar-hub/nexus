@@ -17,6 +17,15 @@ const MESSAGES: Record<string, string> = {
   version_conflict: "Someone else changed this issue while you were editing it.",
   invalid_transition: "That status change is not allowed from the current status.",
   project_archived: "This project is archived: it is read-only.",
+  email_already_in_use: "An account with this e-mail already exists.",
+  email_already_verified: "This e-mail is already confirmed.",
+  invalid_password: "This password is not allowed. Check the rules next to the field.",
+  invalid_token: "This link is invalid or has expired. Ask for a new one.",
+  slug_already_in_use: "Another organization already uses this short name.",
+  project_key_already_in_use: "Another project in this organization already uses this key.",
+  already_member: "This person is already a member.",
+  user_not_found: "No account uses this e-mail. The person must create one first.",
+  invalid_request: "Some fields are not valid. Check the format next to each field.",
   forbidden: "You do not have permission to do that.",
 };
 

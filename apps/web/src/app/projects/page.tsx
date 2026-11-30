@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { DraftForm } from "@/lib/DraftForm";
 import { orPage } from "@/lib/load";
 import { problemCode } from "@/lib/problem";
 import { signedInApi } from "@/server/session";
+import { createOrganization, createProject } from "./actions";
 
 type Query = Promise<Record<string, string | string[] | undefined>>;
 
@@ -42,7 +45,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Que
   return (
     <>
       <h1>Projects</h1>
-      {items.length === 0 && !orgCursor && <p className="muted">You are not a member of any organization yet.</p>}
+      {items.length === 0 && !orgCursor && <p className="muted">You are not a member of any organization yet. Create one below.</p>}
       {(items.length > 0 || orgCursor) && (
         <nav aria-label="Organizations">
           <ul>
@@ -63,6 +66,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Que
       {selected && projects && (
         <section>
           <h2>{selected.name}</h2>
+          <p><Link href={`/organizations/${selected.id}/members`}>Members</Link></p>
           <ul>
             {(projects.items ?? []).map((project) => (
               <li key={project.id}>
@@ -76,8 +80,35 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Que
           {projects.nextCursor && (
             <p><Link href={pageHref(selected.id, projects.nextCursor)}>Next projects</Link></p>
           )}
+          <h3>New project</h3>
+          <DraftForm key={selected.id} action={createProject} hidden={{ organizationId: selected.id ?? "" }}
+            initialKey={randomUUID()} submit="Create project"
+            fields={[
+              { name: "name", label: "Name", maxLength: 150 },
+              {
+                name: "key", label: "Key", minLength: 2, maxLength: 10, pattern: "[A-Za-z][A-Za-z0-9]*",
+                hint: "2 to 10 letters and digits, starting with a letter. It cannot be changed later.",
+              },
+              { name: "description", label: "Description", maxLength: 2000, optional: true },
+              {
+                name: "visibility", label: "Visible to", initial: "PRIVATE",
+                options: [
+                  { value: "PRIVATE", label: "Project members, admins and owners" },
+                  { value: "ORGANIZATION", label: "Everyone in the organization" },
+                ],
+              },
+            ]} />
         </section>
       )}
+      <h2>New organization</h2>
+      <DraftForm key={selected?.id ?? "first"} action={createOrganization} initialKey={randomUUID()} submit="Create organization"
+        fields={[
+          { name: "name", label: "Name", maxLength: 150 },
+          {
+            name: "slug", label: "Short name", minLength: 3, maxLength: 63, pattern: "[A-Za-z0-9]+(-[A-Za-z0-9]+)*",
+            hint: "3 to 63 letters, digits and single hyphens. It must be unique.",
+          },
+        ]} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 # apps/web - Nexus web client (ROADMAP Phase 11)
 
-Next.js 16 + TypeScript. Deliberately plain: login, projects and issues only
-(ROADMAP 11.1). The API client is generated from the checked-in contract
+Next.js 16 + TypeScript. Deliberately plain: accounts, organizations, members,
+projects and issues (ROADMAP 11.1). The API client is generated from the checked-in contract
 `docs/api/openapi.json` (ROADMAP 11.2). Design and security model: ADR-057.
 
 ## Run it locally
@@ -28,6 +28,13 @@ Everywhere else, cookies are `Secure`.
   - Mutations are Server Actions.
   - The tokens live in `httpOnly`, `SameSite=Strict` cookies: page JavaScript
     can never read them.
+- **First use.** Create an account, sign in, then create an organization and a
+  project. Members need an account before they can be added. Locally, account
+  e-mails arrive in Mailpit: http://localhost:8025.
+- **Account links (ADR-019).** The token is in the URL fragment, which browsers
+  never send. Opening a link does nothing until the person clicks the button.
+- **Safe retries.** The create forms send an `Idempotency-Key` that changes only
+  when the content does (`src/lib/draft.ts`).
 - **Session renewal.** `src/proxy.ts` renews the session before rendering
   (Server Components cannot set cookies). The refresh is **single-flight**
   (`src/server/refresh.ts`). The API revokes the whole session family when a

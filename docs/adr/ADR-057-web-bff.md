@@ -53,6 +53,13 @@ options:
   equally valid.
 - **Logout** revokes the refresh token at the API, then clears the cookies.
 
+### Pages without a session (amended 2026-11-30)
+- **`/login`, `/register`, `/verify-email`, `/forgot-password` and `/reset-password`,** as exact
+  paths (`isPublicPage`). Any other page without a session goes to `/login`.
+- **A password reset also clears this browser's cookies.** The API has already revoked the refresh
+  tokens. Access tokens held elsewhere last up to 15 minutes (threat model R8).
+- **Account links** carry their token in the fragment (ADR-019).
+
 ### The client address
 - **The API sees every request coming from the BFF,** so its per-IP limits
   need the real client (ADR-056: `NEXUS_TRUSTED_PROXIES`).

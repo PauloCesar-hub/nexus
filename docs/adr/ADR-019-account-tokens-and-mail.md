@@ -46,6 +46,20 @@ deactivation does to organizations.
   - **Best effort**: failures are logged without the recipient or body, and
     the user asks for a new link. A durable outbox is Phase 3.
 
+### Links and SMTP (amended 2026-11-30)
+- **The token is in the link's fragment:** `/verify-email#token=...` and `/reset-password#token=...`.
+  Browsers never send the fragment, so the token stays out of access logs and redirects. The page
+  keeps it in memory, removes it from the address bar, and sends it in the body of a Server Action.
+  Both pages therefore need JavaScript.
+- **Opening a link changes nothing.** Mail scanners open links, so the person has to click a button.
+- **The pages existed only from this amendment on.** Until then, the links led to the web client's
+  sign-in page, and the redirect copied the token into its `next` parameter.
+- **A real relay needs `NEXUS_MAIL_USERNAME`, `NEXUS_MAIL_PASSWORD` and `NEXUS_MAIL_STARTTLS=true`.**
+  A username means a login. STARTTLS is then required, and the certificate must be trusted and match
+  the host. If any of this fails, nothing is sent. Set `NEXUS_MAIL_FROM` to an address the relay
+  accepts. The defaults suit Mailpit, which uses neither. **A username WITHOUT
+  `NEXUS_MAIL_STARTTLS=true` sends the password in plain text:** nothing refuses that combination.
+
 ### Endpoints
 
 | Route | Auth | Result |
@@ -120,3 +134,13 @@ CLAUDE.md).
   The 7th mutant consumed the token before the password policy check. It is
   equivalent, because the policy error rolls back the consumption too, so the
   guarantee comes from the transaction, not from the order of the checks.
+
+Amendment of 2026-11-30:
+- `SmtpTransportSecurityIntegrationTest` (5 tests, real servers) covers a delivery over TLS with a
+  login. Nothing is delivered with a wrong password, an untrusted certificate, a certificate for
+  another host, or a server without STARTTLS. Two mutants were caught: STARTTLS not required, and the
+  host name not checked. Two changed nothing: `mail.smtp.auth=false`, because a username already
+  causes a login (so that setting was removed), and removing the explicit host name check, which is
+  also the library's default (kept as a pin).
+- `apps/web/e2e/smoke.mjs` with `NEXUS_E2E_MAILPIT` follows the links in a browser and checks that
+  no request URL contains a token.
