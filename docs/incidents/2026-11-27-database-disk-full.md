@@ -66,7 +66,7 @@ Both runs, before the fix:
 | Write down and test how to replay a DLQ | **Done** (14.4): [NexusDeadLetters](../operations/runbooks.md#nexusdeadletters). Tested with sample messages, without a running Nexus consumer |
 | Alert when events die in the outbox itself | **Done** (14.4): `NexusOutboxDeadEvents`. It fired in an end-to-end test with events made dead on purpose. No chaos experiment has triggered it |
 | Alert **before** the database disk is full | **Open.** It needs a disk metric from the platform. To be decided with ROADMAP 12.4 |
-| A safe way to close an event that must not be replayed | **Open:** [NexusOutboxDeadEvents](../operations/runbooks.md#nexusoutboxdeadevents). Tracked in ROADMAP 14.4 |
+| A safe way to close an event that must not be replayed | **Done** (V32, ADR-066): [NexusOutboxDeadEvents](../operations/runbooks.md#nexusoutboxdeadevents) |
 
 **Still noisy:** during a full disk, the relay logs one WARN for each failed attempt to deliver
 an event.

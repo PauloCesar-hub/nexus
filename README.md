@@ -145,7 +145,7 @@ infrastructure/kubernetes/test/kind-e2e.sh                  # needs kind: cluste
 - **Mutation testing, by hand.** For key protections, we remove the protection and check that a
   test fails. The ADRs record the results, including misses.
 
-**Latest full backend run:** `./mvnw clean verify` on 2026-11-30, run locally: **1,162 tests, 0 failures, 4
+**Latest full backend run:** `./mvnw clean verify` on 2026-11-30, run locally: **1,170 tests, 0 failures, 4
 skipped**.
 
 **CI** (`.github/workflows/ci.yml`) runs linting, backend and web tests, dependency, secret and

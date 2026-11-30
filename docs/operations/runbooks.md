@@ -35,7 +35,7 @@ the incident once the cause is known.
 -- Q1. Dead outbox events, by cause
 SELECT event_type, last_error, attempts, count(*),
        min(dead_at)::timestamp(0) AS first, max(dead_at)::timestamp(0) AS last
-FROM outbox_events WHERE dead_at IS NOT NULL
+FROM outbox_events WHERE dead_at IS NOT NULL AND dismissed_at IS NULL
 GROUP BY 1, 2, 3 ORDER BY 4 DESC;
 
 -- Q2. The outbox backlog
@@ -230,7 +230,8 @@ own.
 ## NexusOutboxDeadEvents
 
 **Severity:** SEV2. The outbox holds events that **will never be delivered without someone's
-help**. Dead events are never purged, so the alert keeps firing until each one is handled.
+help**. Dead events are never purged, so the alert keeps firing until each one is replayed or
+dismissed.
 
 **Check:**
 1. **Q1** groups them by cause.
@@ -255,12 +256,12 @@ Consumers decide from the current state, so a replayed event may correctly do no
 ```sql
 -- One event
 UPDATE outbox_events SET dead_at = NULL, attempts = 0, available_at = now()
-WHERE id = '<event id>' AND dead_at IS NOT NULL AND published_at IS NULL;
+WHERE id = '<event id>' AND dead_at IS NOT NULL AND dismissed_at IS NULL AND published_at IS NULL;
 
 -- Every event with one cause. Compare the count with Q1, then COMMIT or ROLLBACK.
 BEGIN;
 UPDATE outbox_events SET dead_at = NULL, attempts = 0, available_at = now()
-WHERE dead_at >= now() - interval '2 hours'
+WHERE dead_at >= now() - interval '2 hours' AND dismissed_at IS NULL
   AND last_error = '<error from Q1>'
   AND occurred_at > now() - interval '29 days';
 -- COMMIT;   or   ROLLBACK;
@@ -270,10 +271,40 @@ For an empty error, use `last_error IS NULL`. The two-hour window limits the rep
 worker picks up the events within about a second. Run Q1 again a few minutes later. An event
 that fails every attempt again takes about 8.5 minutes to die.
 
-**An event that must not be replayed** has no approved way to be closed yet. **Do not delete it.**
-Record the decision on the incident and silence this alert for a limited time in Alertmanager.
-**A silence also hides new dead events**, so run Q1 every day until it ends. Add this gap to the
-post-mortem.
+**Dismiss an event that must not be replayed.** This stops its alert and keeps the event in the
+table. **Never delete it.**
+
+1. **Ask the team that owns the consumer.** Dismissing an event means that its work will **never
+   happen automatically**.
+2. **Write on the incident** the event's id, who made the decision and why. The table stores only a
+   fixed reason, so that customer data never ends up there.
+3. **Choose a reason:**
+
+   | Reason | Use it when |
+   |---|---|
+   | `HANDLED_MANUALLY` | Someone has already done the work another way |
+   | `NO_LONGER_RELEVANT` | The work is no longer needed, for example because its project is archived |
+   | `UNSAFE_TO_REPLAY` | Replaying it could repeat work or cause harm, and the work is not needed or is tracked elsewhere |
+
+4. **Dismiss one event at a time,** and check that the result is `UPDATE 1`:
+
+   ```sql
+   UPDATE outbox_events SET dismissed_at = now(), dismissal_reason = '<reason>'
+   WHERE id = '<event id>' AND dead_at IS NOT NULL AND dismissed_at IS NULL;
+   ```
+
+The database accepts only dead events and the reasons above. **It also refuses to replay a
+dismissed event** (`chk_outbox_dismissal`), even with an older replay command. **Do not paste that
+error into an incident or a chat:** PostgreSQL's `Failing row contains (...)` line can include the
+event's payload. Copy only the constraint's name. If the decision was
+wrong, record that on the incident and undo it. Then you can replay the event:
+
+```sql
+UPDATE outbox_events SET dismissed_at = NULL, dismissal_reason = NULL WHERE id = '<event id>';
+```
+
+**During the rollout,** instances of the previous version still count dismissed events. The alert
+may keep firing until every instance has been updated.
 
 ## NexusDeadLetters
 
@@ -318,6 +349,8 @@ On 2026-11-30, in throwaway containers with the same PostgreSQL and RabbitMQ ima
 | Q1-Q4, Q6 and both replay updates | Run against the real `outbox_events` table. Q1 and the updates had dead events to work on. Q2 and Q3 had no pending ones |
 | Q5 | Run with no blocked session, so it returned nothing |
 | `NexusOutboxDeadEvents`, from start to finish | With the packaged application, the chaos lab's collector and this repository's alert rules. Scraping and evaluation ran every 5 s (normally 15 s). The metric arrived as `nexus_outbox_dead`. The alert **fired 89 s** after two events died, and cleared once none were left |
+| Dismissing an event | `OutboxDismissalIntegrationTest` runs the dismiss command. Dismissed events no longer count as dead and stay in the table. They cannot be replayed, and the relay and purge leave them alone. **Not tested:** dismissing during a rollout, or the alert clearing in Prometheus |
+| Q1, both replay updates, dismissing and undoing a dismissal | Copied from this page and run on a throwaway database with `outbox_events` and V31 to V33. `ROLLBACK` changed nothing. `COMMIT` changed only the matching events, not those that were dismissed, over 29 days old, outside the two-hour window or dead for another reason. Forgetting to replace `<reason>` was refused. No application was running |
 | Replaying one dead event while the application runs | The event was delivered. An event of an unknown type died again at once. **Not tested:** that a replay skips work already done. No consumer had recorded the delivered event (`processed_events` stayed empty). ADR-028's tests cover that protection |
 | DLQ replay | Run on 3 sample messages: all moved with their id and headers, and the shovel removed itself. No Nexus consumer was running |
 | Kubernetes commands, scaling, rollback, ending a session, the RabbitMQ UI steps | **Not tested** for this page |

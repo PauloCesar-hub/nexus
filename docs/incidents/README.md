@@ -7,7 +7,7 @@ measurements from that lab, on one laptop. The users were simulated.
 | Exercise | What failed | Status |
 |---|---|---|
 | [Redis stopped answering](2026-11-27-redis-hung.md) | The API stopped responding, and event delivery fell behind | Fixed |
-| [The database disk filled up](2026-11-27-database-disk-full.md) | Wrong status codes, and lost retries | Fixed. Two actions open |
+| [The database disk filled up](2026-11-27-database-disk-full.md) | Wrong status codes, and lost retries | Fixed. One action open |
 | [The worker died and nobody noticed](2026-11-27-worker-dead.md) | No alert | Fixed. One action open |
 
 The other findings are in the [chaos report](../chaos/2026-11-27-chaos.md): a lost api pod (F3)

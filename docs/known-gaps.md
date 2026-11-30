@@ -25,8 +25,8 @@
 - **There is no automatic deployment.** CI publishes images, and someone deploys them.
 - **No backup or restore has been tested,** and there is no documented procedure.
 - **RabbitMQ is off by default.** The worker then delivers events itself.
-- **An event that must not be replayed cannot be closed safely**
-  ([runbook](operations/runbooks.md#nexusoutboxdeadevents)).
+- **Dead events can only be replayed or dismissed with SQL**
+  ([runbook](operations/runbooks.md#nexusoutboxdeadevents)). Nexus has no platform operator role.
 - **Restarting the previous version after a failed migration has not been tested**
   ([migrations](operations/migrations.md#when-create-index-concurrently-fails)).
 - **Load and chaos results come from one laptop.** They compare versions of Nexus. They do not

@@ -157,4 +157,36 @@ delivery. So when an event dies, **the lag improves**. Nothing else kept reporti
 - **Not verified:** no chaos experiment creates a dead event. The replay did not test that work
   already done is skipped, because no consumer had recorded the event.
 
-**Open:** there is no safe way to close an event that must not be replayed.
+## Amendment (2026-11-30): dismissing a dead event
+
+**The gap.** The alert for a dead event only stopped when the event was replayed. If it must not be
+replayed, someone had to silence the alert, which also hid new dead events, or delete the row,
+which destroyed the evidence.
+
+**Decision.** Two new columns, `dismissed_at` and `dismissal_reason` (V32). The database enforces
+the rules with `chk_outbox_dismissal`:
+- **Only a dead event can be dismissed, and it needs a reason.** Reasons come from a fixed list.
+  There is no free text, which could hold customer data. The incident records who decided and why.
+- **A dismissed event cannot be replayed by mistake.** A replay clears `dead_at`, which the
+  constraint refuses. This also stops older replay commands.
+- **The row is kept.** The metric and the alert ignore it, and the relay and purge never touch it.
+
+**V32 adds the constraint as `NOT VALID`, and V33 validates it.** In one transaction, the exclusive
+lock from V32 would be held while every row was checked. The previous version of the application
+does not use these columns. It still counts dismissed events as dead, so the alert may keep firing
+until every instance has been updated.
+
+**Rejected:**
+- **Deleting the row:** the evidence would be lost.
+- **Setting `published_at`:** it would falsely say that the event was delivered, and the purge would
+  later delete the row.
+- **An API endpoint:** Nexus has no platform operator role. An organization's role must not control
+  events from every tenant. For now, this is a manual step for someone with database access.
+
+**Verified:** `OutboxDismissalIntegrationTest` (8 test runs). Its metric test failed before the fix.
+Two mutants were caught: dismissing an event that is not dead, and accepting any reason. The
+runbook's SQL was also copied from the page and run on a throwaway database. **When the constraint
+refuses a change, PostgreSQL's error can include the event's payload**, so the runbook says not to
+share it.
+
+**Not verified:** a rollout with both versions running, or the alert clearing in Prometheus.

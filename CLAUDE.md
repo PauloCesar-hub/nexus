@@ -242,7 +242,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V32__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V34__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Zero downtime (ADR-060, docs/operations/migrations.md): release N-1 must run on
   schema N - expand/contract, never rename/retype/drop in place; indexes on
@@ -415,7 +415,9 @@ if you change a rule here, change the test.
   - **A dependency outage is logged once** (`OutageLog`: WARN at the start, INFO at the end),
     never per operation.
   - **`nexus.outbox.lag` and `nexus.outbox.dead` run on every role:** an alert about the worker
-    must not depend on it. Dead events are not lag, so they have their own alert.
+    must not depend on it. Dead events are not lag, so they have their own alert. Close one by
+    replaying or DISMISSING it (V32), never by deleting it or setting `published_at`. Dismissal
+    reasons are a closed list, never free text.
   - **Every alert has a runbook section** (`docs/operations/runbooks.md`, checked by
     `AlertRunbooksTest`). Say which commands were tested. A chaos post-mortem in
     `docs/incidents/` must say that it was an exercise.

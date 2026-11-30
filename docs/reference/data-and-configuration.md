@@ -7,7 +7,7 @@
 ## Data and migrations
 
 Flyway owns the schema; Hibernate runs with `ddl-auto: validate` and never
-generates DDL. Migrations are append-only (**next: `V32__`**). Never edit an
+generates DDL. Migrations are append-only (**next: `V34__`**). Never edit an
 applied migration.
 
 | Version | Adds |
@@ -43,6 +43,7 @@ applied migration.
 | `V29` | Full-text search over issues (ADR-053) |
 | `V30` | `issue_embeddings` with pgvector (ADR-054) |
 | `V31` | Partial index on dead outbox events, created `CONCURRENTLY` (ADR-066) |
+| `V32`, `V33` | Dismissing dead outbox events: columns and constraint, then its validation (ADR-066) |
 
 Migrations after V30 must be zero-downtime (ADR-060). Read [migrations.md](../operations/migrations.md)
 before writing or deploying one.
