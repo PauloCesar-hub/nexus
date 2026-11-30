@@ -1,7 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import type { Comment } from "@/lib/comments";
 import { changedFields, type EditState, type IssueFields } from "@/lib/conflict";
+import { sendDraft } from "@/lib/draft";
+import { issueStamp } from "@/lib/issues";
 import { messageFor, problemCode } from "@/lib/problem";
 import { signedInApi } from "@/server/session";
 
@@ -75,4 +78,39 @@ async function failure(
     },
     draft,
   };
+}
+
+/** What the issue looks like now, to compare with the page. Null = it could not be read. */
+export async function readStamp(id: string): Promise<string | null> {
+  const api = await signedInApi();
+  const issue = await api.GET("/issues/{id}", { params: { path: { id } } });
+  return issue.data ? issueStamp(issue.data) : null;
+}
+
+export type CommentPage = { items: Comment[]; nextCursor?: string };
+
+/** One page of comments, oldest first. Null = it could not be read. */
+export async function readComments(issueId: string, cursor?: string): Promise<CommentPage | null> {
+  const api = await signedInApi();
+  const page = await api.GET("/issues/{issueId}/comments", {
+    params: { path: { issueId }, query: { limit: 100, cursor } },
+  });
+  return page.data ? { items: (page.data.items ?? []) as Comment[], nextCursor: page.data.nextCursor } : null;
+}
+
+export type CommentState = { error: string | null; added?: { id: string; body: string } };
+
+/**
+ * Adds a comment and returns it for the list. It must NOT refresh the page: that would reset an
+ * issue editor with unsaved changes (ADR-058).
+ */
+export async function addComment(_: CommentState, form: FormData): Promise<CommentState> {
+  const api = await signedInApi();
+  const issueId = String(form.get("issueId") ?? "");
+  const body = String(form.get("body") ?? "");   // stored verbatim (ADR-016)
+  if (!body.trim()) return { error: "Write something first." };
+  const result = await sendDraft(form, (headers) =>
+    api.POST("/issues/{issueId}/comments", { headers, params: { path: { issueId } }, body: { body } }));
+  if ("error" in result) return result;
+  return { error: null, added: { id: result.data.id, body } };
 }

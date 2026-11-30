@@ -1,6 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { safeNext } from "@/server/tokens";
+import { AuthCard } from "@/ui/parts";
 import { LoginForm } from "./LoginForm";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 /** A closed set: the text never comes from the URL. */
 const NOTICES = new Map([
@@ -14,12 +18,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Query 
   const { next, notice } = await searchParams;
   const text = typeof notice === "string" ? NOTICES.get(notice) : undefined;
   return (
-    <>
-      <h1>Sign in</h1>
+    <AuthCard title="Sign in to Nexus" footer={(
+      <>
+        <Link href="/register">Create an account</Link>
+        <Link href="/forgot-password">Forgot your password?</Link>
+      </>
+    )}>
       {text && <p className="notice" role="status">{text}</p>}
       <LoginForm next={safeNext(next)} />
-      <p><Link href="/register">Create an account</Link></p>
-      <p><Link href="/forgot-password">Forgot your password?</Link></p>
-    </>
+    </AuthCard>
   );
 }

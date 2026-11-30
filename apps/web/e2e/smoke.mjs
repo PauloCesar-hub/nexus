@@ -74,27 +74,39 @@ const alice = await signIn(ALICE);
   const visible = await alice.page.evaluate(() => document.cookie);
   check("page JavaScript cannot read the tokens", !visible.includes("nx_at") && !visible.includes("nx_rt"), JSON.stringify(visible));
   check("projects page lists the project", (await alice.page.textContent("main")).includes("Web shop"));
-  await alice.page.click("text=WEB");
+  await alice.page.click(`a[href="/projects/${PRJ}"]`);
   await alice.page.waitForURL("**/projects/" + PRJ);
-  check("project page lists the issue", (await alice.page.textContent("table")).includes("Checkout button misaligned"));
-  await alice.page.fill("input[name=q]", "nothing-matches-this"); await alice.page.click("text=Search");
-  await alice.page.waitForURL("**q=nothing-matches-this");
-  check("search filters the list", (await alice.page.textContent("main")).includes("No issues."));
+  check("project page lists the issue", (await alice.page.textContent(".issue-list")).includes("Checkout button misaligned"));
+  await alice.page.fill("input[name=q]", "nothing-matches-this"); await alice.page.click("button:has-text('Search')");
+  await alice.page.waitForURL((url) => url.searchParams.get("q") === "nothing-matches-this");
+  check("search filters the list", (await alice.page.textContent("main")).includes("No issues match"));
+  await alice.page.selectOption("select[name=status]", "DONE"); await alice.page.fill("input[name=q]", "");
+  await alice.page.click("button:has-text('Search')");
+  await alice.page.waitForURL((url) => url.searchParams.get("status") === "DONE");
+  check("the status filter hides an open issue", !(await alice.page.textContent("main")).includes("Checkout button misaligned"));
+  await alice.page.click(".tabs >> text=Open");
+  await alice.page.waitForSelector(".issue-list >> text=Checkout button misaligned");
+  check("the Open tab clears the status filter", (await alice.page.inputValue("select[name=status]")) === "");
+  await alice.page.click(".tabs >> text=Closed");
+  await alice.page.waitForURL((url) => url.searchParams.get("view") === "closed");
+  await alice.page.waitForSelector("text=No issues match");
+  check("the Closed tab has no open issue", !(await alice.page.textContent(".issue-list")).includes("Checkout button misaligned"));
 }
 
 // 3. user text is text (ADR-016)
 {
   let dialog = false; alice.page.on("dialog", d => { dialog = true; d.dismiss(); });
   await alice.page.goto(WEB + "/issues/" + ISS);
-  const value = await alice.page.inputValue("textarea[name=description]");
+  const value = await alice.page.textContent(".issue-description");
   check("a <script> in a description is shown as text and never runs", value.includes("<script>alert(1)</script>") && !dialog);
 }
 
 // 4. create an issue
 {
   await alice.page.goto(WEB + "/projects/" + PRJ);
+  await Promise.all([alice.page.waitForURL("**/issues/new"), alice.page.click("text=New issue")]);
   await alice.page.fill("input[name=title]", "Created from the web");
-  await Promise.all([alice.page.waitForURL("**/issues/**"), alice.page.click("text=Create issue")]);
+  await Promise.all([alice.page.waitForURL(/\/issues\/[0-9a-f-]{36}$/), alice.page.click("text=Create issue")]);
   check("creating an issue lands on it", (await alice.page.textContent("h1")).includes("Created from the web"));
 }
 
@@ -103,9 +115,13 @@ const bob = await signIn(BOB);
 {
   await alice.page.goto(WEB + "/issues/" + ISS);
   await bob.page.goto(WEB + "/issues/" + ISS);
+  await alice.page.click("button:has-text('Edit')"); await bob.page.click("button:has-text('Edit')");
   await bob.page.fill("input[name=title]", "Checkout button misaligned on Safari 18");
   await bob.page.click("button:has-text('Save')");
   await bob.page.waitForSelector("text=Version 1");
+  await bob.page.waitForSelector("button:has-text('Edit')");   // reading again: the save closed the editor
+  await bob.page.waitForTimeout(3_000);                        // long enough for the event of bob's own save
+  check("your own save is not announced as someone else's", await bob.page.locator(".notice").count() === 0);
   check("first save wins (version 0 -> 1)", (await bob.page.textContent("h1")).includes("Safari 18"));
 
   await alice.page.fill("input[name=title]", "Checkout button overlaps the total");
@@ -117,6 +133,8 @@ const bob = await signIn(BOB);
   check("the clashing field is named with both values", banner.includes("title") && banner.includes("Safari 18") && banner.includes("overlaps the total"));
   check("the user's changes are kept in the form", (await alice.page.inputValue("input[name=title]")) === "Checkout button overlaps the total" && (await alice.page.inputValue("textarea[name=description]")) === "Also on iOS");
   await Promise.all([alice.page.waitForSelector("text=Version 2"), alice.page.click("text=Save on top of the new version")]);
+  await alice.page.waitForSelector(".conflict", { state: "detached" });
+  check("the conflict banner goes away after the save", await alice.page.locator("button:has-text('Edit')").count() === 1);
   check("saving on top of the new version succeeds (version 2)", (await alice.page.textContent("h1")).includes("overlaps the total"));
   const apiIssue = await (await fetch(API + "/issues/" + ISS, { headers: { Authorization: "Bearer " + (await alice.ctx.cookies()).find(c => c.name === "nx_at").value } })).json();
   check("the database has the merged result", apiIssue.version === 2 && apiIssue.description === "Also on iOS" && apiIssue.title === "Checkout button overlaps the total", JSON.stringify({ v: apiIssue.version, t: apiIssue.title }));
@@ -136,13 +154,27 @@ const bob = await signIn(BOB);
   check("another user's new issue appears without a reload", await alice.page.evaluate(() => window.__noReload === true));
 
   await alice.page.goto(WEB + "/issues/" + ISS);
+  await bob.page.goto(WEB + "/issues/" + ISS);
+  await alice.page.click("button:has-text('Edit')");
   await alice.page.fill("input[name=title]", "Alice is typing this");
+  await alice.page.fill("textarea[name=body]", "<b>From Alice</b>");
+  await alice.page.click("button:text-is('Comment')");
+  await alice.page.waitForSelector(".comment");
+  check("a comment is shown as plain text", (await alice.page.textContent(".comment .post-body")) === "<b>From Alice</b>");
+  await bob.page.waitForSelector(".comment", { timeout: 10_000 });
+  check("a comment reaches the other person without a reload", (await bob.page.textContent(".comment")).includes("From Alice"));
+  await bob.page.fill("textarea[name=body]", "From Bob " + run);
+  await bob.page.click("button:text-is('Comment')");
+  await alice.page.waitForSelector("text=From Bob " + run, { timeout: 10_000 });
+  check("adding and receiving comments keeps the unsaved edit and announces nothing",
+    (await alice.page.inputValue("input[name=title]")) === "Alice is typing this" && await alice.page.locator(".notice").count() === 0);
+  check("each comment appears once", await alice.page.locator(".comment").count() === 2 && await bob.page.locator(".comment").count() === 2);
   const patch = await fetch(API + "/issues/" + ISS, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await bobToken()) }, body: JSON.stringify({ description: "Changed by Bob " + run, expectedVersion: 2 }) });
   check("(setup) bob edits the issue", patch.ok, String(patch.status));
   await alice.page.waitForSelector("text=just changed by someone else", { timeout: 10_000 });
   check("the issue page announces the change instead of applying it", (await alice.page.inputValue("input[name=title]")) === "Alice is typing this");
-  await alice.page.click("text=Reload");
-  await alice.page.waitForFunction((t) => document.querySelector("textarea[name=description]")?.value === t, "Changed by Bob " + run, { timeout: 10_000 });
+  await alice.page.click("button:has-text('Reload')");
+  await alice.page.waitForFunction((t) => document.querySelector(".issue-description")?.textContent === t, "Changed by Bob " + run, { timeout: 10_000 });
   check("Reload shows the new version", true);
 
   const carol = await signIn(CAROL);
@@ -225,7 +257,8 @@ const bob = await signIn(BOB);
   check("registering goes to sign in, with a notice", (await page.textContent(".notice")).includes("Account created"));
   await page.fill("input[name=email]", DAVE); await page.fill("input[name=password]", "first-pass-1");
   await Promise.all([page.waitForURL("**/projects"), page.click("button:has-text('Sign in')")]);
-  check("a new account is told to create an organization", (await page.textContent("main")).includes("Create one below"));
+  check("a new account is told to create an organization", (await page.textContent("main")).includes("You are not a member of any organization yet"));
+  await Promise.all([page.waitForURL("**/organizations/new"), page.click("text=New organization")]);
 
   const orgForm = page.locator("form", { has: page.locator("input[name=slug]") });
   await orgForm.locator("input[name=name]").fill("Dave Inc"); await orgForm.locator("input[name=slug]").fill("e2e-" + run);
@@ -235,10 +268,10 @@ const bob = await signIn(BOB);
     && (await orgForm.locator("input[name=name]").inputValue()) === "Dave Inc");
   await orgForm.locator("input[name=slug]").fill("dave-" + run);
   await Promise.all([page.waitForURL("**/projects?org=*"), orgForm.locator("button").click()]);
-  await page.waitForSelector("h2:has-text('Dave Inc')");
-  check("creating an organization selects it and clears the form", (await orgForm.locator("input[name=name]").inputValue()) === "");
+  await page.waitForSelector("h1:has-text('Dave Inc')");
+  check("creating an organization opens it", (await page.textContent("main")).includes("No projects yet"));
 
-  await page.click("text=Members");
+  await page.click("main >> text=Members");
   await page.waitForURL("**/members");
   await page.fill("input[name=email]", "nobody-" + run + "@e2e.test");
   await page.click("button:has-text('Add member')");
@@ -250,15 +283,32 @@ const bob = await signIn(BOB);
   check("an added member appears in the list", true);
   const members = page.url();
 
-  await page.click("text=Back to projects");
+  await page.click(".crumbs >> text=Dave Inc");
   await page.waitForURL("**/projects?org=*");
+  await Promise.all([page.waitForURL("**/projects/new"), page.click("text=New project")]);
   const projectForm = page.locator("form", { has: page.locator("input[name=key]") });
   await projectForm.locator("input[name=name]").fill("First project"); await projectForm.locator("input[name=key]").fill("ONE");
   await Promise.all([page.waitForURL(/\/projects\/[0-9a-f-]{36}$/), projectForm.locator("button").click()]);
   check("creating a project opens it", (await page.textContent("h1")).includes("ONE - First project"));
+  await Promise.all([page.waitForURL("**/issues/new"), page.click("text=New issue")]);
   await page.fill("input[name=title]", "First issue");
-  await Promise.all([page.waitForURL("**/issues/**"), page.click("text=Create issue")]);
+  await Promise.all([page.waitForURL(/\/issues\/[0-9a-f-]{36}$/), page.click("text=Create issue")]);
   check("a first issue can be created", (await page.textContent("h1")).includes("First issue"));
+
+  await page.selectOption("select[name=status]", "TODO");
+  await page.click("button:text-is('Update')");
+  await page.waitForSelector(".status-pill:has-text('To do')");
+  check("the status can be changed without opening the editor", true);
+  await page.selectOption("select[name=status]", "DONE");   // not allowed from To do
+  await page.click("button:text-is('Update')");
+  await page.waitForSelector(".error[role=alert]");
+  check("the API still decides which status changes are allowed", (await page.textContent(".error[role=alert]")).includes("not allowed"));
+  const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.click("[aria-label='Switch between light and dark']");
+  const after = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.reload();
+  check("the chosen theme survives a reload", before !== after
+    && (await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === after);
 
   const outsider = await alice.ctx.newPage();   // a real user of ANOTHER organization
   const refused = await outsider.goto(members);

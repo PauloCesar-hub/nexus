@@ -16,7 +16,7 @@ tests behind them, and [known gaps](docs/known-gaps.md) lists what is missing.
 | | |
 |---|---|
 | **Backend** | Java 25, Spring Boot 4.2, PostgreSQL 16 with pgvector, Redis 7. RabbitMQ 4.1 is optional |
-| **Web client** | Next.js 16 and TypeScript. Deliberately plain: accounts, organizations, members, projects and issues |
+| **Web client** | Next.js 16 and TypeScript. Accounts, organizations, members, projects, issues and comments, with light and dark themes (ADR-068) |
 | **Status** | Phases 0 to 11 and 13 are done. So is 12, except Terraform (12.4, deferred). Phase 14 (documentation) is done. Phases 13 and 14 **are not on `main` yet** |
 | **Production** | **It has never run in production, and it does not deploy software yet:** deployments are simulated |
 | **License** | [Proprietary, all rights reserved](LICENSE) |

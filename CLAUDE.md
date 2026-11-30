@@ -10,10 +10,11 @@ way they are, `README.md` for the vision.
   hypothesis ("I think it works like X"), critique it, find edge cases,
   propose tests - don't just write the code. When I ask you to build, build,
   but say what you decided and why in a few lines.
-- Backend first. No frontend polish until the roadmap says so. The web client
-  (`apps/web`, Phase 11) stays deliberately plain.
+- Backend first. The web client (`apps/web`) has a real design since ADR-068
+  (the owner's decision): React, plain CSS variables in `globals.css`, shared parts in
+  `src/ui`, text in English. No UI library, external font or CDN without a new ADR.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-067), listed in
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-069; 067 is taken by `prototype/r1-rls`), listed in
   `docs/adr/README.md` (`AdrIndexTest`). The README stays short: details go in `docs/reference/`,
   and anything missing goes in `docs/known-gaps.md`.
 - Be honest about what was verified. "Compiled and tests passed" and "looks
@@ -217,7 +218,9 @@ if you change a rule here, change the test.
   server-side STOMP session with the caller's token; forward only
   `sanitizeActivity` output (ids); end the stream before `exp` so the browser
   reconnects through `proxy.ts`. Never auto-refresh a page with an open editor:
-  announce the change.
+  announce the change. Comments never refresh the issue page, and neither does the theme
+  switch. The editor restarts only for a new version (ADR-068). User values reach an inline
+  style only through `safeColor`.
 - AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
   threat to the test that proves its control; `AiSecurityCatalogTest` fails on a
   stale reference or an uncatalogued attack in `AiSecurityIntegrationTest`. In

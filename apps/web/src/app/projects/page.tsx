@@ -1,11 +1,13 @@
-import { randomUUID } from "node:crypto";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { DraftForm } from "@/lib/DraftForm";
 import { orPage } from "@/lib/load";
 import { problemCode } from "@/lib/problem";
 import { signedInApi } from "@/server/session";
-import { createOrganization, createProject } from "./actions";
+import { Icon } from "@/ui/icons";
+import { Avatar, EmptyState, TimeAgo } from "@/ui/parts";
+
+export const metadata: Metadata = { title: "Projects" };
 
 type Query = Promise<Record<string, string | string[] | undefined>>;
 
@@ -42,73 +44,74 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Que
     projects = orPage(projectPage);
   }
 
+  if (items.length === 0 && !orgCursor) {
+    return (
+      <EmptyState icon="building" title="Welcome to Nexus">
+        <p>You are not a member of any organization yet. Create one, or ask someone to add you to theirs.</p>
+        <Link className="button" href="/organizations/new"><Icon name="plus" />New organization</Link>
+      </EmptyState>
+    );
+  }
+
   return (
-    <>
-      <h1>Projects</h1>
-      {items.length === 0 && !orgCursor && <p className="muted">You are not a member of any organization yet. Create one below.</p>}
-      {(items.length > 0 || orgCursor) && (
-        <nav aria-label="Organizations">
-          <ul>
-            {items.map((org) => (
-              <li key={org.id}>
-                <Link href={pageHref(org.id)} aria-current={org.id === selected?.id ? "page" : undefined}>
-                  {org.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {orgCursor && <p><Link href="/projects">First organizations</Link></p>}
-          {organizations.nextCursor && (
-            <p><Link href={`/projects?${new URLSearchParams({ orgCursor: organizations.nextCursor })}`}>Next organizations</Link></p>
-          )}
-        </nav>
-      )}
+    <div className="with-side">
+      <nav className="side-nav" aria-label="Organizations">
+        <div className="side-title">
+          <h2>Organizations</h2>
+          <Link href="/organizations/new" aria-label="New organization" title="New organization"><Icon name="plus" /></Link>
+        </div>
+        <ul>
+          {items.map((org) => (
+            <li key={org.id}>
+              <Link href={pageHref(org.id)} aria-current={org.id === selected?.id ? "page" : undefined}>
+                <Avatar name={org.name ?? ""} seed={org.id} />{org.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {orgCursor && <p><Link href="/projects">First organizations</Link></p>}
+        {organizations.nextCursor && (
+          <p><Link href={`/projects?${new URLSearchParams({ orgCursor: organizations.nextCursor })}`}>Next organizations</Link></p>
+        )}
+      </nav>
       {selected && projects && (
         <section>
-          <h2>{selected.name}</h2>
-          <p><Link href={`/organizations/${selected.id}/members`}>Members</Link></p>
-          <ul>
-            {(projects.items ?? []).map((project) => (
-              <li key={project.id}>
-                <Link href={`/projects/${project.id}`}>{project.key}</Link> {project.name}
-                {project.archived && <span className="muted"> (archived)</span>}
-              </li>
-            ))}
-          </ul>
-          {(projects.items ?? []).length === 0 && <p className="muted">No projects.</p>}
-          {projectCursor && <p><Link href={pageHref(selected.id)}>First projects</Link></p>}
-          {projects.nextCursor && (
-            <p><Link href={pageHref(selected.id, projects.nextCursor)}>Next projects</Link></p>
-          )}
-          <h3>New project</h3>
-          <DraftForm key={selected.id} action={createProject} hidden={{ organizationId: selected.id ?? "" }}
-            initialKey={randomUUID()} submit="Create project"
-            fields={[
-              { name: "name", label: "Name", maxLength: 150 },
-              {
-                name: "key", label: "Key", minLength: 2, maxLength: 10, pattern: "[A-Za-z][A-Za-z0-9]*",
-                hint: "2 to 10 letters and digits, starting with a letter. It cannot be changed later.",
-              },
-              { name: "description", label: "Description", maxLength: 2000, optional: true },
-              {
-                name: "visibility", label: "Visible to", initial: "PRIVATE",
-                options: [
-                  { value: "PRIVATE", label: "Project members, admins and owners" },
-                  { value: "ORGANIZATION", label: "Everyone in the organization" },
-                ],
-              },
-            ]} />
+          <div className="page-head">
+            <h1>{selected.name}</h1>
+            <Link className="button secondary" href={`/organizations/${selected.id}/members`}>
+              <Icon name="people" />Members
+            </Link>
+            <Link className="button" href={`/organizations/${selected.id}/projects/new`}>
+              <Icon name="plus" />New project
+            </Link>
+          </div>
+          <div className="box">
+            {(projects.items ?? []).length === 0 ? (
+              <EmptyState icon="project" title="No projects yet"><p>The first project is one click away.</p></EmptyState>
+            ) : (
+              <ul className="project-list">
+                {(projects.items ?? []).map((project) => (
+                  <li key={project.id} className="row">
+                    <span className="muted"><Icon name={project.visibility === "PRIVATE" ? "lock" : "project"} /></span>
+                    <div className="row-main">
+                      <Link className="row-title" href={`/projects/${project.id}`}>{project.name}</Link>
+                      <span className="badge">{project.key}</span>{" "}
+                      <span className="badge">{project.visibility === "PRIVATE" ? "Private" : "Organization"}</span>
+                      {project.archived && <> <span className="badge">Archived</span></>}
+                      {project.description && <div className="muted">{project.description}</div>}
+                      <div className="row-meta">Created <TimeAgo iso={project.createdAt} /></div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="pager">
+            {projectCursor && <Link href={pageHref(selected.id)}>First projects</Link>}
+            {projects.nextCursor && <Link href={pageHref(selected.id, projects.nextCursor)}>Next projects</Link>}
+          </div>
         </section>
       )}
-      <h2>New organization</h2>
-      <DraftForm key={selected?.id ?? "first"} action={createOrganization} initialKey={randomUUID()} submit="Create organization"
-        fields={[
-          { name: "name", label: "Name", maxLength: 150 },
-          {
-            name: "slug", label: "Short name", minLength: 3, maxLength: 63, pattern: "[A-Za-z0-9]+(-[A-Za-z0-9]+)*",
-            hint: "3 to 63 letters, digits and single hyphens. It must be unique.",
-          },
-        ]} />
-    </>
+    </div>
   );
 }

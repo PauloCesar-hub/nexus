@@ -474,6 +474,9 @@ The schema already has most of these tables; no code uses them yet.
 - [x] **11.3** Realtime updates once Phase 6 exists. Polish last.
       Done 2026-11-26 (ADR-058): SSE bridge to the STOMP gateway, token stays on
       the server; live issue list, change notice on the issue page.
+- [x] **11.4** A real design, requested by the owner. Done 2026-11-30 (ADR-068):
+      GitHub-like layout with Nexus's own identity, light and dark themes, filters,
+      comments that never reset an open editor. Still React, with no UI library.
 
 ## Phase 12 - Platform, delivery, hardening
 

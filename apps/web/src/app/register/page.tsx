@@ -1,12 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { AuthCard } from "@/ui/parts";
 import { RegisterForm } from "./RegisterForm";
+
+export const metadata: Metadata = { title: "Create your account" };
 
 export default function RegisterPage() {
   return (
-    <>
-      <h1>Create an account</h1>
+    <AuthCard title="Create your account" footer={<Link href="/login">I already have an account</Link>}>
       <RegisterForm />
-      <p><Link href="/login">I already have an account</Link></p>
-    </>
+    </AuthCard>
   );
 }

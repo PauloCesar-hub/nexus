@@ -6,7 +6,7 @@ export function NewPasswordFields() {
         Password <input name="password" type="password" autoComplete="new-password" required maxLength={256}
           aria-describedby="password-rules" />
       </label>
-      <p id="password-rules" className="muted">
+      <p id="password-rules" className="hint">
         At least 8 characters and at most 72 bytes (accented letters use 2 or more). No emoji, and no space at
         the start or end.
       </p>

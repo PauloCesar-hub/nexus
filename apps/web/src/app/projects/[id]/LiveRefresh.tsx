@@ -12,5 +12,5 @@ export function LiveRefresh({ projectId }: { projectId: string }) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => router.refresh(), 400);
   });
-  return <p className="muted" data-live={status}>Live updates: {status}</p>;
+  return <p className="live" data-live={status}>Live updates: {status}</p>;
 }
