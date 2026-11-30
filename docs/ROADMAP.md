@@ -589,9 +589,12 @@ The schema already has most of these tables; no code uses them yet.
       `05-idempotency`, `06-kubernetes`, `07-observability`,
       `08-distributed-systems` (first candidate right now: optimistic
       locking / the `@Version` + bulk update cache gotcha).
-- [ ] **14.2** C4 level 2 (container) diagram once a worker/broker exists;
+- [x] **14.2** C4 level 2 (container) diagram once a worker/broker exists;
       keep `docs/architecture/system-context.md` honest about built vs.
       planned.
+      - Done 2026-11-30: `docs/architecture/container-view.md` (new) and
+        `system-context.md` (rewritten; it still described Sprint 0). Every
+        connection names the code behind it.
 - [ ] **14.3** `docs/security/`: threat model (STRIDE) for the tenancy model;
       the AI security report (10.4).
 - [ ] **14.4** `docs/operations/` runbooks; `docs/incidents/` post-mortems

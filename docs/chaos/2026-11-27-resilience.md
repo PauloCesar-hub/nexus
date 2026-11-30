@@ -11,10 +11,11 @@
 
 ## Environment
 
-The environment is identical to the [13.3 report](2026-11-27-chaos.md#environment). The blocks
-of the four runs differ in two fields only:
-- **the image;**
-- **`ingress_connect_timeout_s`:** 5 before, 1 after.
+The environment is the one in the [13.3 report](2026-11-27-chaos.md#environment). A comparison
+of the four runs' environment blocks found two differences:
+- **the image** (name and id);
+- **`ingress_connect_timeout_s`:** 1 after. The field did not exist before: the lab's nginx
+  configuration had a fixed 5 s.
 
 The lab now reads the ingress connect timeout from `infrastructure/kubernetes/base/ingress.yaml`,
 so the change is part of the fix under test (F3).

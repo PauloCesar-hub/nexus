@@ -158,11 +158,14 @@ flowchart LR
 
 ### Deliberately not here yet
 
-No web client (Phase 11), no AI tool-calling (Phase 10), no Kubernetes or
-Terraform (Phase 12), no production load qualification (Phase 13), no OpenAPI
-document (12.1). Local load and recovery tests are available in
-[`tests/operational`](tests/operational/). Deployments run a
-**simulated executor**; see [Deployments](#deployments).
+No Terraform or cloud environment (12.4, deferred), and no production load
+qualification: the load and chaos numbers come from a laptop lab
+([`docs/performance`](docs/performance/), [`docs/chaos`](docs/chaos/)), next to
+the local recovery tests in [`tests/operational`](tests/operational/). The
+Kubernetes manifests were tested on kind only. Deployments run a
+**simulated executor**; see [Deployments](#deployments). What is built and what
+is not: [`system-context.md`](docs/architecture/system-context.md). The processes
+and their connections: [`container-view.md`](docs/architecture/container-view.md).
 
 ---
 
@@ -390,7 +393,7 @@ flowchart LR
     worker --> redis
     worker --> rabbit
     api -.->|JWKS| idp
-    worker -->|after commit| smtp
+    api -->|after commit| smtp
     api -.->|spans, metrics| otel
     operator -.-> api
 ```
@@ -2478,19 +2481,17 @@ quadrantChart
 - **`login_throttles` grows** with distinct submitted e-mails that never log in
   successfully; successful logins delete their row, but there is no scheduled
   purge for the rest.
-- **No OpenAPI/springdoc spec** is committed (ROADMAP 12.1), so the API
-  reference above is maintained by hand and by tests, not generated.
+- **The API reference above is maintained by hand.** The generated contract is
+  [`docs/api/openapi.json`](docs/api/openapi.json), checked in CI (ADR-051).
 - **No purge** for trashed issues or archived projects (Phase 12). Realtime has
   no replay: it is best-effort, and the database is the truth.
-- **Not started:** AI tool-calling (Phase 10), web client (Phase 11), Kubernetes
-  and Terraform (Phase 12), load/chaos numbers (Phase 13).
+- **Not started:** Terraform (ROADMAP 12.4, deferred).
 
 **Documentation that lags the code**
 
-- [`docs/architecture/system-context.md`](docs/architecture/system-context.md)
-  still describes **Sprint 0**: it says permissions and project membership are
-  not enforced and that RabbitMQ is absent. Both are wrong now
-  (ADR-013/014/022/025/027).
+- **This README** covers the backend through roadmap 9.4. Its counts, its
+  roadmap section and its contexts (no `ai`) are older than the code. ROADMAP
+  14.5 rewrites it.
 - **ADR-024 says 30 event types** (its own update after 4.5); `AuditEventType`
   now has **55**. The ADR's historical first line ("16 event types") is older
   still.
