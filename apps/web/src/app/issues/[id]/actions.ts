@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import type { Comment } from "@/lib/comments";
+import { change, type Outcome } from "@/lib/change";
 import { changedFields, type EditState, type IssueFields } from "@/lib/conflict";
 import { sendDraft } from "@/lib/draft";
 import { messageFor, problemCode } from "@/lib/problem";
@@ -195,4 +196,14 @@ export async function deleteComment(issueId: string, commentId: string): Promise
   });
   const code = problemCode(result.error);
   return result.response.ok || code === "comment_not_found" ? null : messageFor(code);
+}
+
+/** Conditioned on the version on screen (ADR-002): never trashes an issue that just changed. */
+export async function trashIssue(id: string, projectId: string, expectedVersion: number): Promise<Outcome> {
+  const api = await signedInApi();
+  const outcome = await change(api.DELETE("/issues/{id}", {
+    params: { path: { id }, query: { expectedVersion } },
+  }));
+  if (outcome !== null) return outcome;
+  redirect(`/projects/${projectId}`);
 }

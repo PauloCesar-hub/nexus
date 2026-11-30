@@ -19,8 +19,9 @@ const UNKNOWN = "The comment could not be confirmed. Try again with the same tex
  * The comments, kept apart from the editor: adding or receiving one never renders the page again,
  * so unsaved changes to the issue survive. Bodies are plain text (ADR-016).
  */
-export function Comments({ issueId, initialKey, initial, initialCursor, me, readOnly }: {
-  issueId: string; initialKey: string; initial: Comment[]; initialCursor?: string; me: { id: string; name: string }; readOnly: boolean;
+export function Comments({ issueId, initialKey, initial, initialCursor, me, readOnly, mayManage }: {
+  issueId: string; initialKey: string; initial: Comment[]; initialCursor?: string; me: { id: string; name: string };
+  readOnly: boolean; mayManage: boolean;
 }) {
   const [comments, setComments] = useState(initial);
   const [cursor, setCursor] = useState(initialCursor);
@@ -124,7 +125,7 @@ export function Comments({ issueId, initialKey, initial, initialCursor, me, read
             <span className="muted">
               commented <TimeAgo iso={comment.createdAt} />{(comment.version ?? 0) > 0 && " - edited"}
             </span>
-            {!readOnly && comment.authorId === me.id && editing?.comment.id !== comment.id && (
+            {!readOnly && (comment.authorId === me.id || mayManage) && editing?.comment.id !== comment.id && (
               <span className="post-actions">
                 {deleting === comment.id ? (
                   <>
@@ -138,12 +139,14 @@ export function Comments({ issueId, initialKey, initial, initialCursor, me, read
                   </>
                 ) : (
                   <>
-                    {/* One edit at a time: opening another would discard the text of this one. */}
+                    {/* Only the author edits. One edit at a time: opening another would discard this one. */}
+                    {comment.authorId === me.id && (
                     <button type="button" className="secondary" disabled={pending || editing !== null}
                       aria-label="Edit comment"
                       onClick={() => setEditing({ comment, version: comment.version ?? 0, body: comment.body })}>
                       Edit
                     </button>
+                    )}
                     <button type="button" className="secondary" disabled={pending} aria-label="Delete comment"
                       onClick={() => setDeleting(comment.id)}>
                       Delete

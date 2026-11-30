@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import { ActionButton } from "@/lib/ActionButton";
+import { ChangeForm } from "@/lib/ChangeForm";
 import { DraftForm } from "@/lib/DraftForm";
 import { orPage } from "@/lib/load";
 import { organizationName } from "@/server/people";
 import { signedInApi } from "@/server/session";
 import { Avatar, Breadcrumbs } from "@/ui/parts";
-import { addMember } from "./actions";
+import { addMember, changeRole, removeMember } from "./actions";
+
+const ROLES = [
+  { value: "MEMBER", label: "Member" },
+  { value: "ADMIN", label: "Admin" },
+  { value: "OWNER", label: "Owner" },
+];
 
 export const metadata: Metadata = { title: "Members" };
 
@@ -18,7 +26,7 @@ export default async function MembersPage({ params, searchParams }: {
   const { id } = await params;
   const { cursor } = await searchParams;
   const api = await signedInApi();
-  const [page, organization] = await Promise.all([
+  const [page, organization, mePage] = await Promise.all([
     api.GET("/organizations/{organizationId}/members", {
       params: {
         path: { organizationId: id },
@@ -26,7 +34,9 @@ export default async function MembersPage({ params, searchParams }: {
       },
     }),
     organizationName(api, id),
+    api.GET("/me"),
   ]);
+  const me = orPage(mePage);
   const members = orPage(page);
   return (
     <>
@@ -35,15 +45,28 @@ export default async function MembersPage({ params, searchParams }: {
         { label: "Members" },
       ]} />
       <div className="page-head"><h1>Members</h1></div>
-      <div className="box">
-        <table>
-          <thead><tr><th>Name</th><th>E-mail</th><th>Role</th></tr></thead>
+      <div className="box table-scroll">
+        <table className="stack-table">
+          <thead><tr><th>Name</th><th>E-mail</th><th>Role</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {(members.items ?? []).map((member) => (
               <tr key={member.userId}>
                 <td><Avatar name={member.displayName ?? ""} seed={member.userId} size={28} />{member.displayName}</td>
                 <td>{member.email}</td>
-                <td><span className="badge">{member.role}</span></td>
+                <td>
+                  <ChangeForm key={member.role} inline submit="Change" action={changeRole.bind(null, id, member.userId ?? "")}
+                    confirm={`Change the role of ${member.displayName}?`}
+                    fields={[{ name: "role", label: `Role of ${member.displayName}`, value: member.role ?? "MEMBER", options: ROLES }]} />
+                </td>
+                <td className="cell-end">
+                  <ActionButton danger
+                    confirm={member.userId === me.userId
+                      ? "Leave? You lose access, and someone has to add you again."
+                      : `Remove ${member.displayName}? They lose access to all its projects.`}
+                    action={removeMember.bind(null, id, member.userId ?? "", member.userId === me.userId)}>
+                    {member.userId === me.userId ? "Leave" : "Remove"}
+                  </ActionButton>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -61,11 +84,7 @@ export default async function MembersPage({ params, searchParams }: {
             { name: "email", label: "E-mail", type: "email", maxLength: 320, hint: "The person needs an account first." },
             {
               name: "role", label: "Role", initial: "MEMBER",
-              options: [
-                { value: "MEMBER", label: "Member" },
-                { value: "ADMIN", label: "Admin" },
-                { value: "OWNER", label: "Owner" },
-              ],
+              options: ROLES,
             },
           ]} />
       </section>

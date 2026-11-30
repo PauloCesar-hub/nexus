@@ -67,6 +67,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <div>
         <div className="page-head">
           <h1>{selected.name}</h1>
+          <form className="find" action={`/organizations/${selected.id}/find`} role="search">
+            <input name="key" required maxLength={20} placeholder="WEB-12" aria-label="Open an issue by its key" />
+            <button type="submit" className="secondary">Open</button>
+          </form>
           <Link className="button secondary" href={projects}><Icon name="project" />Projects</Link>
         </div>
         {incomplete && (

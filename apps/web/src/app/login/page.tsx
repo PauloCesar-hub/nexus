@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: "Sign in" };
 /** A closed set: the text never comes from the URL. */
 const NOTICES = new Map([
   ["registered", "Account created. Sign in, and confirm your e-mail with the link we sent."],
+  ["deactivated", "Your account was deactivated."],
   ["password-reset", "Your password was changed. Sign in with the new one."],
 ]);
 

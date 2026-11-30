@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { labelOf } from "@/lib/issues";
+import { ActionButton } from "@/lib/ActionButton";
 import type { Comment } from "@/lib/comments";
 import { orPage } from "@/lib/load";
-import { memberNames, organizationName } from "@/server/people";
+import { firstMembers, namesOf, organizationName } from "@/server/people";
 import { signedInApi } from "@/server/session";
 import { Avatar, Breadcrumbs, StatusPill, TimeAgo } from "@/ui/parts";
+import { trashIssue } from "./actions";
 import { Comments } from "./Comments";
 import { IssueEditor } from "./IssueEditor";
 import { IssueLive } from "./IssueLive";
@@ -24,10 +26,15 @@ export default async function IssuePage({ params }: { params: Promise<{ id: stri
   const comments = orPage(commentPage);
   const me = orPage(mePage);
   const labels = orPage(labelPage) as Label[];
-  const [organization, names] = await Promise.all([
+  const [organization, members] = await Promise.all([
     organizationName(api, project.organizationId),
-    memberNames(api, project.organizationId),
+    firstMembers(api, project.organizationId),
   ]);
+  const names = namesOf(members);
+  // Only decides which buttons to SHOW. The API checks the permission itself (ADR-013), and someone
+  // outside the first 100 members still gets the buttons.
+  const role = members.find((member) => member.userId === me.userId)?.role;
+  const mayManage = role !== "MEMBER";
   const nameOf = (userId: string | undefined) => (userId && names.get(userId)) || "Someone";
 
   return (
@@ -66,6 +73,13 @@ export default async function IssuePage({ params }: { params: Promise<{ id: stri
           >
             <LabelPicker issueId={id} projectId={issue.projectId!} initial={(issue.labels ?? []) as Label[]}
               available={labels} readOnly={project.archived ?? false} />
+            {mayManage && !project.archived && (
+              <section>
+                <h2>Trash</h2>
+                <ActionButton danger confirm="Move this issue to the trash? Changes you have not saved are lost."
+                  action={trashIssue.bind(null, id, issue.projectId!, issue.version ?? 0)}>Move to the trash</ActionButton>
+              </section>
+            )}
             {project.archived && (
               <section>
                 <h2>Read-only</h2>
@@ -85,6 +99,7 @@ export default async function IssuePage({ params }: { params: Promise<{ id: stri
             initialCursor={comments.nextCursor}
             me={{ id: me.userId ?? "", name: me.displayName ?? "" }}
             readOnly={project.archived ?? false}
+            mayManage={mayManage}
           />
         </div>
       </IssueLive>

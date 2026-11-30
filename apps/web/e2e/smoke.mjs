@@ -574,7 +574,8 @@ const bob = await signIn(BOB);
   await page.waitForSelector(".bell-count:text-is('2')");
   await page.click(".notification >> nth=0 >> text=Mark as read");
   await page.waitForSelector(".bell-count:text-is('1')");
-  check("marking one as read updates the list and the badge", await page.locator(".notification").count() === 1);
+  await page.waitForFunction(() => document.querySelectorAll(".notification").length === 1);   // the bell can be faster
+  check("marking one as read updates the list and the badge", true);
   await page.click("text=Mark all as read");
   await page.waitForSelector(".bell-count", { state: "detached" });
   await page.waitForSelector("text=You are all caught up");
@@ -597,6 +598,163 @@ const bob = await signIn(BOB);
   check("the count needs a session", refused.status() === 401 && (await refused.text()) === "");
   await nobody.close();
   await bobAgain.ctx.close();
+}
+
+// 7e. management: settings, members, labels, trash, account
+{
+  const send = async (method, path, token, body) => {
+    const r = await fetch(API + path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body && JSON.stringify(body) });
+    const text = await r.text();
+    if (!r.ok) throw new Error(`${method} ${path} -> ${r.status} ${text}`);
+    return text ? JSON.parse(text) : null;
+  };
+  const page = alice.page;
+  await page.goto(WEB + "/dashboard?org=" + org.id);   // renews alice's session if needed
+  const aliceToken = (await alice.ctx.cookies()).find(c => c.name === "nx_at").value;
+  const bobAgain = await signIn(BOB);
+  const managed = (await api("/projects", { organizationId: org.id, name: "Managed", key: "MGD", visibility: "ORGANIZATION" }, aliceToken)).id;
+  const issue = (await api("/issues", { projectId: managed, title: "To the trash " + run }, aliceToken)).id;
+  const home = WEB + "/projects/" + managed;
+
+  await page.fill("input[name=key]", "mgd-1");
+  await Promise.all([page.waitForURL("**/issues/" + issue), page.click(".find button")]);
+  check("an issue opens by its key", (await page.textContent("h1")).includes("To the trash"));
+  for (const bad of ["MGD-999", "nonsense", "../../projects"]) {
+    await page.goto(WEB + `/organizations/${org.id}/find?key=` + encodeURIComponent(bad));
+    if (!(await page.textContent("main")).includes("Issue not found")) check("a bad key is not found: " + bad, false);
+  }
+
+  // a plain member sees the settings, but the API refuses the changes
+  await bobAgain.page.goto(home + "/settings");
+  await bobAgain.page.click("button:has-text('Archive project')");
+  await bobAgain.page.click(".danger-zone button:text-is('Yes')");
+  await bobAgain.page.waitForSelector("text=You do not have permission");
+  check("a member cannot archive a project", (await send("GET", "/projects/" + managed, aliceToken)).archived === false);
+  await bobAgain.page.goto(home + "/trash");
+  check("a member cannot see the trash", (await bobAgain.page.textContent("main")).includes("Only people who manage"));
+  await bobAgain.page.goto(WEB + "/issues/" + issue);
+  check("a member is not offered the trash", await bobAgain.page.locator("text=Move to the trash").count() === 0);
+
+  // visibility and project members
+  await page.goto(home + "/settings");
+  await page.selectOption("select[name=visibility]", "PRIVATE");
+  await page.click("button:text-is('Change visibility')");
+  check("changing the visibility asks first", (await send("GET", "/projects/" + managed, aliceToken)).visibility === "ORGANIZATION");
+  await page.click("button:text-is('Yes')");
+  await page.waitForSelector(".page-head .badge:has-text('Private')");
+  const hidden = await bobAgain.page.goto(home);
+  check("a private project disappears for other members", hidden.status() === 404);
+  await page.fill("input[name=email]", BOB);
+  await page.click("button:text-is('Add to the project')");
+  await page.waitForSelector(`.plain-list >> text=${BOB}`);
+  check("an added project member can open it", (await bobAgain.page.goto(home)).status() === 200);
+  const bobRow = page.locator(".plain-list .row", { hasText: BOB });   // alice, who created it, is a member too
+  await bobRow.locator("button:text-is('Remove')").click();
+  await bobRow.locator("button:text-is('Yes')").click();
+  await bobRow.waitFor({ state: "detached" });
+  check("a removed project member cannot", (await bobAgain.page.goto(home)).status() === 404);
+
+  // labels
+  await api(`/projects/${managed}/labels`, { name: "old name", color: "#112233" }, aliceToken);
+  await page.goto(home + "/labels");
+  await page.click(".row-edit summary");
+  await page.fill(".row-edit input[name=name]", "new name");
+  await page.click(".row-edit button:text-is('Save')");
+  await page.waitForSelector(".label-list .label-chip:has-text('new name')");
+  check("a label can be renamed", true);
+  await page.click(".row-edit button:text-is('Delete')");
+  await page.click(".row-edit button:text-is('Yes')");
+  await page.waitForSelector("text=No labels yet");
+  check("a label can be deleted, after asking", true);
+
+  // trash: a stale page never trashes a changed issue
+  await page.goto(WEB + "/issues/" + issue);
+  await send("PATCH", "/issues/" + issue, aliceToken, { title: "Changed first " + run, expectedVersion: 0 });
+  await page.waitForSelector("text=has changed since you opened it", { timeout: 10_000 });
+  await page.click("button:text-is('Move to the trash')");
+  await page.click(".issue-side button:text-is('Yes')");
+  await page.waitForSelector("text=Someone else changed this in the meantime");
+  check("an issue that just changed is not trashed", (await send("GET", "/issues/" + issue, aliceToken)).version === 1);
+  await page.reload();
+  await page.click("button:text-is('Move to the trash')");
+  await Promise.all([page.waitForURL("**/projects/" + managed), page.click(".issue-side button:text-is('Yes')")]);
+  check("a trashed issue is gone", (await page.goto(WEB + "/issues/" + issue)).status() === 404);
+  await page.goto(home + "/trash");
+  await page.click("button:text-is('Restore')");
+  await page.waitForSelector("text=The trash is empty");
+  check("and can be restored", (await page.goto(WEB + "/issues/" + issue)).status() === 200);
+
+  // archive and restore
+  await page.goto(home + "/settings");
+  await page.click("button:has-text('Archive project')");
+  await page.click(".danger-zone button:text-is('Yes')");
+  await page.waitForSelector("text=Archived: read-only");
+  await page.goto(home);
+  check("an archived project offers no new issue", await page.locator("a:has-text('New issue')").count() === 0);
+  await page.goto(home + "/settings");
+  await page.click("button:has-text('Restore project')");
+  await page.click(".danger-zone button:text-is('Yes')");
+  await page.waitForSelector("button:has-text('Archive project')");
+  check("and can be restored too", (await send("GET", "/projects/" + managed, aliceToken)).archived === false);
+
+  // roles: what the page does must use the CURRENT state, even for the same choice twice
+  await page.goto(WEB + `/organizations/${org.id}/members`);
+  const bobId = (await send("GET", `/organizations/${org.id}/members`, aliceToken)).items.find(m => m.email === BOB).userId;
+  const roleOfBob = async () => (await send("GET", `/organizations/${org.id}/members`, aliceToken)).items.find(m => m.email === BOB).role;
+  const row = page.locator(`tr:has-text("${BOB}")`);
+  const makeAdmin = async () => {
+    await row.locator("select").selectOption("ADMIN");
+    await row.locator("button:text-is('Change')").click();
+    await row.locator("button:text-is('Yes')").click();
+    await row.locator("button:text-is('Change')").waitFor();
+  };
+  await makeAdmin();
+  check("a role can be changed", await roleOfBob() === "ADMIN");
+  await send("PATCH", `/organizations/${org.id}/members/${bobId}`, aliceToken, { role: "MEMBER" });   // someone else, meanwhile
+  await makeAdmin();   // the page still shows ADMIN: exactly the same request again
+  check("the same change again really runs (no old answer is replayed)", await roleOfBob() === "ADMIN");
+  await send("PATCH", `/organizations/${org.id}/members/${bobId}`, aliceToken, { role: "MEMBER" });
+  const mine = page.locator(`tr:has-text("${ALICE}")`);
+  await mine.locator("button:text-is('Leave')").click();
+  await mine.locator("button:text-is('Yes')").click();
+  await mine.locator("text=needs at least one owner").waitFor();
+  check("the last owner cannot leave", (await send("GET", "/organizations/" + org.id, aliceToken)).id === org.id);
+  await bobAgain.ctx.close();
+
+  // account: an account of its own, so nothing else is signed out
+  const ERIN = `erin-${run}@e2e.test`;
+  await api("/auth/register", { email: ERIN, password: "s3cret1234", displayName: "Erin" });
+  const erin = await signIn(ERIN);
+  const account = erin.page.locator("section.card", { has: erin.page.locator("input[name=newPassword]") });
+  const fillPassword = async (current, next, again) => {
+    await account.locator("input[name=currentPassword]").fill(current);
+    await account.locator("input[name=newPassword]").fill(next);
+    await account.locator("input[name=confirmation]").fill(again);
+    await account.locator("button").click();
+  };
+  await erin.page.goto(WEB + "/account");
+  await fillPassword("not-it-12345", "new-secret-1", "new-secret-1");
+  await erin.page.waitForSelector("text=The current password is wrong");
+  check("a wrong current password is explained, and no password stays in the form",
+    (await account.locator("input[name=newPassword]").inputValue()) === "");
+  const oldRefresh = (await erin.ctx.cookies()).find(c => c.name === "nx_rt").value;
+  await fillPassword("s3cret1234", "new-secret-1", "new-secret-1");
+  await erin.page.waitForURL("**/login?notice=password-reset");
+  const reused = await fetch(API + "/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: oldRefresh }) });
+  check("changing the password ends every session, here and at the API", reused.status === 401
+    && !(await erin.ctx.cookies()).some(c => ["nx_at", "nx_rt", "nx_sid"].includes(c.name)));
+  await erin.page.fill("input[name=email]", ERIN); await erin.page.fill("input[name=password]", "new-secret-1");
+  await Promise.all([erin.page.waitForURL("**/dashboard"), erin.page.click("button:has-text('Sign in')")]);
+  await erin.page.goto(WEB + "/account");
+  const zone = erin.page.locator(".danger-zone");
+  await zone.locator("input").fill("new-secret-1");
+  await zone.locator("button:has-text('Deactivate my account')").click();
+  check("deactivating asks first", await zone.locator("button:text-is('Yes')").count() === 1);
+  await zone.locator("button:text-is('Yes')").click();
+  await erin.page.waitForURL("**/login?notice=deactivated");
+  const gone = await fetch(API + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: ERIN, password: "new-secret-1" }) });
+  check("a deactivated account cannot sign in", gone.status === 401);
+  await erin.ctx.close();
 }
 
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit

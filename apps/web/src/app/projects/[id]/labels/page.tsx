@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
+import { ActionButton } from "@/lib/ActionButton";
+import { ChangeForm } from "@/lib/ChangeForm";
 import { DraftForm } from "@/lib/DraftForm";
 import { orPage } from "@/lib/load";
 import { signedInApi } from "@/server/session";
-import { Breadcrumbs, EmptyState, LabelChip } from "@/ui/parts";
-import { createLabel } from "./actions";
+import { safeColor } from "@/lib/format";
+import { EmptyState, LabelChip } from "@/ui/parts";
+import { ProjectHeader } from "@/ui/ProjectHeader";
+import { createLabel, deleteLabel, updateLabel } from "./actions";
 
 export const metadata: Metadata = { title: "Labels" };
 
@@ -19,15 +23,29 @@ export default async function LabelsPage({ params }: { params: Promise<{ id: str
   const labels = orPage(labelPage);
   return (
     <>
-      <Breadcrumbs items={[{ label: project.name ?? "", href: `/projects/${id}` }, { label: "Labels" }]} />
-      <div className="page-head"><h1>Labels</h1></div>
+      <ProjectHeader api={api} project={project} active="labels" />
       <div className="box">
         {labels.length === 0 ? (
           <EmptyState icon="tag" title="No labels yet"><p>Labels group issues, like bug or design.</p></EmptyState>
         ) : (
           <ul className="label-list">
             {labels.map((label) => (
-              <li key={label.id} className="row"><LabelChip name={label.name} color={label.color} /></li>
+              <li key={label.id} className="row">
+                <div className="row-main"><LabelChip name={label.name} color={label.color} /></div>
+                {!project.archived && label.id && (
+                  <details className="row-edit">
+                    <summary>Edit</summary>
+                    <ChangeForm key={`${label.name}/${label.color}`} inline submit="Save"
+                      action={updateLabel.bind(null, id, label.id)}
+                      fields={[
+                        { name: "name", label: "Name", value: label.name ?? "", maxLength: 100 },
+                        { name: "color", label: "Colour", type: "color", value: safeColor(label.color) ?? "#999999" },
+                      ]} />
+                    <ActionButton danger confirm="Delete it and take it off every issue?"
+                      action={deleteLabel.bind(null, id, label.id)}>Delete</ActionButton>
+                  </details>
+                )}
+              </li>
             ))}
           </ul>
         )}

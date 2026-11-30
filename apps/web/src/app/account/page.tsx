@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChangeForm } from "@/lib/ChangeForm";
 import { orPage } from "@/lib/load";
 import { signedInApi } from "@/server/session";
 import { Avatar } from "@/ui/parts";
+import { changePassword, deactivateAccount } from "./actions";
 import { ResendVerification } from "./ResendVerification";
 
 export const metadata: Metadata = { title: "Your account" };
@@ -29,8 +31,27 @@ export default async function AccountPage() {
       </section>
       <section className="card">
         <h2>Password</h2>
-        <p className="muted">We send a link to your e-mail. Changing the password signs out your other sessions.</p>
-        <p><Link className="button secondary" href="/forgot-password">Change the password by e-mail</Link></p>
+        <p className="muted">Changing it signs you out everywhere, including here.</p>
+        <ChangeForm action={changePassword} submit="Change password"
+          fields={[
+            { name: "currentPassword", label: "Current password", value: "", type: "password", maxLength: 256, autoComplete: "current-password" },
+            {
+              name: "newPassword", label: "New password", value: "", type: "password", maxLength: 256, autoComplete: "new-password",
+              hint: "At least 8 characters and at most 72 bytes. No emoji, and no space at the start or end.",
+            },
+            { name: "confirmation", label: "Repeat the new password", value: "", type: "password", maxLength: 256, autoComplete: "new-password" },
+          ]} />
+        <p className="form-foot"><Link href="/forgot-password">I do not know my current password</Link></p>
+      </section>
+      <section className="card danger-zone">
+        <h2>Deactivate the account</h2>
+        <p className="muted">
+          You will not be able to sign in, and there is no way to undo this here. What you wrote stays. If you are the
+          only owner of an organization, make someone else an owner first.
+        </p>
+        <ChangeForm action={deactivateAccount} submit="Deactivate my account" danger
+          confirm="Deactivate your account? You cannot undo this here."
+          fields={[{ name: "currentPassword", label: "Current password", value: "", type: "password", maxLength: 256, autoComplete: "current-password" }]} />
       </section>
     </div>
   );

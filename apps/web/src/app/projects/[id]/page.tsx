@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import { filterQuery, labelOf, parseFilters, PRIORITIES, SORTS, STATUSES, statusesFor, type IssueView } from "@/lib/issues";
 import { orPage } from "@/lib/load";
 import { problemCode } from "@/lib/problem";
-import { memberNames, organizationName } from "@/server/people";
+import { memberNames } from "@/server/people";
 import { signedInApi } from "@/server/session";
 import { Icon } from "@/ui/icons";
-import { Avatar, Breadcrumbs, EmptyState, LabelChip, Priority, StatusIcon, TimeAgo } from "@/ui/parts";
+import { Avatar, EmptyState, LabelChip, Priority, StatusIcon, TimeAgo } from "@/ui/parts";
+import { ProjectHeader } from "@/ui/ProjectHeader";
 import { LiveRefresh } from "./LiveRefresh";
 
 const VIEWS: { view: IssueView; label: string }[] = [
@@ -23,7 +24,7 @@ export default async function ProjectPage({ params, searchParams }: {
   const cursor = typeof query.cursor === "string" ? query.cursor : undefined;
   const api = await signedInApi();
   const project = orPage(await api.GET("/projects/{id}", { params: { path: { id } } }));
-  const [issuePage, organization, names] = await Promise.all([
+  const [issuePage, names] = await Promise.all([
     api.GET("/projects/{projectId}/issues", {
       params: {
         path: { projectId: id },
@@ -33,7 +34,6 @@ export default async function ProjectPage({ params, searchParams }: {
         },
       },
     }),
-    organizationName(api, project.organizationId),
     memberNames(api, project.organizationId),
   ]);
   // A cursor belongs to one set of filters (ADR-012): after a change, start again.
@@ -44,20 +44,11 @@ export default async function ProjectPage({ params, searchParams }: {
 
   return (
     <>
-      <Breadcrumbs items={[
-        { label: organization, href: `/projects?${new URLSearchParams({ org: project.organizationId ?? "" })}` },
-        { label: project.name ?? "" },
-      ]} />
-      <div className="page-head">
-        <h1>{project.key} - {project.name}</h1>
-        <span className="badge">
-          {project.visibility === "PRIVATE" ? <><Icon name="lock" />Private</> : "Organization"}
-        </span>
-        <Link className="button secondary" href={`/projects/${id}/labels`}><Icon name="tag" />Labels</Link>
-        {project.archived ? <span className="badge">Archived: read-only</span> : (
+      <ProjectHeader api={api} project={project} active="issues">
+        {!project.archived && (
           <Link className="button" href={`/projects/${id}/issues/new`}><Icon name="plus" />New issue</Link>
         )}
-      </div>
+      </ProjectHeader>
       {project.description && <p className="muted">{project.description}</p>}
 
       {/* key: after following a link, the fields show that link's filters */}

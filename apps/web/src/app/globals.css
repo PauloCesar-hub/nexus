@@ -167,6 +167,34 @@ th { background: var(--panel); font-size: 12px; color: var(--muted); }
 tbody tr:last-child td { border-bottom: 0; }
 td .avatar { margin-right: 8px; }
 
+/* Project tabs, settings and small actions */
+.project-tabs { display: flex; gap: 4px; margin: 0 0 24px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.project-tabs a {
+  display: flex; align-items: center; gap: 6px; padding: 8px 12px; color: var(--text); white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+.project-tabs a:hover { background: var(--hover); text-decoration: none; }
+.project-tabs a[aria-current] { border-bottom-color: var(--brand); font-weight: 600; }
+.settings { max-width: 760px; }
+.danger-zone { border-color: var(--danger); }
+.form-foot { margin-top: 16px; }
+.plain-list { margin: 0 0 16px; padding: 0; list-style: none; }
+.plain-list .row { padding: 10px 0; }
+.plain-list .row:hover { background: none; }
+.action { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inline-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.inline-form input, .inline-form select { width: auto; margin: 0; }
+.inline-form .error { width: 100%; margin: 0; }
+.row-edit summary { cursor: pointer; color: var(--link); text-align: right; }
+.row-edit[open] { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.row:has(> .row-edit[open]) { flex-wrap: wrap; }
+.row-edit[open] { flex: 1 1 100%; }
+.label-chip { flex: none; max-width: 100%; }
+.cell-end { text-align: right; }
+.table-scroll { overflow-x: auto; }
+.find { display: flex; gap: 8px; margin: 0; }
+.find input { width: 110px; margin: 0; }
+
 /* Notifications */
 .bell { position: relative; }
 .bell:hover { text-decoration: none; }
@@ -291,6 +319,11 @@ input[type="color"] { width: 64px; height: 36px; padding: 4px; cursor: pointer; 
   .tile dt { font-size: 12px; }
   .tile dd { font-size: 24px; }
   .app-header { gap: 6px; padding: 10px 12px; }
+  /* A table of people becomes one block per person. */
+  .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack-table tr { display: block; padding: 12px; border-bottom: 1px solid var(--soft-border); }
+  .stack-table tbody tr:last-child { border-bottom: 0; }
+  .stack-table td { display: block; padding: 4px 0; border: 0; text-align: left; }
   .app-header nav { gap: 0; }
   .nav-home { display: none; }   /* the logo goes there */
   .app-header nav a { padding: 5px; font-size: 13px; }
