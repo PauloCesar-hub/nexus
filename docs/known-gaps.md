@@ -30,7 +30,8 @@
 - **Monitoring is not set up in Kubernetes,** so none of the alerts work there. There are also no
   alerts for a full database disk or unavailable pods.
 - **There is no automatic deployment.** CI publishes images, and someone deploys them.
-- **No backup or restore has been tested,** and there is no documented procedure.
+- **There are no production backups.** The scripts and the tested procedure cover only
+  [one local machine](operations/backup.md).
 - **RabbitMQ is off by default.** The worker then delivers events itself.
 - **Dead events can only be replayed or dismissed with SQL**
   ([runbook](operations/runbooks.md#nexusoutboxdeadevents)). Nexus has no platform operator role.
