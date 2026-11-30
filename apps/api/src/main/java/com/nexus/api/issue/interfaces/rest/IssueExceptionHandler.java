@@ -8,6 +8,7 @@ import com.nexus.api.issue.application.service.IssueVersionConflictException;
 import com.nexus.api.issue.application.service.LabelNameTakenException;
 import com.nexus.api.issue.application.service.LabelNotFoundException;
 import com.nexus.api.issue.domain.model.InvalidStatusTransitionException;
+import com.nexus.api.organization.application.service.OrganizationAccessDeniedException;
 import com.nexus.api.project.application.service.ProjectAccessDeniedException;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import java.util.Map;
@@ -20,9 +21,17 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(assignableTypes = {IssueController.class, ProjectIssuesController.class,
-        IssueCommentsController.class, LabelsController.class, IssueByKeyController.class})
+        IssueCommentsController.class, LabelsController.class, IssueByKeyController.class,
+        IssueOverviewController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 10) // after FrameworkExceptionHandler, see its Javadoc
 public class IssueExceptionHandler {
+
+    /** Same 404 whether the organization doesn't exist or the caller isn't in it (ADR-022). */
+    @ExceptionHandler(OrganizationAccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> onOrganizationAccessDenied(OrganizationAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ProblemResponse.of(HttpStatus.NOT_FOUND,
+                "organization_not_found", "Organization not found."));
+    }
 
     @ExceptionHandler(IssueAccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> onIssueAccessDenied(IssueAccessDeniedException ex) {

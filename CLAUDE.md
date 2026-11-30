@@ -14,7 +14,7 @@ way they are, `README.md` for the vision.
   (the owner's decision): React, plain CSS variables in `globals.css`, shared parts in
   `src/ui`, text in English. No UI library, external font or CDN without a new ADR.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-069; 067 is taken by `prototype/r1-rls`), listed in
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-070; 067 is taken by `prototype/r1-rls`), listed in
   `docs/adr/README.md` (`AdrIndexTest`). The README stays short: details go in `docs/reference/`,
   and anything missing goes in `docs/known-gaps.md`.
 - Be honest about what was verified. "Compiled and tests passed" and "looks
@@ -236,6 +236,10 @@ if you change a rule here, change the test.
   tenant after the search), filters on `model`, and every hit is re-read with the
   caller's access (`IssueSummaryQuery.byIds`). New indexed type = new rows +
   its own re-check + tenant test on BOTH layers (SQL filter, re-check).
+- Reads across projects (ADR-069): the project ids come ONLY from `VisibleProjectsQuery`
+  (never repeat the ADR-014 rule in SQL), and an assignment is never proof of access. A total
+  is a leak too: test it with a private project. Past `MAX_PROJECTS`, return
+  `complete: false`. The overview repositories check no access themselves.
 - Listings: keyset pagination only (ADR-012) via `Pagination` + `KeysetJpql` +
   `PageResponse`; every sort needs a composite `(owner, ts, id)` index and an
   EXPLAIN assertion like `ListingIntegrationTest`. Never OFFSET.
@@ -245,7 +249,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V34__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V35__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Zero downtime (ADR-060, docs/operations/migrations.md): release N-1 must run on
   schema N - expand/contract, never rename/retype/drop in place; indexes on

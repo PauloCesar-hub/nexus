@@ -19,11 +19,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body>
         <a className="skip" href="#content">Skip to the content</a>
         <header className="app-header">
-          <Link href={signedIn ? "/projects" : "/login"} className="brand" aria-label="Nexus home">
+          <Link href={signedIn ? "/dashboard" : "/login"} className="brand" aria-label="Nexus home">
             <Logo /> <span>Nexus</span>
           </Link>
           <nav aria-label="Main">
-            {signedIn && <><Link href="/projects">Projects</Link> <Link href="/account">Account</Link></>}
+            {signedIn && <><Link href="/dashboard">Dashboard</Link> <Link href="/projects">Projects</Link> <Link href="/account">Account</Link></>}
           </nav>
           <ThemeToggle />
           {signedIn && (

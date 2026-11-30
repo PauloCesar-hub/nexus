@@ -436,6 +436,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{organizationId}/deployment-overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeploymentOverview_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organizationId}/incident-overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncidentOverview_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organizationId}/issue-overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IssueOverview_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{organizationId}/issues/{key}": {
         parameters: {
             query?: never;
@@ -1317,6 +1365,24 @@ export interface components {
             deployment?: components["schemas"]["DeploymentResponse"];
             timeline?: components["schemas"]["Step"][];
         };
+        DeploymentOverviewItem: {
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            environmentId?: string;
+            environmentName?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            projectId?: string;
+            projectName?: string;
+            release?: string;
+            status?: string;
+        };
+        DeploymentOverviewResponse: {
+            complete?: boolean;
+            latest?: components["schemas"]["DeploymentOverviewItem"][];
+        };
         DeploymentResponse: {
             /** Format: date-time */
             createdAt?: string;
@@ -1363,6 +1429,25 @@ export interface components {
         ForgotPasswordRequest: {
             email: string;
         };
+        IncidentOverviewItem: {
+            /** Format: uuid */
+            id?: string;
+            key?: string;
+            /** Format: date-time */
+            openedAt?: string;
+            /** Format: uuid */
+            projectId?: string;
+            projectName?: string;
+            severity?: string;
+            status?: string;
+            title?: string;
+        };
+        IncidentOverviewResponse: {
+            complete?: boolean;
+            newest?: components["schemas"]["IncidentOverviewItem"][];
+            /** Format: int64 */
+            unresolved?: number;
+        };
         IncidentResponse: {
             /** Format: date-time */
             acknowledgedAt?: string;
@@ -1392,6 +1477,29 @@ export interface components {
             title?: string;
             /** Format: int64 */
             version?: number;
+        };
+        IssueOverviewItem: {
+            /** Format: uuid */
+            id?: string;
+            key?: string;
+            priority?: string;
+            /** Format: uuid */
+            projectId?: string;
+            projectName?: string;
+            status?: string;
+            title?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        IssueOverviewResponse: {
+            assignedToMe?: components["schemas"]["IssueOverviewItem"][];
+            /** Format: int64 */
+            assignedTotal?: number;
+            complete?: boolean;
+            countsByStatus?: {
+                [key: string]: number;
+            };
+            recentlyUpdated?: components["schemas"]["IssueOverviewItem"][];
         };
         IssueResponse: {
             /** Format: uuid */
@@ -3271,6 +3379,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageResponseAuditEntry"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limited; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Error (ADR-010): a stable `error` code and a message */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    DeploymentOverview_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentOverviewResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limited; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Error (ADR-010): a stable `error` code and a message */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    IncidentOverview_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentOverviewResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limited; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Error (ADR-010): a stable `error` code and a message */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    IssueOverview_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueOverviewResponse"];
                 };
             };
             /** @description Missing, invalid or expired access token */

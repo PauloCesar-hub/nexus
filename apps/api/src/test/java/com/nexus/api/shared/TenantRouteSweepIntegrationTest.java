@@ -170,7 +170,7 @@ class TenantRouteSweepIntegrationTest extends AbstractPostgresIntegrationTest {
             attacked++;
         }
         assertThat(problems).isEmpty();
-        assertThat(attacked).as("operations with an id in the path").isGreaterThanOrEqualTo(69);
+        assertThat(attacked).as("operations with an id in the path").isGreaterThanOrEqualTo(72);
         assertThat(fingerprint()).isEqualTo(before);
     }
 

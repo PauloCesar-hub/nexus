@@ -185,7 +185,7 @@ springdoc:
 
 nexus:
   api:
-    version: 1.1.0   # the contract version (ADR-051): bump with every change to docs/api/openapi.json
+    version: 1.2.0   # the contract version (ADR-051): bump with every change to docs/api/openapi.json
   # ADR-030: one artifact, two roles. api = HTTP; worker = outbox relay +
   # broker consumers. Default both (dev, small deployments).
   runtime:

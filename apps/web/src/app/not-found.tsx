@@ -6,7 +6,7 @@ export default function NotFound() {
   return (
     <EmptyState icon="search" title="Page not found">
       <p>It does not exist, or you do not have access to it.</p>
-      <Link className="button" href="/projects">Go to projects</Link>
+      <Link className="button" href="/dashboard">Go to the dashboard</Link>
     </EmptyState>
   );
 }

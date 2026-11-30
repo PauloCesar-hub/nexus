@@ -27,13 +27,13 @@ describe("safeNext (no open redirect after login)", () => {
   it("rejects repeated parameters and paths that normalize into redirects", () => {
     for (const candidate of [["/projects", "/login"], "/\t/example.invalid", "/\n/example.invalid",
                              "/projects/..//example.invalid", "/projects/\u0000x"]) {
-      expect(safeNext(candidate)).toBe("/projects");
+      expect(safeNext(candidate)).toBe("/dashboard");
     }
   });
   it.each(["https://evil.example/", "//evil.example/", "/\\evil.example", "evil", "", null, undefined, "/" + "a".repeat(600)])(
     "refuses %s",
     (next) => {
-      expect(safeNext(next)).toBe("/projects");
+      expect(safeNext(next)).toBe("/dashboard");
     },
   );
 });

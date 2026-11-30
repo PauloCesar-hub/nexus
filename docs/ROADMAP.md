@@ -477,6 +477,8 @@ The schema already has most of these tables; no code uses them yet.
 - [x] **11.4** A real design, requested by the owner. Done 2026-11-30 (ADR-068):
       GitHub-like layout with Nexus's own identity, light and dark themes, filters,
       comments that never reset an open editor. Still React, with no UI library.
+- [x] **11.5** A dashboard for each organization. Done 2026-11-30 (ADR-069): three overview
+      endpoints over the projects the caller can see, index V34, API contract 1.2.0.
 
 ## Phase 12 - Platform, delivery, hardening
 

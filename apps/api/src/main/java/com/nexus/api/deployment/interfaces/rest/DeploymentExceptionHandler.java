@@ -4,6 +4,7 @@ import com.nexus.api.deployment.application.service.DeploymentNotFoundException;
 import com.nexus.api.deployment.application.service.EnvironmentNameTakenException;
 import com.nexus.api.deployment.application.service.EnvironmentNotFoundException;
 import com.nexus.api.deployment.application.service.EnvironmentVersionConflictException;
+import com.nexus.api.organization.application.service.OrganizationAccessDeniedException;
 import com.nexus.api.project.application.service.ProjectAccessDeniedException;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import java.util.Map;
@@ -20,9 +21,17 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * deployment_in_progress / deployment_finished and 400
  * invalid_request are mapped globally.
  */
-@RestControllerAdvice(assignableTypes = {EnvironmentsController.class, DeploymentsController.class})
+@RestControllerAdvice(assignableTypes = {EnvironmentsController.class, DeploymentsController.class,
+        DeploymentOverviewController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 10) // after FrameworkExceptionHandler, see its Javadoc
 public class DeploymentExceptionHandler {
+
+    /** Same 404 whether the organization doesn't exist or the caller isn't in it (ADR-022). */
+    @ExceptionHandler(OrganizationAccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> onOrganizationAccessDenied(OrganizationAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ProblemResponse.of(HttpStatus.NOT_FOUND,
+                "organization_not_found", "Organization not found."));
+    }
 
     /** Same 404 whether the project doesn't exist or the caller can't see it (ADR-014). */
     @ExceptionHandler(ProjectAccessDeniedException.class)

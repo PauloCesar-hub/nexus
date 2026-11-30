@@ -44,10 +44,10 @@ async function signIn(email) {
   await page.fill("input[name=password]", "s3cret1234");
   await page.click("button:has-text('Sign in')");
   try {
-    await page.waitForURL("**/projects", { timeout: 15_000 });
+    await page.waitForURL("**/dashboard", { timeout: 15_000 });
   } catch {
     const alert = await page.locator(".error[role=alert]").allTextContents();
-    throw new Error(`sign-in of ${email} did not reach /projects (on ${page.url()}, alert: ${JSON.stringify(alert)})`);
+    throw new Error(`sign-in of ${email} did not reach /dashboard (on ${page.url()}, alert: ${JSON.stringify(alert)})`);
   }
   return { ctx, page };
 }
@@ -73,6 +73,7 @@ const alice = await signIn(ALICE);
   check("session cookies are httpOnly + SameSite=Strict", session.every(c => c && c.httpOnly && c.sameSite === "Strict"));
   const visible = await alice.page.evaluate(() => document.cookie);
   check("page JavaScript cannot read the tokens", !visible.includes("nx_at") && !visible.includes("nx_rt"), JSON.stringify(visible));
+  await alice.page.goto(WEB + "/projects");
   check("projects page lists the project", (await alice.page.textContent("main")).includes("Web shop"));
   await alice.page.click(`a[href="/projects/${PRJ}"]`);
   await alice.page.waitForURL("**/projects/" + PRJ);
@@ -300,7 +301,7 @@ const bob = await signIn(BOB);
   await Promise.all([page.waitForURL("**/login?notice=registered"), page.click("button:has-text('Create account')")]);
   check("registering goes to sign in, with a notice", (await page.textContent(".notice")).includes("Account created"));
   await page.fill("input[name=email]", DAVE); await page.fill("input[name=password]", "first-pass-1");
-  await Promise.all([page.waitForURL("**/projects"), page.click("button:has-text('Sign in')")]);
+  await Promise.all([page.waitForURL("**/dashboard"), page.click("button:has-text('Sign in')")]);
   check("a new account is told to create an organization", (await page.textContent("main")).includes("You are not a member of any organization yet"));
   await Promise.all([page.waitForURL("**/organizations/new"), page.click("text=New organization")]);
 
@@ -467,12 +468,46 @@ const bob = await signIn(BOB);
     const old = await fetch(API + "/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: daveRefresh }) });
     check("the reset revoked the old session at the API", old.status === 401, String(old.status));
     await page.fill("input[name=email]", DAVE); await page.fill("input[name=password]", "second-pass-2");
-    await Promise.all([page.waitForURL("**/projects"), page.click("button:has-text('Sign in')")]);
+    await Promise.all([page.waitForURL("**/dashboard"), page.click("button:has-text('Sign in')")]);
     check("the new password signs in", true);
     check("no request URL ever carried a link's token", tokens.length === 3 && !seenUrls.some(u => tokens.some(t => u.includes(t))), seenUrls.length + " requests");
     await fresh.close();
   }
   await ctx.close();
+}
+
+// 7c. the dashboard: totals cover only what each person can see (ADR-069)
+{
+  const token = async (email) => (await api("/auth/login", { email, password: "s3cret1234" })).accessToken;
+  const aliceToken = await token(ALICE);
+  const bobAgain = await signIn(BOB);   // MEMBER of alice's organization
+  const open = async (page) => {
+    await page.goto(WEB + "/dashboard?org=" + org.id);
+    await page.waitForSelector("h1:has-text('Acme')");
+    const tiles = await page.locator(".tile dd").allTextContents();
+    return { issues: Number(tiles[0]), assigned: Number(tiles[1]), incidents: Number(tiles[2]), text: await page.textContent("main") };
+  };
+  const bobBefore = await open(bobAgain.page), aliceBefore = await open(alice.page);
+  const secret = (await api("/projects", { organizationId: org.id, name: "Secret plans", key: "SEC", visibility: "PRIVATE" }, aliceToken)).id;
+  await api("/issues", { projectId: secret, title: "Hidden issue " + run }, aliceToken);
+  await api(`/projects/${secret}/incidents`, { title: "Hidden incident " + run }, aliceToken);
+  await api(`/projects/${PRJ}/incidents`, { title: "Checkout is down" }, aliceToken);
+  const env = (await api(`/projects/${PRJ}/environments`, { name: "staging", tier: "STAGING" }, aliceToken)).id;
+  await api(`/projects/${PRJ}/environments/${env}/deployments`, { release: "1.4.2" }, aliceToken);
+  const bobAfter = await open(bobAgain.page), aliceAfter = await open(alice.page);
+  check("the owner's dashboard includes the private project", aliceAfter.issues === aliceBefore.issues + 1
+    && aliceAfter.incidents === aliceBefore.incidents + 2 && aliceAfter.text.includes("Hidden issue") && aliceAfter.text.includes("Hidden incident"),
+    JSON.stringify([aliceBefore.issues, aliceAfter.issues]));
+  check("a member's totals and lists do not include it", bobAfter.issues === bobBefore.issues
+    && bobAfter.incidents === bobBefore.incidents + 1 && !/Hidden|Secret plans/.test(bobAfter.text), JSON.stringify([bobBefore.issues, bobAfter.issues]));
+  check("visible incidents and deployments are listed", bobAfter.text.includes("Checkout is down") && bobAfter.text.includes("1.4.2 to staging"));
+  const bars = (await bobAgain.page.locator(".bar-value").allTextContents()).map(Number);
+  check("the status bars add up to the open total", bars.length === 6 && bars.slice(0, 4).reduce((a, b) => a + b) === bobAfter.issues, JSON.stringify(bars));
+  await bobAgain.page.goto(WEB + "/dashboard?org=00000000-0000-4000-8000-000000000000");
+  check("an organization that is not yours is never shown", (await bobAgain.page.textContent("h1")).includes("Acme"));
+  await bobAgain.page.goto(WEB + "/");
+  check("the start page is the dashboard", bobAgain.page.url() === WEB + "/dashboard");
+  await bobAgain.ctx.close();
 }
 
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit

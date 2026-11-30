@@ -4,6 +4,7 @@ import com.nexus.api.incident.application.service.AlertRuleNotFoundException;
 import com.nexus.api.incident.application.service.IncidentNotFoundException;
 import com.nexus.api.incident.application.service.IncidentVersionConflictException;
 import com.nexus.api.incident.domain.model.InvalidIncidentTransitionException;
+import com.nexus.api.organization.application.service.OrganizationAccessDeniedException;
 import com.nexus.api.project.application.service.ProjectAccessDeniedException;
 import com.nexus.api.shared.interfaces.rest.ProblemResponse;
 import java.util.Map;
@@ -20,9 +21,17 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * (including a foreign environmentId) are mapped globally.
  */
 @RestControllerAdvice(assignableTypes = {IncidentsController.class, AlertRulesController.class,
-        MetricSamplesController.class, AlertmanagerWebhookController.class})
+        MetricSamplesController.class, AlertmanagerWebhookController.class,
+        IncidentOverviewController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 10) // after FrameworkExceptionHandler, see its Javadoc
 public class IncidentExceptionHandler {
+
+    /** Same 404 whether the organization doesn't exist or the caller isn't in it (ADR-022). */
+    @ExceptionHandler(OrganizationAccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> onOrganizationAccessDenied(OrganizationAccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ProblemResponse.of(HttpStatus.NOT_FOUND,
+                "organization_not_found", "Organization not found."));
+    }
 
     /** Same 404 whether the project doesn't exist or the caller can't see it (ADR-014). */
     @ExceptionHandler(ProjectAccessDeniedException.class)

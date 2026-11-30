@@ -10,7 +10,7 @@ export function VerifyEmailForm() {
   const [state, action, pending] = useActionState<VerifyState, FormData>(verifyEmail, { error: null, verified: false });
   const linkToken = useLinkToken();
   if (state.verified) {
-    return <p className="notice" role="status">Your e-mail is confirmed. <Link href="/projects">Continue</Link></p>;
+    return <p className="notice" role="status">Your e-mail is confirmed. <Link href="/dashboard">Continue</Link></p>;
   }
   return (
     <form action={(form) => {

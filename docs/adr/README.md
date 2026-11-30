@@ -77,3 +77,4 @@ missing from this list.
 | [065](ADR-065-chaos-lab.md) | Chaos lab: faults against a Kubernetes-shaped lab, judged by the real alert rules |
 | [066](ADR-066-resilience-from-chaos-findings.md) | Resilience from the chaos findings: short timeouts, hand-offs, backoff, one log per outage |
 | [068](ADR-068-web-design.md) | The web client gets a real design, still in React, with no UI library |
+| [069](ADR-069-organization-overviews.md) | Organization overviews: one source of visibility, one read per context |

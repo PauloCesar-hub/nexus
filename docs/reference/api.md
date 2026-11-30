@@ -36,6 +36,9 @@ Base URL `http://localhost:8080`. Bodies are JSON. Protected endpoints require
 | `POST` | `/organizations/{id}/members` | `member.manage` (+`owner.manage` for OWNER) | Add by e-mail |
 | `PATCH` | `/organizations/{id}/members/{userId}` | `member.manage` (+`owner.manage`) | Change role |
 | `DELETE` | `/organizations/{id}/members/{userId}` | `member.manage`, or self | Remove / leave |
+| `GET` | `/organizations/{id}/issue-overview` | member | Issue totals, yours and recent ones, over the projects you can see (ADR-069) |
+| `GET` | `/organizations/{id}/incident-overview` | member | Unresolved incidents, over the projects you can see |
+| `GET` | `/organizations/{id}/deployment-overview` | member | Latest deployments, over the projects you can see |
 | `GET` | `/organizations/{id}/audit-events` | `audit.read` | The trail, newest first |
 
 ### Projects

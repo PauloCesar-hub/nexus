@@ -69,8 +69,8 @@ p { margin: 0 0 12px; }
   display: inline-flex; align-items: center; justify-content: center; height: 32px; border-radius: 6px; cursor: pointer;
   border: 1px solid rgb(255 255 255 / 22%); background: transparent; color: var(--header-text); font: inherit;
 }
-.icon-button { width: 32px; padding: 0; }
-.header-button { padding: 0 12px; }
+.icon-button { flex: none; width: 32px; padding: 0; }
+.header-button { padding: 0 12px; white-space: nowrap; }
 .icon-button:hover, .header-button:hover { background: rgb(255 255 255 / 10%); }
 main { max-width: 1216px; margin: 0 auto; padding: 24px; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -167,6 +167,33 @@ th { background: var(--panel); font-size: 12px; color: var(--muted); }
 tbody tr:last-child td { border-bottom: 0; }
 td .avatar { margin-right: 8px; }
 
+/* Dashboard */
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 24px; }
+.tile { padding: 16px; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+.tile dt { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.tile dd { margin: 4px 0 0; font-size: 32px; font-weight: 600; line-height: 1.2; }
+.tile dd .muted { font-size: 16px; font-weight: 400; }
+.panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.panel-stack { display: grid; gap: 24px; }
+.panel .box-head { gap: 8px; padding: 10px 16px; }
+.panel h2 { font-size: 14px; }
+.panel-text { margin: 0; padding: 20px 16px; }
+.panel-text.error { border: 0; border-radius: 0; }
+.row-link { color: var(--text); font-weight: 600; }
+.row-link:hover { color: var(--link); }
+.tone { color: var(--muted); }
+.tone[data-tone="good"] { color: var(--done); }
+.tone[data-tone="bad"] { color: var(--danger); }
+/* One measure, one colour: the icon and the text say which status it is. The bars start at 0. */
+.box > .bars { padding: 10px 16px; }
+.bars li { display: grid; grid-template-columns: 116px minmax(0, 1fr) 52px; align-items: center; gap: 12px; padding: 6px 0; }
+.bars li:hover .bar { filter: brightness(1.15); }
+.bar-label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.bar-label .icon { color: var(--muted); }
+.bar-track { display: block; height: 12px; border-left: 1px solid var(--border); }
+.bar { display: block; height: 100%; background: var(--brand); border-radius: 0 4px 4px 0; }
+.bar-value { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
 /* Small pieces */
 .avatar {
   display: inline-flex; flex: none; align-items: center; justify-content: center; vertical-align: middle;
@@ -235,6 +262,16 @@ input[type="color"] { width: 64px; height: 36px; padding: 4px; cursor: pointer; 
   main { padding: 16px; }
   .with-side { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .issue-grid { grid-template: "body" auto "side" auto "comments" auto / minmax(0, 1fr); }
+  .panels { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .panel-stack { gap: 16px; }
+  .tiles { gap: 8px; }
+  .tile { padding: 12px; }
+  .tile dt { font-size: 12px; }
+  .tile dd { font-size: 24px; }
+  .app-header { gap: 6px; padding: 10px 12px; }
+  .app-header nav { gap: 0; }
+  .app-header nav a { padding: 5px; font-size: 13px; }
+  .header-button { padding: 0 8px; font-size: 13px; }
   .filters select { flex: 1 1 130px; }
   .page-head h1 { flex-basis: 100%; }
   .row-end .priority:not([data-priority="HIGH"], [data-priority="CRITICAL"]) { display: none; }
