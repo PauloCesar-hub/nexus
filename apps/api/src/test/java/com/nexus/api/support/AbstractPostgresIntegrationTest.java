@@ -59,9 +59,29 @@ public abstract class AbstractPostgresIntegrationTest {
     static final GenericContainer<?> mailpit = new GenericContainer<>("axllent/mailpit:v1.34.0")
             .withExposedPorts(1025, 8025);
 
+    /**
+     * PROTOTYPE (threat model R1), off by default: the application connects as a role that is
+     * neither a superuser nor the tables' owner, and alert_rules has a tenant policy.
+     */
+    private static final boolean RLS = Boolean.getBoolean("nexus.test.rls");
+
     static {
         postgres.start();
         mailpit.start();
+        if (RLS) {
+            createApplicationRole();
+        }
+    }
+
+    private static void createApplicationRole() {
+        try (java.sql.Connection admin = java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),
+                postgres.getUsername(), postgres.getPassword()); java.sql.Statement sql = admin.createStatement()) {
+            sql.execute("CREATE ROLE nexus_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'nexus_app'");
+            sql.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nexus_app");
+            sql.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON SEQUENCES TO nexus_app");
+        } catch (java.sql.SQLException failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     protected static Mailpit mailpit() {
@@ -81,11 +101,27 @@ public abstract class AbstractPostgresIntegrationTest {
                 "spring.mail.port", mailpit.getMappedPort(1025));
     }
 
+    /**
+     * The container's own (superuser) account, whatever role the application uses. A check that
+     * "nothing changed" must see every row: under a policy it could count 0 before and after.
+     */
+    protected static org.springframework.jdbc.core.JdbcTemplate adminJdbc() {
+        return new org.springframework.jdbc.core.JdbcTemplate(
+                new org.springframework.jdbc.datasource.DriverManagerDataSource(postgres.getJdbcUrl(),
+                        postgres.getUsername(), postgres.getPassword()));
+    }
+
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.datasource.username", RLS ? () -> "nexus_app" : postgres::getUsername);
+        registry.add("spring.datasource.password", RLS ? () -> "nexus_app" : postgres::getPassword);
+        if (RLS) {   // Flyway keeps the owner's account
+            registry.add("spring.flyway.user", postgres::getUsername);
+            registry.add("spring.flyway.password", postgres::getPassword);
+            registry.add("spring.flyway.locations",
+                    () -> "classpath:db/migration,classpath:db/callback,classpath:db/rlsprototype");
+        }
         registry.add("spring.mail.host", mailpit::getHost);
         registry.add("spring.mail.port", () -> mailpit.getMappedPort(1025));
     }

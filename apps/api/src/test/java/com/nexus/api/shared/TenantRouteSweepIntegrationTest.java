@@ -126,8 +126,7 @@ class TenantRouteSweepIntegrationTest extends AbstractPostgresIntegrationTest {
     private MockMvc mockMvc;
     @Autowired
     private ObjectMapper json;
-    @Autowired
-    private JdbcTemplate jdbc;
+    private final JdbcTemplate jdbc = adminJdbc();
 
     private JsonNode contract;
     private Tenant victim;

@@ -133,7 +133,7 @@ class IssueTextSearchIntegrationTest extends AbstractPostgresIntegrationTest {
                 + "SELECT i.project_id, 1000 + g, 'filler ' || g, 'nothing to see', i.creator_id, "
                 + "now() - g * interval '1 minute', now() FROM generate_series(1, 5000) g, "
                 + "(SELECT project_id, creator_id FROM issues WHERE project_id = ?::uuid LIMIT 1) i", project);
-        jdbc.execute("ANALYZE issues");
+        adminJdbc().execute("ANALYZE issues");   // a role that does not own the table only gets a warning
         SqlCapture.clear();
         call(get(issues(project)).param("q", "checkout"), null, alice);
         String sql = SqlCapture.statements().stream()
