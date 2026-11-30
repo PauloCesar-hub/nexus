@@ -78,13 +78,84 @@ Results are still correct, so a functional test would not notice. Marking the fu
 `LEAKPROOF` would require a superuser and a promise that it cannot reveal hidden data. We have not
 shown that to be true, so **we should not do it**.
 
-## What this does not answer
+## Java prototype (2026-11-30)
 
-- **Setting the tenant from Java.** Nexus only learns the tenant partway through a transaction,
-  after it has checked access.
-- **Background work,** including work that covers several tenants.
+It covers **`alert_rules` only** and lives **only in test code**. It is off by default:
+
+```bash
+cd apps/api && ./mvnw clean test -Dtest=RlsPrototypeIntegrationTest -Dnexus.test.rls=true
+```
+
+`TenantSettingDataSource` tells PostgreSQL the current tenant just before a statement is created.
+It applies only to the current transaction. The application uses an ordinary role that does not
+own the table, and Flyway uses the owner's account. **No production code changed.**
+
+### What works
+
+`RlsPrototypeIntegrationTest` has 7 tests. Its queries have **no tenant filter**:
+- **The tenant can be set partway through a transaction,** after the access check. Before that, no
+  rows are visible. Afterwards, only that tenant's rows are.
+- **Nothing stays on pooled connections:** checked 30 times, after commits and rollbacks.
+- **One thread can switch between tenants,** as a worker thread does.
+- **Rolling back to a savepoint also undoes the tenant setting,** so it is sent again.
+- **One transaction made one extra round trip** for five queries with the same tenant. A change
+  of tenant or a rollback to a savepoint needs another one.
+
+Two mutants were caught: a tenant setting that lasts for the session, and a rollback that the
+prototype ignores.
+
+### The main test: remove the application's check
+
+`AlertRuleService` was changed in a separate worktree so that it no longer checked that the rule
+belongs to the project. The route sweep then attacked it:
+
+| | Response to another tenant's rule id | Compared tables |
+|---|---|---|
+| RLS off | **500**, which reveals that the rule exists | Unchanged: `AuditRecorder` refused the change |
+| RLS on | **The same 404** as for an unknown id | Unchanged |
+
+An administrator account compared the tables. **The first version of this check used the
+application's role.** With RLS on and no tenant, that role saw no rows before or after, so the
+comparison proved nothing for `alert_rules`.
+
+### All integration tests, with RLS on
+
+**First run:** 527 of 543 tests passed, 15 failed and 1 was skipped. The results include the worker
+code paths that those tests cover. **No failure was traced to the application's behaviour under
+RLS:**
+
+| Failures | Cause |
+|---|---|
+| 8 | The test creates functions, or creates or drops a schema. The ordinary role is not allowed to |
+| 2 | Flyway could not create the test's schema, for the same reason |
+| 1 | The role was not allowed to change the audit trail, so the test never reached the trigger it checks |
+| 3 | The test reads `alert_rules` directly, with no tenant, and sees no rows |
+| 1 | **`ANALYZE` only gave a warning,** because the role does not own the table. With old statistics, the planner chose another index. With an administrator running `ANALYZE`, it passed |
+
+Two of these failures were fixed with `adminJdbc()`: one that read `alert_rules` directly, and the
+`ANALYZE` one. Those test classes passed again, with RLS on and off. The other 13 were **not
+fixed**, and the whole suite was **not run again** with RLS on.
+
+**Some passing tests may prove nothing.** For example, one count in `TenantIsolationIntegrationTest`
+still uses the application's role, which sees 0 `alert_rules` rows before and after. Before
+adopting RLS, every "nothing changed" check must use an administrator account.
+
+**With RLS off,** a full `./mvnw clean verify` passed: 1,169 tests, 0 failures and 11 skipped. Seven
+of the skipped tests are the prototype's. It ran **before** the two fixes above. The two changed
+test classes then passed with RLS off.
+
+### The main risk: queries outside a transaction
+
+Outside a transaction, a query returns **no rows and no error**, even when a tenant is set. Data
+stays private, but a missing `@Transactional` looks like "nothing found". Before adopting RLS,
+this must become an error.
+
+## What is still unknown
+
 - **The tables used to check access** (such as `projects` and `organization_members`). They are read
   before the tenant is known, so this policy does not fit them.
-- **Adding a tenant column to `issues`.**
-- **Vector search, locks, migrations and the previous version of the application.**
-- **The effect on whole requests** under load.
+- **Issues.** They need a tenant column and a way to keep text search fast.
+- **Background jobs that cover several tenants.** The existing ones do not read `alert_rules`.
+- **Other tables, vector search, and the effect on whole requests** under load.
+- **Deployment:** creating the new role, running the previous version during a rollout, and rolling
+  back.
