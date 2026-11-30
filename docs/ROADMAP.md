@@ -479,6 +479,8 @@ The schema already has most of these tables; no code uses them yet.
       comments that never reset an open editor. Still React, with no UI library.
 - [x] **11.5** A dashboard for each organization. Done 2026-11-30 (ADR-069): three overview
       endpoints over the projects the caller can see, index V34, API contract 1.2.0.
+- [x] **11.6** Notifications in the header, with an inbox page. Done 2026-11-30 (ADR-070):
+      the background count never renews the session.
 
 ## Phase 12 - Platform, delivery, hardening
 

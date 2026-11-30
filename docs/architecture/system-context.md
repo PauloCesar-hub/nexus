@@ -43,7 +43,7 @@ appear in the container view.
 
 | Element | Status |
 |---|---|
-| Browser users | Built: `apps/web` (Phase 11, ADR-057/058/068). It covers accounts, organizations, members (list and add), projects, issues, labels (create, and put on issues), comments and a read-only dashboard (ADR-069). Everything else is API only |
+| Browser users | Built: `apps/web` (Phase 11, ADR-057/058/068). It covers accounts, organizations, members (list and add), projects, issues, labels (create, and put on issues), comments, notifications (ADR-070) and a read-only dashboard (ADR-069). Everything else is API only |
 | API clients | Built: REST under the checked-in contract (ADR-051), and STOMP on `/ws` (ADR-031) |
 | Permissions | Built and enforced: organization RBAC (ADR-013), project visibility (ADR-014) and tenant context (ADR-022) |
 | SMTP | Built, best effort, after commit (ADR-019). Compose and kind use a test sink, not a real mail provider |

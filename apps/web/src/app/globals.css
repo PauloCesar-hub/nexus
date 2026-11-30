@@ -167,6 +167,28 @@ th { background: var(--panel); font-size: 12px; color: var(--muted); }
 tbody tr:last-child td { border-bottom: 0; }
 td .avatar { margin-right: 8px; }
 
+/* Notifications */
+.bell { position: relative; }
+.bell:hover { text-decoration: none; }
+.bell-count {
+  position: absolute; top: -7px; right: -7px; min-width: 18px; padding: 0 5px; border-radius: 99px;
+  background: #b4232f; color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
+}
+.notification { align-items: flex-start; }
+.notification form { margin: 0; }
+.notification[data-unread] { background: var(--info-bg); }
+.unread-dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; }
+.notification[data-unread] .unread-dot { background: var(--brand); }
+main .link-button {
+  display: inline; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text);
+  text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.notification[data-unread] .link-button { font-weight: 600; }
+main .link-button:hover { background: none; color: var(--link); text-decoration: underline; }
+.read-button { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.notification .read-button button { padding: 2px 10px; font-size: 12px; }
+.error-text { color: var(--danger); font-size: 12px; }
+
 /* Dashboard */
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 24px; }
 .tile { padding: 16px; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
@@ -270,6 +292,7 @@ input[type="color"] { width: 64px; height: 36px; padding: 4px; cursor: pointer; 
   .tile dd { font-size: 24px; }
   .app-header { gap: 6px; padding: 10px 12px; }
   .app-header nav { gap: 0; }
+  .nav-home { display: none; }   /* the logo goes there */
   .app-header nav a { padding: 5px; font-size: 13px; }
   .header-button { padding: 0 8px; font-size: 13px; }
   .filters select { flex: 1 1 130px; }

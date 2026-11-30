@@ -12,6 +12,7 @@ const PATHS = {
   tag: <><path d="M2.5 2.5h5.5l5.5 5.5-5.5 5.5-5.5-5.5z" /><circle cx="5.5" cy="5.5" r=".8" fill="currentColor" stroke="none" /></>,
   alert: <><path d="M8 2.2 14.5 13.5h-13z" /><path d="M8 6.5v3M8 11.5v.1" /></>,
   rocket: <><path d="M8 1.5c2.5 1.5 3.5 4 3 7.5H5c-.5-3.5.5-6 3-7.5z" /><path d="M5 7.5 3 10v2.5l2.5-1.5M11 7.5l2 2.5v2.5l-2.5-1.5M8 11v3" /></>,
+  bell: <path d="M8 2a4 4 0 0 0-4 4v3l-1.5 2.5h11L12 9V6a4 4 0 0 0-4-4zM6.5 13.5a1.6 1.6 0 0 0 3 0" />,
   building: <><rect x="3" y="2" width="10" height="12" rx="1" /><path d="M6 5h1M9 5h1M6 8h1M9 8h1M7 14v-3h2v3" /></>,
   BACKLOG: <circle cx="8" cy="8" r="6" strokeDasharray="2.4 2.3" />,
   TODO: <circle cx="8" cy="8" r="6" />,

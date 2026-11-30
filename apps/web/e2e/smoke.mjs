@@ -510,6 +510,95 @@ const bob = await signIn(BOB);
   await bobAgain.ctx.close();
 }
 
+// 7d. notifications
+{
+  const send = async (method, path, token, body) => {
+    const r = await fetch(API + path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body && JSON.stringify(body) });
+    if (!r.ok) throw new Error(`${method} ${path} -> ${r.status}`);
+    const text = await r.text();   // some answers have no body
+    return text ? JSON.parse(text) : null;
+  };
+  const bobAgain = await signIn(BOB);
+  const page = bobAgain.page;
+  const tokenOf = async (who) => (await who.ctx.cookies()).find(c => c.name === "nx_at").value;
+  await alice.page.goto(WEB + "/dashboard");   // renews alice's session if it is about to expire
+  const aliceToken = await tokenOf(alice), bobId = (await send("GET", "/me", await tokenOf(bobAgain))).userId;
+  await send("POST", "/me/notifications/read-all", await tokenOf(bobAgain));   // whatever earlier steps left
+  await page.goto(WEB + "/account");
+  await page.waitForResponse(r => r.url() === WEB + "/notifications/count");
+  check("no unread notifications, no badge", await page.locator(".bell-count").count() === 0);
+  const aliceBefore = (await send("GET", "/me/notifications/unread-count", aliceToken)).unread;
+
+  const secret = (await api("/projects", { organizationId: org.id, name: "Bell", key: "BELL", visibility: "PRIVATE" }, aliceToken)).id;
+  await send("POST", `/projects/${secret}/members`, aliceToken, { email: BOB });
+  const assign = async (projectId, title) => {
+    const issue = await api("/issues", { projectId, title }, aliceToken);
+    await send("PUT", `/issues/${issue.id}/assignee`, aliceToken, { assigneeId: bobId, expectedVersion: 0 });
+    return issue.id;
+  };
+  const shared = await assign(PRJ, "Shared work " + run);
+  await assign(secret, "Private work " + run);   // bob is a member: one for the issue, one for the assignment
+  const unreadIs = async (wanted) => {
+    for (let i = 0; i < 40; i++) {
+      if ((await send("GET", "/me/notifications/unread-count", await tokenOf(bobAgain))).unread === wanted) return true;
+      await new Promise(r => setTimeout(r, 250));
+    }
+    return false;
+  };
+  check("(setup) the notifications were delivered", await unreadIs(3));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));   // as when coming back to the tab
+  await page.waitForSelector(".bell-count:text-is('3')");
+  check("the badge shows the unread count without a reload", (await page.getAttribute(".bell", "aria-label")) === "Notifications, 3 unread");
+  check("whoever made the change is not notified", (await send("GET", "/me/notifications/unread-count", aliceToken)).unread === aliceBefore);
+
+  await page.click(".bell");
+  await page.waitForSelector(".notification");
+  let text = await page.textContent("main");
+  check("each notification says what happened and where", text.includes("Shared work") && text.includes("You were assigned to this issue")
+    && text.includes("New issue in a project you are a member of"));
+  await send("DELETE", `/projects/${secret}/members/${bobId}`, aliceToken);
+  await page.reload();
+  await page.waitForSelector(".bell-count:text-is('1')");
+  text = await page.textContent("main");
+  check("losing access to a project hides its notifications and lowers the count", !/Private work|BELL-/.test(text) && text.includes("Shared work"));
+
+  await Promise.all([page.waitForURL("**/issues/" + shared), page.click(`.link-button:has-text("Shared work ${run}")`)]);
+  await page.waitForSelector(".bell-count", { state: "detached" });
+  check("opening a notification opens its issue and marks it as read", (await page.textContent("h1")).includes("Shared work"));
+  await page.goto(WEB + "/notifications?view=unread");
+  check("the Unread tab leaves it out", (await page.textContent("main")).includes("You are all caught up"));
+
+  await assign(PRJ, "Second " + run); await assign(PRJ, "Third " + run);
+  check("(setup) two more were delivered", await unreadIs(2));
+  await page.reload();
+  await page.waitForSelector(".bell-count:text-is('2')");
+  await page.click(".notification >> nth=0 >> text=Mark as read");
+  await page.waitForSelector(".bell-count:text-is('1')");
+  check("marking one as read updates the list and the badge", await page.locator(".notification").count() === 1);
+  await page.click("text=Mark all as read");
+  await page.waitForSelector(".bell-count", { state: "detached" });
+  await page.waitForSelector("text=You are all caught up");
+  check("marking all as read empties the Unread tab and removes the badge", true);
+
+  // the background count never renews a session
+  const before = (await bobAgain.ctx.cookies()).find(c => c.name === "nx_rt").value;
+  const expired = "e30." + Buffer.from(JSON.stringify({ exp: 1 })).toString("base64url") + ".sig";
+  await bobAgain.ctx.addCookies([{ name: "nx_at", value: expired, url: WEB, httpOnly: true, sameSite: "Strict" }]);
+  const answer = await bobAgain.ctx.request.get(WEB + "/notifications/count", { maxRedirects: 0 });
+  const kept = await bobAgain.ctx.cookies();
+  check("with an expired token, the count answers 401 and does not renew the session", answer.status() === 401
+    && !answer.headers()["set-cookie"] && kept.find(c => c.name === "nx_rt").value === before && kept.find(c => c.name === "nx_at").value === expired,
+    String(answer.status()));
+  await page.goto(WEB + "/notifications");
+  check("opening a page still renews it", (await page.textContent("h1")) === "Notifications"
+    && (await bobAgain.ctx.cookies()).find(c => c.name === "nx_rt").value !== before);
+  const nobody = await browser.newContext();
+  const refused = await nobody.request.get(WEB + "/notifications/count", { maxRedirects: 0 });
+  check("the count needs a session", refused.status() === 401 && (await refused.text()) === "");
+  await nobody.close();
+  await bobAgain.ctx.close();
+}
+
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit
 if (process.env.NEXUS_E2E_SKIP_RATE_LIMIT !== "true") {
   // The limiter is a weighted sliding window over clock-aligned minutes (ADR-035/037): it assumes

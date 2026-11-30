@@ -27,6 +27,7 @@ const MESSAGES: Record<string, string> = {
   user_not_found: "No account uses this e-mail. The person must create one first.",
   invalid_request: "Some fields are not valid. Check the format next to each field.",
   invalid_assignee: "This person cannot see the project, so the issue cannot be assigned to them.",
+  notification_not_found: "This notification is no longer available.",
   comment_not_found: "This comment was deleted.",
   label_not_found: "This label was deleted.",
   label_name_taken: "This project already has a label with that name.",

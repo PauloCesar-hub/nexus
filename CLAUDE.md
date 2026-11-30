@@ -14,7 +14,7 @@ way they are, `README.md` for the vision.
   (the owner's decision): React, plain CSS variables in `globals.css`, shared parts in
   `src/ui`, text in English. No UI library, external font or CDN without a new ADR.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-070; 067 is taken by `prototype/r1-rls`), listed in
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-071; 067 is taken by `prototype/r1-rls`), listed in
   `docs/adr/README.md` (`AdrIndexTest`). The README stays short: details go in `docs/reference/`,
   and anything missing goes in `docs/known-gaps.md`.
 - Be honest about what was verified. "Compiled and tests passed" and "looks
@@ -220,7 +220,8 @@ if you change a rule here, change the test.
   reconnects through `proxy.ts`. Never auto-refresh a page with an open editor:
   announce the change. Comments and labels never refresh the issue page, and neither does the
   theme switch. A comment edit sends the version it STARTED from, never a live one. The editor restarts only for a new version (ADR-068). User values reach an inline
-  style only through `safeColor`.
+  style only through `safeColor`. A background poll must never renew the session
+  (ADR-070): `proxy.ts` skips `/notifications/count`, which never writes cookies.
 - AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
   threat to the test that proves its control; `AiSecurityCatalogTest` fails on a
   stale reference or an uncatalogued attack in `AiSecurityIntegrationTest`. In

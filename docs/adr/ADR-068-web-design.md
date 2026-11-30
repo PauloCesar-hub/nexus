@@ -63,8 +63,9 @@ Angular. After seeing what each would cost, they chose React with TypeScript and
 - **Labels changed elsewhere:** one created after the page was opened appears as "New label" until
   a page reload.
 - **Not in the web client yet:** renaming or deleting a project's labels, deleting other people's
-  comments (project managers can through the API), notifications, and
-  pages for deployments and incidents. The dashboard (ADR-069) lists the newest ones.
+  comments (project managers can through the API), and pages for
+  deployments and incidents. The dashboard (ADR-069) lists the newest ones. Notifications came
+  with ADR-070.
 
 ## Verification
 On 2026-11-30, locally (macOS arm64, Node 26, Chrome), on throwaway containers:

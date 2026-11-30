@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Logo } from "@/ui/icons";
+import { NotificationBell } from "@/ui/NotificationBell";
 import { ThemeToggle } from "@/ui/ThemeToggle";
 import { logout } from "./actions";
 import "./globals.css";
@@ -23,8 +24,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <Logo /> <span>Nexus</span>
           </Link>
           <nav aria-label="Main">
-            {signedIn && <><Link href="/dashboard">Dashboard</Link> <Link href="/projects">Projects</Link> <Link href="/account">Account</Link></>}
+            {signedIn && <><Link href="/dashboard" className="nav-home">Dashboard</Link> <Link href="/projects">Projects</Link> <Link href="/account">Account</Link></>}
           </nav>
+          {signedIn && <NotificationBell />}
           <ThemeToggle />
           {signedIn && (
             <form action={logout}>
