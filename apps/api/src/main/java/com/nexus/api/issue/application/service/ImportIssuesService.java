@@ -12,6 +12,7 @@ import com.nexus.api.issue.domain.repository.IssueImportRefRepository;
 import com.nexus.api.issue.domain.repository.IssueRepository;
 import com.nexus.api.issue.domain.repository.LabelRepository;
 import com.nexus.api.project.application.service.ProjectAccessService;
+import com.nexus.api.project.application.service.ProjectArchivedException;
 import com.nexus.api.project.application.service.ProjectIssueKeys;
 import com.nexus.api.shared.domain.DomainValidationException;
 import java.time.Instant;
@@ -67,12 +68,18 @@ public class ImportIssuesService {
     @Transactional
     public ImportResult handle(ImportIssuesCommand command) {
         UUID projectId = command.projectId();
-        String projectKey = projectAccessService.lockForManagedOperationalWrite(projectId, command.callerId()).key();
+        var project = command.dryRun() ? projectAccessService.refForManager(projectId, command.callerId())
+                : projectAccessService.lockForManagedOperationalWrite(projectId, command.callerId());
+        if (project.archived()) {
+            throw new ProjectArchivedException();
+        }
         ImportSource source = ImportSource.parse(command.source());
         Set<String> known = alreadyHere(projectId, source,
                 command.items().stream().map(ImportIssuesCommand.Item::externalId).toList());
 
         Map<String, Label> labels = new HashMap<>();
+        List<Label> existingLabels = labelRepository.findByProject(projectId);
+        existingLabels.forEach(label -> labels.put(label.name(), label));
         Map<String, Label> newLabels = new LinkedHashMap<>();
         List<Outcome> outcomes = new ArrayList<>();
         for (ImportIssuesCommand.Item item : command.items()) {
@@ -86,7 +93,7 @@ public class ImportIssuesService {
             Set<Label> itemLabels = new LinkedHashSet<>();
             for (ImportIssuesCommand.ItemLabel label : item.labels()) {
                 itemLabels.add(labels.computeIfAbsent(label.name().trim(),
-                        name -> resolve(command, name, label.color(), newLabels)));
+                        name -> resolve(command, name, label.color(), newLabels, existingLabels.size())));
             }
             int number = command.dryRun() ? 1 : projectIssueKeys.takeNextNumber(projectId);
             Issue issue = Issue.imported(projectId, number, item.title(), item.description(), status, priority,
@@ -100,7 +107,7 @@ public class ImportIssuesService {
             itemLabels.forEach(label -> labelRepository.attach(saved.id(), label.id()));
             eventPublisher.publishEvent(new IssueImported(projectId, saved.id(), source.name(), command.callerId(),
                     Instant.now()));
-            outcomes.add(new Outcome(item.externalId(), true, projectKey + "-" + number));
+            outcomes.add(new Outcome(item.externalId(), true, project.key() + "-" + number));
         }
         return new ImportResult(outcomes, newLabels.values().stream().map(Label::name).toList());
     }
@@ -129,7 +136,8 @@ public class ImportIssuesService {
     }
 
     /** The project's label with this name (PostgreSQL decides what "same name" is), or a new one. */
-    private Label resolve(ImportIssuesCommand command, String name, String color, Map<String, Label> newLabels) {
+    private Label resolve(ImportIssuesCommand command, String name, String color, Map<String, Label> newLabels,
+                          int existingCount) {
         Label existing = labelRepository.findByProjectAndName(command.projectId(), name).orElse(null);
         if (existing != null) {
             return existing;
@@ -144,7 +152,7 @@ public class ImportIssuesService {
         } else {
             newLabels.put(created.id().toString(), created);
         }
-        if (labelRepository.findByProject(command.projectId()).size() + (command.dryRun() ? newLabels.size() : 1)
+        if (existingCount + newLabels.size()
                 > MAX_PROJECT_LABELS) {
             throw new LabelLimitReachedException();
         }
