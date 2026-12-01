@@ -14,7 +14,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 # Package managers (npm, npx, corepack, yarn) are not needed to run the server and carry their
 # own CVEs: removed.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+RUN apk upgrade --no-cache libssl3 libcrypto3 \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 # The standalone bundle (output: "standalone"): the server's traced files and ONLY the
 # node_modules it loads - no compiler, linter or test tool. server.mjs runs it with the
