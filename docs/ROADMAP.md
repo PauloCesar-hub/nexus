@@ -490,6 +490,8 @@ The schema already has most of these tables; no code uses them yet.
 - [x] **11.9** Large organizations. Done 2026-12-01 (ADR-075): project search and archived list,
       incidents of the whole organization, repeated failures as notes, assignee search, clearer
       alert titles, migrations V37 and V38, API contract 1.4.0.
+- [x] **11.10** Glass and motion. Done 2026-12-01 (ADR-076): floating glass header, tabs and
+      menu, short animations, and settings for less motion or transparency respected.
 
 ## Phase 12 - Platform, delivery, hardening
 

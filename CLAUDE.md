@@ -14,7 +14,7 @@ way they are, `README.md` for the vision.
   (the owner's decision): React, plain CSS variables in `globals.css`, shared parts in
   `src/ui`, text in English. No UI library, external font or CDN without a new ADR.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-076; 067 is taken by `prototype/r1-rls`), listed in
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-077; 067 is taken by `prototype/r1-rls`), listed in
   `docs/adr/README.md` (`AdrIndexTest`). The README stays short: details go in `docs/reference/`,
   and anything missing goes in `docs/known-gaps.md`.
 - Be honest about what was verified. "Compiled and tests passed" and "looks
@@ -234,6 +234,10 @@ if you change a rule here, change the test.
   `cloneCommands` are allowlists (people paste the commands into a terminal): change both together.
   Nexus never opens the address; connecting to another platform needs its own ADR. OpenAPI
   schemas use simple class names: two records called `Item` silently become one.
+- Glass and motion (ADR-076, `glass.css`): glass ONLY on floating elements, content stays solid.
+  Animations run once, change only opacity/transform, and fill `backwards` only: a leftover
+  transform puts menus under the content. A new one goes inside the reduced-motion block; new glass
+  also goes in the reduced-transparency block. A theme value goes in all THREE theme blocks.
 - AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
   threat to the test that proves its control; `AiSecurityCatalogTest` fails on a
   stale reference or an uncatalogued attack in `AiSecurityIntegrationTest`. In

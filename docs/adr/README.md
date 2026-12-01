@@ -84,3 +84,4 @@ missing from this list.
 | [073](ADR-073-web-management.md) | The web client covers the rest of the API: changes act on the current state |
 | [074](ADR-074-import-export-and-repository-link.md) | Moving projects between platforms: files, not connections |
 | [075](ADR-075-large-organizations.md) | Large organizations: search, one incident list, and repeated failures as notes |
+| [076](ADR-076-glass-and-motion.md) | Glass for what floats, solid content, and motion that answers an action |

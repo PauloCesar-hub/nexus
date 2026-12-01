@@ -6,6 +6,7 @@ import { NotificationBell } from "@/ui/NotificationBell";
 import { ThemeToggle } from "@/ui/ThemeToggle";
 import { logout } from "./actions";
 import "./globals.css";
+import "./glass.css";
 
 export const metadata: Metadata = { title: { default: "Nexus", template: "%s - Nexus" } };
 export const viewport: Viewport = { colorScheme: "light dark" };

@@ -46,7 +46,8 @@ export function NotificationBell() {
   return (
     <Link href="/notifications" className="icon-button bell" aria-label={label} title={label} prefetch={false}>
       <Icon name="bell" />
-      {unread > 0 && <span className="bell-count" aria-hidden="true">{badgeText(unread)}</span>}
+      {/* key: a new number plays its small animation */}
+      {unread > 0 && <span key={unread} className="bell-count" aria-hidden="true">{badgeText(unread)}</span>}
     </Link>
   );
 }
