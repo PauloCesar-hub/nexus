@@ -22,6 +22,11 @@ anything, which raises two problems:
   never writes a cookie. With a missing or expired access token it answers 401, and the bell keeps
   its last number. Opening a page renews the session as usual.
   **A new background request must follow the same rule.**
+- **`GET /issues/{id}/comments` is the second background read** (added on 2026-12-01), with the same
+  rules. Realtime messages can be missed, so the open issue page reads its loaded comments again: every
+  5 seconds for each loaded page, only while the tab is visible. It was first a Server Action, and it
+  renewed the session of a forgotten tab. "Show more comments" is still one, because the person asks
+  for it. A new comment that belongs to a page not loaded yet stays on screen (`reconcile`).
 - **The bell asks:** when the page changes, when the tab becomes visible, after something is marked
   as read, and once a minute while the tab is visible. Hidden tabs ask nothing.
 - **It polls instead of using a live stream.** The API can push to `/user/queue/notifications`

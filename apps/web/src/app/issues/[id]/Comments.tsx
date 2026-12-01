@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { mergeComments, type Comment } from "@/lib/comments";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { mergeComments, reconcile, type Comment, type CommentPage } from "@/lib/comments";
 import { Icon } from "@/ui/icons";
 import { Avatar, TimeAgo } from "@/ui/parts";
 import { addComment, deleteComment, editComment, readComments } from "./actions";
@@ -12,6 +12,18 @@ import { useIssueChanges } from "./IssueLive";
  * list, never this, so the API still refuses an edit that would overwrite an unseen change.
  */
 type Editing = { comment: Comment; version: number; body: string; current?: string; error?: string };
+
+/** How often a visible page checks for events it missed, for each page of comments on screen. */
+const RECONCILE_MS = 5_000;
+
+/** Never the Server Action: a background read must not renew the session (ADR-070). Null = not read. */
+async function readInBackground(issueId: string, cursor?: string): Promise<CommentPage | null> {
+  const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
+  const response = await fetch(`/issues/${issueId}/comments${query}`, {
+    cache: "no-store", signal: AbortSignal.timeout(20_000),
+  });
+  return response.ok ? response.json() : null;
+}
 
 const UNKNOWN = "The comment could not be confirmed. Try again with the same text.";
 
@@ -35,27 +47,83 @@ export function Comments({ issueId, initialKey, initial, initialCursor, me, read
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
-  useEffect(() => {
-    // With more pages to load, the newest comments are not on screen anyway: "Show more" gets them.
-    if (changes === 0 || cursor) return;
+  const loadedPages = useRef(1);
+  const loadingMore = useRef(false);
+  const refreshing = useRef(false);
+
+  // Written here and not yet returned by a read (see reconcile).
+  const unseen = useRef(new Set<string>());
+
+  const refreshComments = useCallback(async () => {
+    if (loadingMore.current || refreshing.current) return;
+    refreshing.current = true;
     const read = ++lastRead.current;
-    readComments(issueId).then((page) => {
-      if (!page || read !== lastRead.current) return;   // failed, or a newer read is on its way
-      // Everything fits in one page: what it does not contain was deleted. Otherwise, only add.
-      if (page.nextCursor) setComments((current) => mergeComments(current, page.items));
-      else setComments(page.items);
-    }).catch(() => undefined);
-  }, [changes, cursor, issueId]);
+    try {
+      const items: Comment[] = [];
+      let next: string | undefined;
+      for (let i = 0; i < loadedPages.current; i++) {
+        const page = await readInBackground(issueId, next);
+        if (!page || read !== lastRead.current) return;
+        items.push(...page.items);
+        next = page.nextCursor;
+        if (!next) break;
+      }
+      const complete = !next;
+      const keep = new Set(unseen.current);
+      setComments((current) => reconcile(current, items, complete, keep));
+      setCursor(next);
+      if (complete) unseen.current.clear();
+      else for (const item of items) unseen.current.delete(item.id);
+    } catch {
+      // The next event or reconciliation tick retries.
+    } finally {
+      refreshing.current = false;
+    }
+  }, [issueId]);
+
+  useEffect(() => {
+    if (changes === 0) return;
+    const timer = window.setTimeout(() => void refreshComments(), 0);
+    return () => window.clearTimeout(timer);
+  }, [changes, refreshComments]);
+
+  useEffect(() => {
+    // Pub/Sub events can be missed across reconnects. Reconcile the visible issue without
+    // re-rendering the editor or fetching comments in a background tab.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshComments();
+    };
+    const reads = lastRead;
+    let timer: number;
+    const schedule = () => {
+      // Every loaded page is read again, so more pages wait longer: the load stays the same.
+      timer = window.setTimeout(() => {
+        onVisible();
+        schedule();
+      }, RECONCILE_MS * loadedPages.current);
+    };
+    schedule();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      reads.current++;
+    };
+  }, [refreshComments]);
 
   function more() {
+    loadingMore.current = true;
+    lastRead.current++;
     start(async () => {
       const page = await readComments(issueId, cursor).catch(() => null);
+      loadingMore.current = false;
       if (!page) {
         setError("The comments could not be loaded. Try again.");
         return;
       }
       setError(null);
       setComments((current) => mergeComments(current, page.items));
+      loadedPages.current++;
       setCursor(page.nextCursor);
     });
   }
@@ -72,6 +140,7 @@ export function Comments({ issueId, initialKey, initial, initialCursor, me, read
       const added = state.added;
       if (!added) return;
       lastRead.current++;   // a read that started before this comment existed must not remove it
+      unseen.current.add(added.id);
       setComments((current) => current.some((comment) => comment.id === added.id) ? current : mergeComments(current, [
         { id: added.id, body: added.body, authorId: me.id, authorName: me.name, createdAt: new Date().toISOString() },
       ]));
@@ -105,6 +174,7 @@ export function Comments({ issueId, initialKey, initial, initialCursor, me, read
       setDeleting(null);
       if (message) return;
       lastRead.current++;
+      unseen.current.delete(id);
       setComments((list) => list.filter((comment) => comment.id !== id));
     });
   }

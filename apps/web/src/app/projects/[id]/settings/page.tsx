@@ -1,3 +1,4 @@
+import { ExportIssues } from "./ExportIssues";
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
@@ -93,7 +94,7 @@ export default async function ProjectSettingsPage({ params, searchParams }: {
             every issue outside the trash, without comments or people.</p>
           <span className="action">
             <Link className="button secondary" href={`/projects/${id}/import`}>Import issues</Link>
-            <a className="button secondary" href={`/projects/${id}/export`} download>Export issues</a>
+            <ExportIssues projectId={id} />
           </span>
         </section>
 

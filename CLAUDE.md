@@ -225,12 +225,13 @@ if you change a rule here, change the test.
   style only through `safeColor`. Creating = `sendDraft` with an Idempotency-Key;
   CHANGING = `change` WITHOUT one, or an old answer is replayed (ADR-073). A slow call is a Route
   Handler, not a Server Action, with its own Origin check and a body cap while reading.
-  A background poll must never renew the session (ADR-070): `proxy.ts` skips `/notifications/count`, which never writes cookies.
+  A background poll must never renew the session (ADR-070): `proxy.ts` skips only `/notifications/count` and `/issues/{id}/comments`: Route Handlers that never write cookies. A refresh
+  must keep a new comment past the loaded pages (`reconcile`).
 - Import and repository link (ADR-074): the browser reads files and the API accepts ONE format.
   External ids are unique per (project, source), read and written under the project row lock;
   look them up only inside the project in the path. An import publishes `IssueImported`, NEVER
   `IssueCreated` (one notification per member per issue). `dryRun` is required. Never match people
-  to accounts. Anything left out or guessed goes in the preview's notes. `RepositoryUrl` and
+  to accounts. Anything left out or guessed goes in the preview's notes. An exported part is marked (`part`) and must never pass for the whole project. `RepositoryUrl` and
   `cloneCommands` are allowlists (people paste the commands into a terminal): change both together.
   Nexus never opens the address; connecting to another platform needs its own ADR. OpenAPI
   schemas use simple class names: two records called `Item` silently become one.

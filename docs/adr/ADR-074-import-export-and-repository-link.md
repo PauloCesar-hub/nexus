@@ -64,9 +64,20 @@ to bring in projects from other platforms.
 ### Export
 - **`GET /projects/{id}/export` in the web client** uses the existing issue list with the caller's
   access. It leaves out the trash, comments and people.
-- **It is streamed.** If a page fails midway, the download fails and what arrived is not valid JSON.
-  A partial file can never pass for a complete one. It is not a snapshot: changes made during the
-  export may be included or missed.
+- **A large project is exported in parts** (changed on 2026-12-01, after the first version, which
+  streamed one file). Each part is a valid file of up to 1,250 issues (25 pages of 50) and 20 MB, so
+  it fits the import limits. The server builds it in memory before it answers. If a page cannot be
+  read, there is no file.
+- **A part must never pass for the whole project.** It has `"part": {"first", "last"}`, which a
+  complete file does not have, and the import preview warns about it. Any other value of `part` gets the
+  same warning as a part that is not the last. The server ends its name in `-partial`, even when it is
+  downloaded from the address alone. The button numbers the parts, and says that the export is not complete
+  until the last one is downloaded. It is one click for each part, because browsers block several
+  downloads in a row.
+- **Leaving the page forgets which part comes next.** The export then starts again from part 1.
+  Importing the same part twice creates nothing new.
+- **It is not a snapshot:** changes made during the export may be included or missed. Nexus versions
+  from before `part` import it without a warning.
 
 ## Consequences
 - **Comments, attachments, authors, assignees, milestones and links between issues are not moved.**
@@ -105,3 +116,11 @@ On 2026-12-01, locally (macOS arm64, JDK 25, Node 26, Chrome), on throwaway cont
 **Later the same day,** both Docker images (arm64) passed `kind-e2e.sh`. Its browser test includes
 the import, the export and the Code button, through the ingress and with 2 replicas each of the api
 and the web client.
+
+**The export in parts and the import worker,** tested on 2026-12-01 in the same way:
+- 254 web unit tests passed, and `smoke.mjs` passed 177 of 177 checks. A real export of 1,260 issues gives
+  1,250 and 10, with every issue once. Both parts warn in the preview, which does not import them.
+- A CSV preview that fails can be tried again. Before the fix, the form stayed blocked until a
+  reload, because the worker that held the rows had already been stopped.
+- **Not tested:** three or more parts in a browser (one unit test covers a middle part), the size limit, and the
+  memory used by several exports at once.

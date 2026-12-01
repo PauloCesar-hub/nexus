@@ -83,7 +83,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Pages and Server Actions; never static assets. Never /notifications/count either: the bell
-  // asks in the background, and that must not renew the session (see its route.ts).
-  matcher: ["/((?!notifications/count$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|ico|css|js)$).*)"],
+  // Pages and Server Actions; never static assets. Never the two paths that pages ask in the
+  // background either (ADR-070): that must not renew the session. See each one's route.ts.
+  matcher: ["/((?!notifications/count$|issues/[0-9a-fA-F-]+/comments$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|ico|css|js)$).*)"],
 };

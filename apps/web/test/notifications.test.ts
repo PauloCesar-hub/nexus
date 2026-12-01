@@ -21,11 +21,14 @@ const ID = "11111111-1111-4111-8111-111111111111", ISSUE = "22222222-2222-4222-8
 beforeEach(() => [api.GET, api.POST, jar.get, jar.set, jar.delete, refresh].forEach((mock) => mock.mockReset()));
 
 group("the background count", () => {
-  it("is the only page path that proxy.ts skips, so it never renews the session", () => {
+  it("and the comments of an issue are the only paths proxy.ts skips, so they never renew the session", () => {
     const matcher = new RegExp("^" + config.matcher[0] + "$");
-    expect(matcher.test("/notifications/count")).toBe(false);
+    for (const path of ["/notifications/count", `/issues/${ID}/comments`, "/issues/ABCDEF12-aaaa-4aaa-8aaa-aaaaaaaaaaaa/comments"]) {
+      expect(matcher.test(path), path).toBe(false);
+    }
     for (const path of ["/", "/notifications", "/notifications/count/x", "/notifications/counts",
-      "/x/notifications/count", "/dashboard", "/issues/1", "/events/projects/1"]) {
+      "/x/notifications/count", "/dashboard", "/issues/1", `/issues/${ID}`, `/issues/${ID}/comments/x`, "/issues/comments",
+      `/issues/${ID}/x/comments`, `/x/issues/${ID}/comments`, "/issues/../comments", "/events/projects/1"]) {
       expect(matcher.test(path), path).toBe(true);
     }
   });

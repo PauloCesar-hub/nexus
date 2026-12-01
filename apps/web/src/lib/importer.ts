@@ -14,6 +14,10 @@ export type Table = { kind: "table"; headers: string[]; rows: string[][] };
 export type Parsed = Ready | Table | { kind: "error"; error: string };
 
 export const EXPORT_FORMAT = "nexus.issues";
+/** In a file that is not the whole project: whether it is the first or the last part. */
+export type ExportPart = { first: boolean; last: boolean };
+/** Ends the name of a file that is not the whole project. */
+export const PARTIAL = "-partial";
 export const MAX_FILE_BYTES = 20_000_000;
 export const MAX_ITEMS = 5_000;
 export const MAX_PROJECT_LABELS = 200;
@@ -38,7 +42,7 @@ const PRIORITIES: Record<string, string[]> = {
   CRITICAL: ["critical", "highest", "urgent", "blocker"],
 };
 
-const fail = (error: string): Parsed => ({ kind: "error", error });
+const fail = (error: string): { kind: "error"; error: string } => ({ kind: "error", error });
 
 /** UTF-8, or the UTF-16 that Windows PowerShell writes with ">". Null = another encoding. */
 export function decodeFile(bytes: Uint8Array): string | null {
@@ -69,7 +73,14 @@ export function parseFile(text: string): Parsed {
     if (isObject(first) && "url" in first && "number" in first) return ready("GITHUB", data, fromGitHub);
   } else if (isObject(data) && data.format === EXPORT_FORMAT) {
     if (data.version !== 1 || !Array.isArray(data.issues)) return fail("This export needs a newer version of Nexus.");
-    return ready("NEXUS", data.issues, fromNexus);
+    const parsed = ready("NEXUS", data.issues, fromNexus);
+    // Anything there, even damaged, means it may not be the whole project: never say nothing.
+    if (parsed.kind === "ready" && data.part !== undefined) {
+      parsed.notes.unshift(isObject(data.part) && data.part.last === true
+        ? "This file is only the last part of an export. Import the other parts too."
+        : "This file is only part of an export: the project has more issues. Import every part, up to the last one.");
+    }
+    return parsed;
   }
   return fail("This JSON file is not in a format Nexus knows. Follow the steps for your platform.");
 }
@@ -115,7 +126,7 @@ function ready(source: Source, rows: unknown[], read: (row: Record<string, unkno
 }
 
 /** Applies the API's limits to every issue, and counts everything that had to change. */
-function build(source: Source, rows: Raw[]): Parsed {
+function build(source: Source, rows: Raw[]): Ready | { kind: "error"; error: string } {
   if (rows.length > MAX_ITEMS) {
     return fail(`This file has ${rows.length} issues. The limit is ${MAX_ITEMS} per file: split it into smaller files.`);
   }
@@ -195,7 +206,7 @@ export const CSV_FIELDS = [
 ] as const;
 
 export type CsvField = (typeof CSV_FIELDS)[number]["field"];
-export type Mapping = Record<CsvField, string>;   // header names; "" = not used
+export type Mapping = Record<CsvField, number | null>;
 
 /** A CSV file with a header row, separated by commas, semicolons or tabs. */
 function parseTable(text: string): Parsed {
@@ -205,30 +216,47 @@ function parseTable(text: string): Parsed {
     .reduce((best, next) => (next.n > best.n ? next : best)).s;
   const rows: string[][] = [];
   let row: string[] = [];
-  let value = "";
+  let start = 0;
+  let parts: string[] = [];
   let quoted = false;
+  let closed = false;
+  const endCell = (end: number) => {
+    row.push(parts.join("") + text.slice(start, end));
+    parts = [];
+    closed = false;
+  };
   const endRow = () => {
-    row.push(value);
     if (row.some((cell) => cell.trim())) rows.push(row);
     row = [];
-    value = "";
   };
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     if (quoted) {
-      if (char !== '"') value += char;
-      else if (text[i + 1] === '"') value += text[++i];
-      else quoted = false;
-    } else if (char === '"' && value === "") quoted = true;
-    else if (char === separator) {
-      row.push(value);
-      value = "";
-    } else if (char === "\n" || char === "\r") {
-      if (char === "\r" && text[i + 1] === "\n") i++;
-      endRow();
-    } else value += char;
+      if (char !== '"') continue;
+      parts.push(text.slice(start, i));
+      if (text[i + 1] === '"') {
+        parts.push('"');
+        start = ++i + 1;
+      } else {
+        quoted = false;
+        closed = true;
+        start = i + 1;
+      }
+    } else if (char === '"' && i === start && !closed) {
+      quoted = true;
+      start++;
+    } else if (char === separator || char === "\n" || char === "\r") {
+      endCell(i);
+      if (char !== separator) {
+        endRow();
+        if (rows.length > MAX_ITEMS + 1) return fail(`The limit is ${MAX_ITEMS} rows per file: split it into smaller files.`);
+        if (char === "\r" && text[i + 1] === "\n") i++;
+      }
+      start = i + 1;
+    }
   }
   if (quoted) return fail("This CSV file is incomplete: a quotation mark is never closed. Create it again.");
+  endCell(text.length);
   endRow();
   const [headers, ...data] = rows;
   if (!headers || headers.length < 2 || data.length === 0) {
@@ -246,16 +274,16 @@ export function isGitLabCsv(table: Table): boolean {
 
 /** The best guess for each column, for the person to check. */
 export function guessMapping(table: Table): Mapping {
-  const used = new Set<string>();
+  const used = new Set<number>();
   const pick = (names: readonly string[]) => {
     for (const name of names) {
-      const header = table.headers.find((h) => h.toLowerCase() === name && !used.has(h));
-      if (header) {
-        used.add(header);
-        return header;
+      const index = table.headers.findIndex((header, i) => header.toLowerCase() === name && !used.has(i));
+      if (index >= 0) {
+        used.add(index);
+        return index;
       }
     }
-    return "";
+    return null;
   };
   return Object.fromEntries(CSV_FIELDS.map(({ field, names }) => [field, pick(names)])) as Mapping;
 }
@@ -264,18 +292,17 @@ export function guessMapping(table: Table): Mapping {
  * `origin` is part of the id ("jira:WEB-1"): two tools can use the same ids, and without it the
  * second file's issues would look already imported. GitLab's ids are addresses, unique already.
  */
-export function fromTable(table: Table, mapping: Mapping, origin: string): Parsed {
-  if (!mapping.title || !mapping.id) return fail("Choose the title and ID columns.");
-  const gitLab = isGitLabCsv(table) && mapping.id === "URL";
+export function fromTable(table: Table, mapping: Mapping, origin: string): Ready | { kind: "error"; error: string } {
+  if (mapping.title === null || mapping.id === null || mapping.title === mapping.id) return fail("Choose the title and ID columns.");
+  const gitLab = isGitLabCsv(table) && table.headers[mapping.id] === "URL";
   const name = origin.trim().toLowerCase();
   if (!gitLab && !/^[a-z0-9][a-z0-9 ._-]{0,39}$/.test(name)) {
     return fail("Name where the file comes from, with letters and numbers, such as jira.");
   }
-  const column = (field: CsvField) => table.headers.indexOf(mapping[field]);
   // Jira repeats the "Labels" column, once per label.
-  const labelColumns = table.headers.flatMap((header, i) => (mapping.labels && header === mapping.labels ? [i] : []));
+  const labelColumns = table.headers.flatMap((header, i) => (mapping.labels !== null && header === table.headers[mapping.labels] ? [i] : []));
   const result = build(gitLab ? "GITLAB" : "CSV", table.rows.map((row) => {
-    const cell = (field: CsvField) => row[column(field)] ?? "";
+    const cell = (field: CsvField) => row[mapping[field] ?? -1] ?? "";
     const id = cell("id").trim();
     return {
       id: gitLab ? gitLabId(id) : id && `${name}:${id}`, title: cell("title"), description: cell("description"),

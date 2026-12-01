@@ -66,7 +66,7 @@ describe("the export", () => {
     priority: "HIGH", createdAt: "2020-01-02T03:04:05Z", assigneeId: "person", creatorId: "person", version: 3,
     labels: [{ id: "label", name: "Bug", color: "#AA0000" }],
   });
-  const download = () => GET(new Request("http://nexus.test/x"), { params: Promise.resolve({ id: PROJECT }) });
+  const download = (query = "") => GET(new Request("http://nexus.test/x" + query), { params: Promise.resolve({ id: PROJECT }) });
 
   function pages(...answers: unknown[]) {
     let next = 0;
@@ -81,6 +81,7 @@ describe("the export", () => {
     expect(response.headers.get("content-disposition")).toBe('attachment; filename="nexus-AX1-issues.json"');
     const text = await response.text();
     expect(text).not.toContain("person");
+    expect(JSON.parse(text)).not.toHaveProperty("part");
     expect(parseFile(text)).toMatchObject({
       kind: "ready", source: "NEXUS", notes: [],
       items: [1, 2, 3].map((n) => ({
@@ -90,6 +91,37 @@ describe("the export", () => {
     expect(api.GET.mock.calls.map((call) => call[1].params.query?.cursor)).toEqual([undefined, undefined, "c"]);
   });
 
+  it("splits an export with a cursor for the next importable part", async () => {
+    const full = page(Array.from({ length: 50 }, () => issue(1)), "continuation");
+    pages(...Array.from({ length: 25 }, () => full), page([issue(2)], null));
+    const first = await download();
+    expect(first.headers.get("X-Nexus-Next-Cursor")).toBe("continuation");
+    expect(first.headers.get("content-disposition")).toContain('filename="nexus-AX1-issues-partial.json"');
+    const firstFile = await first.json();
+    expect(firstFile.part).toEqual({ first: true, last: false });
+    expect(firstFile.issues).toHaveLength(1250);
+    expect(parseFile(JSON.stringify(firstFile))).toMatchObject({ notes: [expect.stringContaining("has more issues"), expect.anything()] });
+    const second = await download("?cursor=continuation");
+    expect(second.headers.get("X-Nexus-Next-Cursor")).toBeNull();
+    expect(second.headers.get("content-disposition")).toContain("-partial.json");
+    const secondFile = await second.json();
+    expect(secondFile.part).toEqual({ first: false, last: true });
+    expect(secondFile.issues).toHaveLength(1);
+    expect(parseFile(JSON.stringify(secondFile))).toMatchObject({ notes: [expect.stringContaining("Import the other parts too")] });
+    expect(api.GET.mock.lastCall![1].params.query.cursor).toBe("continuation");
+  });
+
+  it("marks a middle part, and the importer warns about a damaged mark too", async () => {
+    pages(...Array.from({ length: 25 }, () => page(Array.from({ length: 50 }, () => issue(1)), "more")));
+    const middle = await (await download("?cursor=continuation")).json();
+    expect(middle.part).toEqual({ first: false, last: false });
+    for (const part of [middle.part, null, true, {}, { last: "true" }]) {
+      expect(parseFile(JSON.stringify({ ...middle, part }))).toMatchObject({
+        notes: expect.arrayContaining([expect.stringContaining("only part of an export")]),
+      });
+    }
+  });
+
   it("is valid for a project without issues", async () => {
     pages(page([], null));
     expect(JSON.parse(await (await download()).text()).issues).toEqual([]);
@@ -97,7 +129,7 @@ describe("the export", () => {
 
   it("fails instead of ending early when a later page fails", async () => {
     pages(page([issue(1)], "c"), { response: { status: 503 }, error: {} });
-    await expect((await download()).text()).rejects.toThrow("503");
+    expect((await download()).status).toBe(503);
   });
 
   it("answers with the API's status when the caller cannot see the project", async () => {

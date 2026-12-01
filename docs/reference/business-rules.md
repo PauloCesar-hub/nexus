@@ -223,7 +223,8 @@ required: it runs the same checks and writes nothing. Issues keep their status a
 person who imports becomes the creator, and nobody is notified. An import can leave a project with
 at most 200 labels.
 
-**Export** (web client): what the caller can read, without the trash, comments or people.
+**Export** (web client): what the caller can read, without the trash, comments or people. Above
+1,250 issues (or 20 MB) it comes in parts, and the import warns that a part is not the whole project.
 
 **Repository link**: managers set one address, stored as `https://host/owner/name`. Its format is an
 allowlist, because people paste commands built from it into a terminal. Nexus never opens it.

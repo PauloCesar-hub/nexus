@@ -71,8 +71,8 @@ describe("CSV", () => {
       + "T,WEB-1,10001,In Progress,Highest,03/Apr/24 1:00 PM,a,b\n");
     const mapping = guessMapping(jira);
     expect(mapping).toEqual({
-      title: "Summary", id: "Issue key", description: "", status: "Status", priority: "Priority", labels: "Labels",
-      createdAt: "Created",
+      title: 0, id: 1, description: null, status: 3, priority: 4, labels: 6,
+      createdAt: 5,
     });
     const { items, notes } = ready(fromTable(jira, mapping, " Jira "));
     expect(items[0]).toEqual({
@@ -81,10 +81,15 @@ describe("CSV", () => {
     });
     expect(notes).toEqual(["1 issue with no date Nexus can read (the import date is used)."]);
   });
+  it("uses the selected position for duplicate headers", () => {
+    const csv = table("ID,Title,Description,Description\n1,A,old,new");
+    const mapping = { ...guessMapping(csv), description: 3 };
+    expect(ready(fromTable(csv, mapping, "x")).items[0].description).toBe("new");
+  });
   it("needs a title, an ID and a name for where the file comes from", () => {
     const csv = table("ID,Title\n1,A");
     const mapping = guessMapping(csv);
-    expect(fromTable(csv, { ...mapping, id: "" }, "x")).toMatchObject({ kind: "error" });
+    expect(fromTable(csv, { ...mapping, id: null }, "x")).toMatchObject({ kind: "error" });
     expect(fromTable(csv, mapping, " ")).toMatchObject({ kind: "error" });
     expect(ready(fromTable(csv, mapping, "a")).items[0].externalId)
       .not.toBe(ready(fromTable(csv, mapping, "b")).items[0].externalId);

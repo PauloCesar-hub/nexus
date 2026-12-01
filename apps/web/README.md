@@ -23,6 +23,10 @@ and the JWT secret is new on every start. Logs go to `~/nexus-logs`.
 dashboards in the "Nexus" folder. Its containers keep running after Ctrl-C. To stop them:
 `docker compose stop grafana prometheus tempo loki otel-collector alertmanager postgres-exporter redis-exporter`.
 
+`--ai` turns on the project assistant, with small models from the Ollama on this machine. It is for
+help and tests: check every answer ([ai.md](../../docs/operations/ai.md#on-your-own-machine)). The
+two options can be used together.
+
 **To develop,** run each part yourself. These commands listen on EVERY network interface, and the
 `dev` profile uses a public JWT secret. Add `SERVER_ADDRESS=127.0.0.1` to the first command and
 `HOSTNAME=127.0.0.1` to the last one on any network you do not trust:
@@ -57,7 +61,11 @@ Everywhere else, cookies are `Secure`.
 - **Safe retries.** The create forms send an `Idempotency-Key` that changes only
   when the content does (`src/lib/draft.ts`).
 - **Import and export (ADR-074).** The browser reads the file (`src/lib/importer.ts`) and sends the
-  issues in batches. Sending one again creates nothing new. The export is streamed.
+  issues in batches. Sending one again creates nothing new. A large project is exported in parts, and each
+  part says that it is not the whole project.
+- **Background reads never renew the session (ADR-070).** `/notifications/count` and
+  `/issues/{id}/comments` are the only paths that `src/proxy.ts` skips. The issue page reads its
+  loaded comments again every 5 seconds for each loaded page, only while the tab is visible.
 - **Session renewal.** `src/proxy.ts` renews the session before rendering
   (Server Components cannot set cookies). The refresh is **single-flight**
   (`src/server/refresh.ts`). The API revokes the whole session family when a

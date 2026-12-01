@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  batches, CSV_FIELDS, decodeFile, fromTable, guessMapping, isGitLabCsv, MAX_FILE_BYTES, MAX_PROJECT_LABELS, parseFile,
-  uniqueLabels, type Mapping, type Parsed, type Ready, type Table,
+  batches, CSV_FIELDS, MAX_FILE_BYTES, MAX_PROJECT_LABELS,
+  uniqueLabels, type Mapping, type Ready,
 } from "@/lib/importer";
 import { labelOf } from "@/lib/issues";
+
+import type { ParseReply, ParseRequest } from "./import.worker";
 
 type Totals = { created: number; alreadyImported: number; newLabels: string[] };
 type Step =
   | { name: "file" }
-  | { name: "columns"; table: Table }
+  | { name: "columns"; table: Extract<ParseReply, { kind: "columns" }> }
   | { name: "preview"; file: Ready; totals: Totals }
   | { name: "done"; totals: Totals };
 
@@ -30,42 +32,70 @@ export function ImportForm({ projectId, labelCount }: { projectId: string; label
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const parser = useRef<Worker | null>(null);
+  useEffect(() => () => parser.current?.terminate(), []);
   const busy = progress !== null;
 
   function restart() {
+    parser.current?.terminate();
+    parser.current = null;
     setStep({ name: "file" });
     setError(null);
     if (input.current) input.current.value = "";
   }
 
-  async function open(file: File | undefined) {
+  function open(file: File | undefined) {
+    parser.current?.terminate();
+    parser.current = null;
     setStep({ name: "file" });
     setError(null);
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) return setError("This file is larger than 20 MB. Split it into smaller files.");
     setProgress("Reading the file...");
     try {
-      const text = decodeFile(new Uint8Array(await file.arrayBuffer()));
-      if (text === null) setError("Save this file as UTF-8 and choose it again. Otherwise accents would be wrong.");
-      else await show(parseFile(text));
+      const worker = new Worker(new URL("./import.worker.ts", import.meta.url), { type: "module" });
+      parser.current = worker;
+      let choosingColumns = false;
+      worker.onmessage = ({ data }: MessageEvent<ParseReply>) => {
+        if (parser.current !== worker) return;
+        if (data.kind === "columns") choosingColumns = true;
+        void show(data, choosingColumns);
+      };
+      worker.onerror = () => {
+        if (parser.current === worker) {
+          restart();
+          void show({ kind: "error", error: "This file could not be read. Choose it again." });
+        }
+      };
+      worker.postMessage({ file } satisfies ParseRequest);
     } catch {
-      setError("This file could not be read. Choose it again.");
-    } finally {
-      setProgress(null);
+      restart();
+      void show({ kind: "error", error: "This file could not be read. Choose it again." });
     }
   }
 
-  async function show(parsed: Parsed) {
+  /**
+   * The worker keeps the file's rows, so it must live until a preview WORKS: after a failure, the
+   * person checks the same columns again.
+   */
+  async function show(parsed: ParseReply, choosingColumns = false) {
     setError(null);
     if (parsed.kind === "error") {
       setError(parsed.error);
-    } else if (parsed.kind === "table") {
-      setMapping(guessMapping(parsed));
+    } else if (parsed.kind === "columns") {
+      setMapping(parsed.mapping);
       setStep({ name: "columns", table: parsed });
     } else {
       const { totals, failed } = await send(parsed, true);
-      if (failed) setError(failed);
-      else setStep({ name: "preview", file: parsed, totals });
+      if (failed) {
+        setError(failed);
+        // Without columns there is no Preview button: let the same file be chosen again.
+        if (!choosingColumns && input.current) input.current.value = "";
+      } else {
+        parser.current?.terminate();
+        parser.current = null;
+        setStep({ name: "preview", file: parsed, totals });
+      }
     }
     setProgress(null);
   }
@@ -120,23 +150,26 @@ export function ImportForm({ projectId, labelCount }: { projectId: string; label
       {step.name === "columns" && mapping && (
         <form onSubmit={(event) => {
           event.preventDefault();
-          void show(fromTable(step.table, mapping, origin));
+          setProgress("Reading the selected columns...");
+          parser.current?.postMessage({ mapping, origin } satisfies ParseRequest);
         }}>
-          <p>{step.table.rows.length} {step.table.rows.length === 1 ? "row" : "rows"} found. Check what each column means.</p>
+          <p>{step.table.rowCount} {step.table.rowCount === 1 ? "row" : "rows"} found. Check what each column means.</p>
           {CSV_FIELDS.map(({ field, label, required }) => (
             <label key={field}>
               {label}
-              <select name={field} value={mapping[field]} required={required} disabled={busy}
-                onChange={(event) => setMapping({ ...mapping, [field]: event.target.value })}>
+              <select name={field} value={mapping[field] ?? ""} required={required} disabled={busy}
+                onChange={(event) => setMapping({ ...mapping, [field]: event.target.value === "" ? null : Number(event.target.value) })}>
                 <option value="">{required ? "Choose a column" : "Not used"}</option>
-                {[...new Set(step.table.headers)].filter(Boolean).map((header) => (
-                  <option key={header} value={header}>{header}</option>
+                {step.table.headers.map((header, index) => header && (
+                  <option key={index} value={index}>
+                    {header}{step.table.headers.indexOf(header) !== step.table.headers.lastIndexOf(header) && ` (column ${index + 1})`}
+                  </option>
                 ))}
               </select>
               {field === "id" && <span className="muted">An ID that never changes. It stops the same issue from being imported twice.</span>}
             </label>
           ))}
-          {!(isGitLabCsv(step.table) && mapping.id === "URL") && (
+          {!(step.table.gitLab && mapping.id !== null && step.table.headers[mapping.id] === "URL") && (
             <label>
               Where the file comes from
               <input name="origin" value={origin} required maxLength={40} placeholder="jira" disabled={busy}

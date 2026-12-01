@@ -10,6 +10,7 @@ import { change } from "../src/lib/change";
 const { api, clearTokens, refresh } = vi.hoisted(() => ({
   api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }, clearTokens: vi.fn(), refresh: vi.fn(),
 }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/session", () => ({ signedInApi: () => Promise.resolve(api), clearTokens }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error("to " + path); } }));
 vi.mock("next/cache", () => ({ refresh }));

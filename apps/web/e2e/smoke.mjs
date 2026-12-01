@@ -1071,10 +1071,15 @@ const bob = await signIn(BOB);
   const rows = Array.from({ length: 150 }, (_, i) => `K-${i};"Task ${i}";Done;"x, y"`);
   await choose("export.csv", "Issue key;Summary;Status;Labels\n" + rows.join("\n"));
   await page.waitForSelector("text=150 rows found");
-  check("the columns are guessed", (await page.inputValue("select[name=title]")) === "Summary" && (await page.inputValue("select[name=id]")) === "Issue key");
+  check("the columns are guessed", (await page.locator("select[name=title] option:checked").textContent()) === "Summary" && (await page.locator("select[name=id] option:checked").textContent()) === "Issue key");
   await page.fill("input[name=origin]", "jira");
+  await page.route("**/import/batch", r => r.abort(), { times: 1 });
   await page.click("button:text-is('Preview')");
+  await page.waitForSelector(".error[role=alert]");
+  await page.click("button:text-is('Preview')");   // the same columns, without choosing the file again
   await page.waitForSelector("text=150 new");
+  check("a preview that failed can be tried again", await page.isEnabled("input[type=file]")
+    && await page.locator(".error[role=alert]").count() === 0);
   check("the preview says which dates could not be read", (await page.textContent(".import-preview .conflict")).includes("150 issues with no date"));
   let calls = 0;
   await page.route("**/import/batch", r => (++calls === 2 ? r.abort() : r.continue()));
@@ -1143,6 +1148,92 @@ const bob = await signIn(BOB);
   }
   check("every imported issue is audited, without its text", log.filter(e => e.type === "ISSUE_IMPORTED").length === 304
     && !/onerror|Task 1|acme|K-1/.test(JSON.stringify(log)), String(log.length));
+
+  // LAST in this block (it fills the audit log): more issues than one file holds: no part may look like the whole project
+  const large = await newProject("IML");
+  for (let from = 0; from < 1260; from += 100) {
+    const items = Array.from({ length: Math.min(100, 1260 - from) }, (_, i) => ({ externalId: `L-${from + i}`, title: `Large ${from + i}` }));
+    await api(`/projects/${large}/issue-imports`, { source: "CSV", dryRun: false, items }, await token());
+  }
+  await page.goto(WEB + `/projects/${large}/settings`);
+  const parts = [];
+  for (const button of ["Export issues", "Download export part 2"]) {
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click(`a:text-is('${button}')`)]);
+    parts.push({ name: file.suggestedFilename(), text: await readFile(await file.path(), "utf8") });
+    if (parts.length === 1) {
+      await page.waitForSelector("text=The export is not complete.");
+    }
+  }
+  await page.waitForSelector("text=The export is complete, in 2 files.");
+  const ids = parts.map(part => JSON.parse(part.text).issues.map(i => i.id));
+  check("a large export has every issue once, in named parts", ids.map(list => list.length).join() === "1250,10"
+    && new Set(ids.flat()).size === 1260 && parts.map(part => part.name).join() === "nexus-IML-issues-part-1.json,nexus-IML-issues-part-2.json"
+    && await page.locator("text=The export is not complete.").count() === 0, parts.map(part => part.name).join());
+  const direct = await alice.ctx.request.get(WEB + `/projects/${large}/export`);
+  check("a part downloaded from its address has a name that says so",
+    direct.headers()["content-disposition"].includes("nexus-IML-issues-partial.json"));
+  const warned = [];
+  for (const part of parts) {
+    await page.goto(WEB + `/projects/${target}/import`);
+    await choose("part.json", part.text);
+    await page.waitForSelector(".import-preview .conflict");
+    warned.push(await page.textContent(".import-preview .conflict"));
+  }
+  check("importing a part warns that there are others", warned[0].includes("the project has more issues")
+    && warned[1].includes("Import the other parts too"));
+}
+
+// A missed realtime event still refreshes visible comments while later pages remain unloaded.
+{
+  const issue = await api("/issues", { projectId: PRJ, title: "Paginated comments" }, seedToken);
+  const comments = `/issues/${issue.id}/comments`;
+  const first = await api(comments, { body: "First comment before reconciliation" }, seedToken);
+  for (let i = 0; i < 100; i++) {
+    await api(comments, { body: `Pagination sample ${i}` }, seedToken);
+    await new Promise(resolve => setTimeout(resolve, 40));
+  }
+  const viewer = await signIn(BOB);
+  await viewer.page.route("**/events/projects/**", route => route.fulfill({ status: 204 }));
+  await viewer.page.goto(WEB + "/issues/" + issue.id);
+  await viewer.page.waitForSelector("button:text-is('Show more comments')");
+  const edit = await fetch(API + comments + "/" + first.id, {
+    method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + seedToken },
+    body: JSON.stringify({ body: "First comment after reconciliation", expectedVersion: 0 }),
+  });
+  await viewer.page.waitForSelector("text=First comment after reconciliation", { timeout: 15_000 });
+  check("a visible comment refreshes after a missed event while more pages remain",
+    edit.ok && await viewer.page.locator("button:text-is('Show more comments')").isVisible());
+
+  // My new comment belongs to a page that is not loaded: refreshing must not remove it.
+  const mine = viewer.page.locator(".comment", { hasText: "Mine, past the loaded page" });
+  const refreshes = () => viewer.page.waitForResponse(r => r.url().includes(`/issues/${issue.id}/comments`), { timeout: 15_000 });
+  await viewer.page.locator(".issue-comments textarea").last().fill("Mine, past the loaded page");
+  await viewer.page.click("button:text-is('Comment')");
+  await mine.waitFor();
+  await refreshes();
+  await refreshes();
+  await viewer.page.waitForTimeout(500);
+  const stayed = await mine.count();
+  await viewer.page.click("button:text-is('Show more comments')");
+  await viewer.page.waitForSelector("text=Pagination sample 99");
+  await refreshes();
+  await viewer.page.waitForTimeout(500);
+  check("a new comment past the loaded pages stays, and only once", stayed === 1 && await mine.count() === 1,
+    `${stayed}, then ${await mine.count()}`);
+
+  // ADR-070: a forgotten tab must not keep the session alive.
+  const cookieOf = async (name) => (await viewer.ctx.cookies()).find(c => c.name === name)?.value;
+  const refreshToken = await cookieOf("nx_rt");
+  const expired = "e30." + Buffer.from(JSON.stringify({ exp: 1 })).toString("base64url") + ".sig";
+  await viewer.ctx.addCookies([{ name: "nx_at", value: expired, url: WEB, httpOnly: true, sameSite: "Strict" }]);
+  let posts = 0;
+  viewer.page.on("request", r => { if (r.method() === "POST") posts++; });
+  const refused = [await refreshes(), await refreshes()];
+  await viewer.page.waitForTimeout(500);
+  check("refreshing comments in the background never renews the session", refused.every(r => r.status() === 401)
+    && posts === 0 && await cookieOf("nx_rt") === refreshToken && await cookieOf("nx_at") === expired,
+    `${refused.map(r => r.status())}, ${posts} posts`);
+  await viewer.ctx.close();
 }
 
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit

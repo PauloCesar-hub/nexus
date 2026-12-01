@@ -1,11 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import type { Comment } from "@/lib/comments";
+import type { Comment, CommentPage } from "@/lib/comments";
 import { change, type Outcome } from "@/lib/change";
 import { changedFields, type EditState, type IssueFields } from "@/lib/conflict";
 import { sendDraft } from "@/lib/draft";
 import { messageFor, problemCode } from "@/lib/problem";
+import { commentPage } from "@/server/comments";
 import { signedInApi } from "@/server/session";
 
 type Api = Awaited<ReturnType<typeof signedInApi>>;
@@ -118,18 +119,12 @@ export async function setLabel(issueId: string, labelId: string, on: boolean): P
   return result.response.ok ? null : messageFor(problemCode(result.error));
 }
 
-export type CommentPage = { items: Comment[]; nextCursor?: string };
-
-async function commentPage(api: Api, issueId: string, cursor?: string): Promise<CommentPage | null> {
-  const page = await api.GET("/issues/{issueId}/comments", {
-    params: { path: { issueId }, query: { limit: 100, cursor } },
-  });
-  return page.data ? { items: (page.data.items ?? []) as Comment[], nextCursor: page.data.nextCursor } : null;
-}
-
-/** One page of comments, oldest first. Null = it could not be read. */
+/**
+ * One page of comments, oldest first, when the person asks for more. Null = it could not be read.
+ * Background reads must use /issues/{id}/comments instead: a Server Action renews the session.
+ */
 export async function readComments(issueId: string, cursor?: string): Promise<CommentPage | null> {
-  return commentPage(await signedInApi(), issueId, cursor);
+  return (await commentPage(await signedInApi(), issueId, cursor)).page;
 }
 
 export type CommentState = { error: string | null; added?: { id: string; body: string } };
@@ -175,7 +170,7 @@ export async function editComment(
   if (code !== "version_conflict") return { kind: "error", message: messageFor(code) };
   let cursor: string | undefined;
   for (let read = 0; read < MAX_PAGES; read++) {
-    const page = await commentPage(api, issueId, cursor);
+    const { page } = await commentPage(api, issueId, cursor);
     const current = page?.items.find((comment) => comment.id === commentId);
     if (current) {
       return current.body === body

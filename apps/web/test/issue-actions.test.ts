@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteComment, editComment, readVersion, saveIssue, setLabel } from "../src/app/issues/[id]/actions";
 
 const { api } = vi.hoisted(() => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/session", () => ({ signedInApi: () => Promise.resolve(api) }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(path); } }));
 
