@@ -20,6 +20,25 @@ ollama pull nomic-embed-text
 NEXUS_AI_PROVIDER=ollama NEXUS_AI_RAG=true ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
+## On your own machine
+
+```bash
+scripts/local-run.sh --ai   # can be used with --dashboards
+```
+
+- **The AI is off without `--ai`,** whatever `NEXUS_AI_*` variables your shell has.
+- **It only uses the Ollama at 127.0.0.1:11434,** with `qwen2.5:0.5b` and `nomic-embed-text`. If
+  Ollama or a model is missing, the script says so and stops. It never downloads a model.
+- **The first start indexes every issue** in the background. This only writes to
+  `issue_embeddings`, which is derived data.
+- **To turn it off,** start Nexus again without `--ai`. The index stays, and nothing uses it.
+
+**It is for help and tests, not for decisions.** The chat model is very small (0.4 GB). On
+2026-12-01, through the web client (M1 Pro, 16 GB), it got **2 of 3 simple questions wrong**. It said
+there were no open issues when there were three, and did not find an issue about login. It answered a
+question about an unresolved incident correctly. Answers took 0.7 to 9.3 seconds. Three questions are
+not a benchmark, and no larger model has been tested.
+
 ## Retrieval index (ADR-054)
 
 - **Where it lives.** Vectors are stored in PostgreSQL (`issue_embeddings`,

@@ -3,6 +3,8 @@
 # Start the databases first: docker compose up -d postgres redis mailpit
 # With --dashboards it also starts Grafana (http://localhost:3001) and sends it metrics, traces
 # and logs. Those containers keep running after Ctrl-C (how to stop them: apps/web/README.md).
+# With --ai the project assistant uses small models from the Ollama on this machine, for help and
+# tests only: its answers are often wrong (docs/operations/ai.md). It never downloads a model.
 #
 # Both servers listen on 127.0.0.1 only. The JWT secret is new on every start, so nothing known
 # can sign a token. A signed-in browser needs a new access token after a restart, and gets one
@@ -10,11 +12,33 @@
 set -euo pipefail
 
 profiles=local
-case "${1:-}" in
-  "") ;;
-  --dashboards) profiles=local,otel ;;
-  *) echo "usage: local-run.sh [--dashboards]" >&2; exit 1 ;;
-esac
+ai=
+for option in "$@"; do
+  case "$option" in
+    --dashboards) profiles=local,otel ;;
+    --ai) ai=yes ;;
+    *) echo "usage: local-run.sh [--dashboards] [--ai]" >&2; exit 1 ;;
+  esac
+done
+
+# Fixed, never from the caller's environment: without --ai the AI is off, and with it the only
+# provider is this machine's Ollama, with these two models (ADR-049).
+chat_model=qwen2.5:0.5b
+embedding_model=nomic-embed-text
+ai_settings=(NEXUS_AI_PROVIDER=none NEXUS_AI_RAG=false)
+if [ -n "$ai" ]; then
+  ollama=http://127.0.0.1:11434
+  models="$(curl -sf --noproxy '*' --max-time 5 "$ollama/api/tags")" \
+    || { echo "Ollama is not answering on this machine. Open it, or start Nexus without --ai." >&2; exit 1; }
+  for model in "$chat_model" "$embedding_model:latest"; do
+    case "$models" in
+      *"\"name\":\"$model\""*) ;;
+      *) echo "Ollama does not have $model. To download it: ollama pull $model" >&2; exit 1 ;;
+    esac
+  done
+  ai_settings=(NEXUS_AI_PROVIDER=ollama NEXUS_AI_RAG=true NEXUS_AI_OLLAMA_URL="$ollama"
+    NEXUS_AI_OLLAMA_MODEL="$chat_model" NEXUS_AI_EMBEDDING_MODEL="$embedding_model")
+fi
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 logs="${NEXUS_LOCAL_LOGS:-$HOME/nexus-logs}"
@@ -52,7 +76,7 @@ trap 'kill $api $web 2>/dev/null || true; wait 2>/dev/null || true' EXIT
 trap 'exit 0' INT TERM
 
 (cd "$logs" && exec env SPRING_PROFILES_ACTIVE="$profiles" NEXUS_OTEL_COLLECTOR=127.0.0.1 SERVER_ADDRESS=127.0.0.1 \
-  NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true \
+  NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true "${ai_settings[@]}" \
   SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/nexus \
   NEXUS_JWT_SECRET="$(openssl rand -hex 32)" NEXUS_APP_BASE_URL=http://localhost:3000 \
   NEXUS_FORWARD_HEADERS=native NEXUS_TRUSTED_PROXIES='127\.0\.0\.1|0:0:0:0:0:0:0:1' \
@@ -68,6 +92,7 @@ for _ in $(seq 1 90); do
   if curl -sf http://127.0.0.1:8080/actuator/health >/dev/null && curl -sf http://127.0.0.1:3000/healthz >/dev/null; then
     echo "Nexus is ready: http://localhost:3000 (account e-mails: http://localhost:8025). Ctrl-C stops it."
     if [ "$profiles" = local,otel ]; then echo "Dashboards: http://localhost:3001"; fi
+    if [ -n "$ai" ]; then echo "Assistant: on, with $chat_model. Its answers are often wrong: check them."; fi
     while kill -0 "$api" 2>/dev/null && kill -0 "$web" 2>/dev/null; do sleep 2; done
     echo "A server stopped. Logs: $logs" >&2
     exit 1
