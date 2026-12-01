@@ -4,11 +4,12 @@ import { organizationName } from "@/server/people";
 import { Icon, type IconName } from "./icons";
 import { Breadcrumbs } from "./parts";
 
-export type OrganizationTab = "members" | "teams" | "audit";
+export type OrganizationTab = "members" | "teams" | "incidents" | "audit";
 
 const TABS: { tab: OrganizationTab; label: string; icon: IconName }[] = [
   { tab: "members", label: "Members", icon: "people" },
   { tab: "teams", label: "Teams", icon: "team" },
+  { tab: "incidents", label: "Incidents", icon: "alert" },
   { tab: "audit", label: "Audit log", icon: "log" },
 ];
 

@@ -40,7 +40,7 @@ public class VisibleProjectsQuery {
         boolean seesAll = organizationAccessService.hasPermission(
                 organizationId, callerId, OrganizationPermission.PROJECT_MANAGE);
         List<Project> found = projectRepository.findPageVisibleTo(
-                organizationId, callerId, seesAll, false, null, MAX_PROJECTS + 1);
+                organizationId, callerId, seesAll, false, null, null, MAX_PROJECTS + 1);
         return new VisibleProjects(found.stream().limit(MAX_PROJECTS)
                 .map(project -> new VisibleProject(project.id(), project.key().value(), project.name())).toList(),
                 found.size() <= MAX_PROJECTS);

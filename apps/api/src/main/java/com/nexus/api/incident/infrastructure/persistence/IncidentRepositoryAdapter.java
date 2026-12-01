@@ -72,6 +72,19 @@ public class IncidentRepositoryAdapter implements IncidentRepository {
     }
 
     @Override
+    public Optional<Incident> findUnresolvedByAutomation(UUID projectId, UUID automationId, UUID environmentId) {
+        return entityManager.createQuery("select i from Incident i where i.projectId = :project "
+                        + "and i.automationId = :automation and i.environmentId = :environment "
+                        + "and i.status <> com.nexus.api.incident.domain.model.IncidentStatus.RESOLVED "
+                        + "order by i.openedAt desc, i.id desc", Incident.class)
+                .setParameter("project", projectId)
+                .setParameter("automation", automationId)
+                .setParameter("environment", environmentId)
+                .setMaxResults(1)
+                .getResultStream().findFirst();
+    }
+
+    @Override
     public boolean changeStatus(UUID id, long expectedVersion, IncidentStatus to, Instant now) {
         Timestamp at = Timestamp.from(now);
         String target = to.name();

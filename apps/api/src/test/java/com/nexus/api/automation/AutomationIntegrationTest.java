@@ -146,6 +146,72 @@ class AutomationIntegrationTest extends AbstractPostgresIntegrationTest {
                 opener)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM automation_runs WHERE automation_id = ?::uuid",
                 Integer.class, opener)).isEqualTo(1);
+        // A second action would now be a note, not a second incident (ADR-075).
+        assertThat(timelineKinds(opener)).containsExactly("OPENED");
+    }
+
+    /** ADR-075. */
+    @Test
+    void repeatedFailuresBecomeNotesUntilTheIncidentIsResolvedAndOnlyInTheSameEnvironment() throws Exception {
+        String opener = automation(Map.of("name", "any", "trigger", "DEPLOYMENT_FINISHED",
+                "statuses", List.of("FAILED"), "severity", "SEV2"));
+        String other = automation(Map.of("name", "other", "trigger", "DEPLOYMENT_FINISHED",
+                "statuses", List.of("FAILED"), "severity", "SEV4"));
+        automation(Map.of("name", "runbook", "trigger", "INCIDENT_OPENED", "minSeverity", "SEV2", "note", "Read it"));
+        // A manual incident in the same place is never reused.
+        ok(call(post(path("/incidents")), Map.of("title", "Manual", "environmentId", staging), member));
+        relay.drainAll();
+
+        deploy(staging, "1.0.0+fail-build");
+        deploy(staging, "1.0.1+fail-build");
+
+        assertThat(incidentsOf(opener)).isEqualTo(1);
+        assertThat(incidentsOf(other)).as("another automation has its own incident").isEqualTo(1);
+        assertThat(timelineKinds(opener)).as("the runbook note comes once").containsExactly("OPENED", "NOTE", "NOTE");
+        assertThat(jdbc.queryForList("SELECT note FROM incident_timeline t JOIN incidents i ON i.id = t.incident_id "
+                + "WHERE i.automation_id = ?::uuid AND kind = 'NOTE' ORDER BY occurred_at, t.id", String.class, opener))
+                .containsExactly("Read it", "It happened again: Deployment FAILED (automation: any)");
+        JsonNode runs = json(call(get(path("/automations/" + opener + "/runs")), null, member)).get("items");
+        assertThat(runs).hasSize(2);
+        assertThat(runs.get(0).get("outcome").asString()).isEqualTo("DONE");
+        assertThat(runs.get(0).get("incidentId").asString()).isEqualTo(runs.get(1).get("incidentId").asString());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE type = 'INCIDENT_NOTE_ADDED' "
+                + "AND resource_id = ?::uuid", Integer.class, runs.get(0).get("incidentId").asString())).isEqualTo(2);
+
+        deploy(production, "1.0.0+fail-build");
+        assertThat(incidentsOf(opener)).as("another environment").isEqualTo(2);
+
+        String first = runs.get(0).get("incidentId").asString();
+        ok(call(post(path("/incidents/" + first + "/status")), Map.of("status", "RESOLVED", "expectedVersion", 0), member));
+        deploy(staging, "1.0.2+fail-build");
+        assertThat(incidentsOf(opener)).as("resolved: the next failure is a new incident").isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT status FROM incidents WHERE id = ?::uuid", String.class, first))
+                .isEqualTo("RESOLVED");
+    }
+
+    /** ADR-075: no unique index backs this, only the project row lock. */
+    @Test
+    void simultaneousFailuresOpenOneIncidentAndLoseNothing() throws Exception {
+        String opener = automation(Map.of("name", "any", "trigger", "DEPLOYMENT_FINISHED", "severity", "SEV3"));
+        int failures = 6;
+        var start = new java.util.concurrent.CyclicBarrier(failures);
+        try (var pool = Executors.newFixedThreadPool(failures)) {
+            var pending = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < failures; i++) {
+                pending.add(pool.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    transactions.executeWithoutResult(s -> consumer.consume(new DeploymentStatusChanged(
+                            UUID.fromString(org), UUID.fromString(project), UUID.fromString(production),
+                            UUID.randomUUID(), "VERIFYING", "FAILED", "VERIFY", Instant.now()), UUID.randomUUID()));
+                    return null;
+                }));
+            }
+            for (var one : pending) {
+                one.get(30, TimeUnit.SECONDS);
+            }
+        }
+        assertThat(incidentsOf(opener)).isEqualTo(1);
+        assertThat(timelineKinds(opener)).hasSize(failures).containsOnlyOnce("OPENED");
     }
 
     @Test
@@ -287,6 +353,15 @@ class AutomationIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     // --- helpers
+
+    private int incidentsOf(String automation) {
+        return jdbc.queryForObject("SELECT count(*) FROM incidents WHERE automation_id = ?::uuid", Integer.class, automation);
+    }
+
+    private List<String> timelineKinds(String automation) {
+        return jdbc.queryForList("SELECT kind FROM incident_timeline t JOIN incidents i ON i.id = t.incident_id "
+                + "WHERE i.automation_id = ?::uuid ORDER BY occurred_at, t.id", String.class, automation);
+    }
 
     private void deploy(String environment, String release) throws Exception {
         MockHttpServletResponse r = call(post(path("/environments/" + environment + "/deployments")),

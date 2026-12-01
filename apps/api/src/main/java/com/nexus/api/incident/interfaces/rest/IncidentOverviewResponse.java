@@ -15,8 +15,6 @@ public record IncidentOverviewResponse(boolean complete, long unresolved, List<I
     static IncidentOverviewResponse from(IncidentOverview overview) {
         Map<UUID, VisibleProject> projects = overview.projects().byId();
         return new IncidentOverviewResponse(overview.projects().complete(), overview.unresolved(),
-                overview.newest().stream().map(i -> new IncidentOverviewItem(i.id(), i.key(), i.title(),
-                        i.severity().name(), i.status().name(), i.projectId(), projects.get(i.projectId()).name(),
-                        i.openedAt())).toList());
+                overview.newest().stream().map(i -> IncidentOverviewItem.from(i, projects)).toList());
     }
 }

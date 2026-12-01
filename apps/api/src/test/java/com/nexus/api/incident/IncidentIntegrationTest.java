@@ -204,7 +204,7 @@ class IncidentIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(incident.get("severity").asString()).isEqualTo("SEV1");
         assertThat(incident.get("openedBy").isNull()).isTrue();
         assertThat(incident.get("environmentId").asString()).isEqualTo(production);
-        assertThat(incident.get("title").asString()).isEqualTo("error_rate GT 5.000000 (observed 7.200000)");
+        assertThat(incident.get("title").asString()).isEqualTo("error_rate is above 5 (observed 7.2)");
         JsonNode openedLine = json(call(get(incidents() + "/" + id + "/timeline"), null, member)).get("items").get(0);
         assertThat(openedLine.get("metricValue").decimalValue()).isEqualByComparingTo("7.2");
         assertThat(openedLine.get("actorId").asString()).as("who pushed the sample").isEqualTo(userId(memberEmail)

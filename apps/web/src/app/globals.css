@@ -193,6 +193,10 @@ td .avatar { margin-right: 8px; }
 .label-chip { flex: none; max-width: 100%; }
 .cell-end { text-align: right; }
 .table-scroll { overflow-x: auto; }
+.box-head .push { margin-left: auto; }
+.assignee { margin-bottom: 16px; }
+.assignee label { margin-bottom: 0; }
+.assignee .muted { font-size: 12px; }
 .find { display: flex; gap: 8px; margin: 0; }
 .find input { width: 110px; margin: 0; }
 

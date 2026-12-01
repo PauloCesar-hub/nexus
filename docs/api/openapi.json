@@ -1351,6 +1351,23 @@
         "required" : [ "title" ],
         "type" : "object"
       },
+      "OrganizationIncidentsResponse" : {
+        "properties" : {
+          "complete" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/IncidentOverviewItem"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "OrganizationResponse" : {
         "properties" : {
           "createdAt" : {
@@ -1950,7 +1967,7 @@
       "name" : "Proprietary"
     },
     "title" : "Nexus API",
-    "version" : "1.3.0"
+    "version" : "1.4.0"
   },
   "openapi" : "3.1.0",
   "paths" : {
@@ -4692,6 +4709,107 @@
         "tags" : [ "IncidentOverview" ]
       }
     },
+    "/organizations/{organizationId}/incidents" : {
+      "get" : {
+        "operationId" : "OrganizationIncidents_list",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "organizationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "unresolvedOnly",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrganizationIncidentsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Rate limited; see the Retry-After header"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "not_found" : {
+                    "summary" : "404 - does not exist OR not visible to you: the same body, by design (no tenant leak)",
+                    "value" : {
+                      "error" : "project_not_found",
+                      "message" : "Project not found.",
+                      "status" : 404,
+                      "timestamp" : "2026-01-01T00:00:00Z"
+                    }
+                  },
+                  "version_conflict" : {
+                    "summary" : "409 - someone changed it since you read it; retry with currentVersion",
+                    "value" : {
+                      "currentVersion" : 4,
+                      "error" : "version_conflict",
+                      "message" : "This issue was modified by someone else since you last read it",
+                      "status" : 409,
+                      "timestamp" : "2026-01-01T00:00:00Z"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error (ADR-010): a stable `error` code and a message"
+          }
+        },
+        "tags" : [ "OrganizationIncidents" ]
+      }
+    },
     "/organizations/{organizationId}/issue-overview" : {
       "get" : {
         "operationId" : "IssueOverview_overview",
@@ -5225,6 +5343,13 @@
           "schema" : {
             "default" : false,
             "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         }, {
           "in" : "query",

@@ -14,6 +14,8 @@ type Query = Promise<Record<string, string | string[] | undefined>>;
 export default async function ProjectsPage({ searchParams }: { searchParams: Query }) {
   const query = await searchParams;
   const orgCursor = typeof query.orgCursor === "string" ? query.orgCursor : undefined;
+  const q = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";   // the API's limit
+  const archived = query.view === "archived";
   const projectCursor = typeof query.projectCursor === "string" ? query.projectCursor : undefined;
   const api = await signedInApi();
   const organizationPage = await api.GET("/organizations", {
@@ -24,10 +26,13 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Que
   const items = organizations.items ?? [];
   const selected = items.find((org) => org.id === query.org) ?? items[0];
 
-  function pageHref(org?: string, cursor?: string) {
+  /** With `filters`, keeps the search. Another organization starts without one. */
+  function pageHref(org?: string, filters?: { q: string; archived: boolean }, cursor?: string) {
     return `/projects?${new URLSearchParams({
       ...(orgCursor ? { orgCursor } : {}),
       ...(org ? { org } : {}),
+      ...(filters?.q ? { q: filters.q } : {}),
+      ...(filters?.archived ? { view: "archived" } : {}),
       ...(cursor ? { projectCursor: cursor } : {}),
     })}`;
   }
@@ -37,10 +42,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Que
     const projectPage = await api.GET("/organizations/{organizationId}/projects", {
       params: {
         path: { organizationId: selected.id },
-        query: { limit: 50, cursor: selected.id === query.org ? projectCursor : undefined },
+        query: {
+          archived, q: q || undefined, limit: 50, cursor: selected.id === query.org ? projectCursor : undefined,
+        },
       },
     });
-    if (projectCursor && problemCode(projectPage.error) === "invalid_cursor") redirect(pageHref(selected.id));
+    if (projectCursor && problemCode(projectPage.error) === "invalid_cursor") redirect(pageHref(selected.id, { q, archived }));
     projects = orPage(projectPage);
   }
 
@@ -85,9 +92,32 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Que
               <Icon name="plus" />New project
             </Link>
           </div>
+          {/* key: after following a link, the field shows that link's search */}
+          <form className="filters" role="search" key={`${selected.id}-${archived}-${q}`}>
+            {orgCursor && <input type="hidden" name="orgCursor" value={orgCursor} />}
+            <input type="hidden" name="org" value={selected.id} />
+            {archived && <input type="hidden" name="view" value="archived" />}
+            <input name="q" type="search" defaultValue={q} maxLength={100} placeholder="Find by name or key"
+              aria-label="Find a project by name or key" />
+            <button type="submit" className="secondary"><Icon name="search" />Search</button>
+          </form>
           <div className="box">
+            <div className="box-head">
+              <nav className="tabs" aria-label="Projects to show">
+                <Link href={pageHref(selected.id, { q, archived: false })} aria-current={archived ? undefined : "page"}>Active</Link>
+                <Link href={pageHref(selected.id, { q, archived: true })} aria-current={archived ? "page" : undefined}>Archived</Link>
+              </nav>
+            </div>
             {(projects.items ?? []).length === 0 ? (
-              <EmptyState icon="project" title="No projects yet"><p>The first project is one click away.</p></EmptyState>
+              q ? (
+                <EmptyState icon="search" title={`No ${archived ? "archived" : "active"} project matches`}>
+                  <p><Link href={pageHref(selected.id, { q: "", archived })}>Clear the search</Link></p>
+                </EmptyState>
+              ) : archived ? (
+                <EmptyState icon="project" title="No archived projects" />
+              ) : (
+                <EmptyState icon="project" title="No active projects"><p>No projects yet, or all of them are archived.</p></EmptyState>
+              )
             ) : (
               <ul className="project-list">
                 {(projects.items ?? []).map((project) => (
@@ -107,8 +137,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Que
             )}
           </div>
           <div className="pager">
-            {projectCursor && <Link href={pageHref(selected.id)}>First projects</Link>}
-            {projects.nextCursor && <Link href={pageHref(selected.id, projects.nextCursor)}>Next projects</Link>}
+            {projectCursor && <Link href={pageHref(selected.id, { q, archived })}>First projects</Link>}
+            {projects.nextCursor && <Link href={pageHref(selected.id, { q, archived }, projects.nextCursor)}>Next projects</Link>}
           </div>
         </section>
       )}

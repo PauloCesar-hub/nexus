@@ -78,11 +78,21 @@ public class IncidentService {
      * SYSTEM path for automations (ADR-042): no caller, no access check - the consumer
      * stays inside the triggering event's tenant and checked the project is active.
      * Runs in the delivery's transaction (MANDATORY). Severity as an enum NAME (R6).
+     *
+     * <p>While an incident of the same automation and environment is unresolved, a new failure is a
+     * NOTE on it, not another incident (ADR-075). The caller holds the project row lock, and so does
+     * every status change: an incident cannot be resolved between this check and the commit.
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public UUID openForAutomation(UUID organizationId, UUID projectId, UUID environmentId, String title,
                                   String severity, UUID automationId) {
         Instant now = Instant.now();
+        java.util.Optional<Incident> unresolved =
+                incidents.findUnresolvedByAutomation(projectId, automationId, environmentId);
+        if (unresolved.isPresent()) {
+            systemNote(unresolved.get(), "It happened again: " + title, now);
+            return unresolved.get().id();
+        }
         Incident incident = incidents.insert(Incident.fromAutomation(organizationId, projectId, environmentId,
                 incidents.nextNumber(organizationId), title, IncidentSeverity.valueOf(severity), automationId, now));
         opened(incident, null, null, now);
@@ -99,11 +109,14 @@ public class IncidentService {
         if (incident.isEmpty()) {
             return false;
         }
-        Instant now = Instant.now();
-        incidents.appendTimeline(incidentId, new TimelineEntry(UUID.randomUUID(), TimelineKind.NOTE, null, null, text,
-                null, null, now));
-        events.publishEvent(new IncidentNoteAdded(incident.get().organizationId(), projectId, incidentId, now));
+        systemNote(incident.get(), text, Instant.now());
         return true;
+    }
+
+    private void systemNote(Incident incident, String text, Instant now) {
+        incidents.appendTimeline(incident.id(), new TimelineEntry(UUID.randomUUID(), TimelineKind.NOTE, null, null,
+                text, null, null, now));
+        events.publishEvent(new IncidentNoteAdded(incident.organizationId(), incident.projectId(), incident.id(), now));
     }
 
     @Transactional(readOnly = true)

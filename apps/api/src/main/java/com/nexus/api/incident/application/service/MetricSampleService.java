@@ -95,9 +95,14 @@ public class MetricSampleService {
         return outcomes;
     }
 
-    /** Built from the rule, not from free text: e.g. "error_rate GT 5.000000 (observed 7.200000)". */
+    /** Built from the rule, not from free text: e.g. "error_rate is above 5 (observed 7.2)". */
     private static String title(AlertRule rule, BigDecimal value) {
-        return rule.metric() + " " + rule.comparator() + " " + rule.threshold().toPlainString()
-                + " (observed " + value.toPlainString() + ")";
+        return rule.metric() + " is " + rule.comparator().words() + " " + plain(rule.threshold())
+                + " (observed " + plain(value) + ")";
+    }
+
+    /** Without the zeros the column's scale adds, and never in scientific notation. */
+    private static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
     }
 }

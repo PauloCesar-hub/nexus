@@ -88,6 +88,7 @@ Everywhere else, cookies are `Secure`.
 | `npm run typecheck` / `npm run lint` | TypeScript / ESLint |
 | `npm run gen:api` | regenerate `src/api/schema.ts` after an API contract change |
 | `npm run check:api` | CI: fails if the generated client is stale |
+| `node e2e/scale.mjs` | browser test of the pages for large organizations, on its own throwaway environment (see the file) |
 | `npm run e2e` | browser smoke test against a running API + web app (see `e2e/smoke.mjs`) |
 
 ## Image

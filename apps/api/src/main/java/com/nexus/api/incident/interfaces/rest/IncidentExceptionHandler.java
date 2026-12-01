@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  */
 @RestControllerAdvice(assignableTypes = {IncidentsController.class, AlertRulesController.class,
         MetricSamplesController.class, AlertmanagerWebhookController.class,
-        IncidentOverviewController.class})
+        IncidentOverviewController.class, OrganizationIncidentsController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE + 10) // after FrameworkExceptionHandler, see its Javadoc
 public class IncidentExceptionHandler {
 

@@ -33,6 +33,12 @@ public interface IncidentRepository {
     /** The unresolved incident of this alert in this organization, if any (uq_incidents_unresolved_alert). */
     Optional<Incident> findUnresolvedByAlert(UUID organizationId, String fingerprint);
 
+    /**
+     * The newest unresolved incident this automation opened for this environment, if any (ADR-075).
+     * There may be older ones, so no unique index backs this: call it with the project row locked.
+     */
+    Optional<Incident> findUnresolvedByAutomation(UUID projectId, UUID automationId, UUID environmentId);
+
     void appendTimeline(UUID incidentId, TimelineEntry entry);
 
     /** Oldest first, keyset on (occurred_at, id). */

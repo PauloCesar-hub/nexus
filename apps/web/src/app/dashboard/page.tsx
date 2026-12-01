@@ -114,6 +114,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </Panel>
 
             <Panel title="Unresolved incidents" loaded={incidents !== null}
+              link={{ href: `/organizations/${selected.id}/incidents`, label: "See all" }}
               empty={!incidents?.newest?.length && "No unresolved incidents."}>
               <ul>
                 {incidents?.newest?.map((incident) => (
@@ -168,12 +169,15 @@ function Tile({ label, value, alert = false }: { label: string; value: string | 
 }
 
 /** "Could not be read" and "there is nothing" never look the same. */
-function Panel({ title, note, loaded, empty, children }: {
-  title: string; note?: string; loaded: boolean; empty?: string | false; children: ReactNode;
+function Panel({ title, note, link, loaded, empty, children }: {
+  title: string; note?: string; link?: { href: string; label: string }; loaded: boolean; empty?: string | false; children: ReactNode;
 }) {
   return (
     <section className="box panel">
-      <div className="box-head"><h2>{title}</h2>{note && <span className="badge">{note}</span>}</div>
+      <div className="box-head">
+        <h2>{title}</h2>{note && <span className="badge">{note}</span>}
+        {link && <Link className="push" href={link.href}>{link.label}<span className="sr-only">: {title}</span></Link>}
+      </div>
       {!loaded
         ? <p className="panel-text error" role="alert">This could not be loaded. Reload the page to try again.</p>
         : empty ? <p className="panel-text muted">{empty}</p> : children}

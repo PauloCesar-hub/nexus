@@ -395,6 +395,9 @@ flowchart LR
     an -.->|"causes nothing"| done[["terminates"]]
 ```
 
+- While an incident from the same automation and environment is unresolved, another
+  failure adds a **note** to it instead of opening a new one (ADR-075). Once that
+  incident is resolved, the next failure opens a new one.
 - `OPEN_INCIDENT` causes `INCIDENT_OPENED`; `ADD_INCIDENT_NOTE` causes nothing.
   `AutomationAcyclicityTest` walks `causes()` and fails on a cycle, so an
   automation cannot loop.

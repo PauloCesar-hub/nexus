@@ -1,6 +1,7 @@
 # ADR-042 - Automations: event-triggered rules with a closed set of actions
 
-**Status:** Accepted
+**Status:** Accepted. Amended by [ADR-075](ADR-075-large-organizations.md): a repeated failure is a note on the
+unresolved incident, not a new one.
 **Date:** 2026-11-25
 
 ## Context

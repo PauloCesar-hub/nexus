@@ -19,6 +19,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ProjectRepositoryAdapter implements ProjectRepository {
 
+    /** Same length, letter by letter. PostgreSQL's unaccent would need an extension. */
+    static final String ACCENTED = "áàâãäåéèêëíìîïóòôõöúùûüçñ"
+            + "ÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ";
+    static final String UNACCENTED = "aaaaaaeeeeiiiiooooouuuucn"
+            + "aaaaaaeeeeiiiiooooouuuucn";
+
     private final ProjectJpaRepository jpaRepository;
     private final EntityManager entityManager;
 
@@ -29,13 +35,15 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
 
     @Override
     public List<Project> findPageVisibleTo(UUID organizationId, UUID userId, boolean seesAll, boolean archived,
-                                           Keyset after, int fetchSize) {
+                                           String text, Keyset after, int fetchSize) {
         // Paged by idx_projects_org_created (V3); the membership semi-join is
         // answered by uq_project_members_project_user (project_id, user_id).
         String visibility = seesAll ? "" : " and (p.visibility = :organizationWide or exists ("
                 + "select pm.id from ProjectMember pm where pm.projectId = p.id and pm.userId = :userId))";
         String jpql = "select p from Project p where p.organizationId = :organizationId"
                 + (archived ? " and p.archivedAt is not null" : " and p.archivedAt is null") + visibility
+                + (text == null ? "" : " and (" + plain("p.name") + " like " + plain(":text") + " escape '!'"
+                + " or " + plain("cast(p.key as string)") + " like " + plain(":text") + " escape '!')")
                 + KeysetJpql.after("p", "createdAt", true, after)
                 + KeysetJpql.orderBy("p", "createdAt", true);
         TypedQuery<Project> query = entityManager.createQuery(jpql, Project.class)
@@ -43,7 +51,20 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
         if (!seesAll) {
             query.setParameter("organizationWide", ProjectVisibility.ORGANIZATION).setParameter("userId", userId);
         }
+        if (text != null) {
+            query.setParameter("text", "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%")
+                    .setParameter("accented", ACCENTED).setParameter("unaccented", UNACCENTED);
+        }
         return KeysetJpql.bind(query, after, fetchSize).getResultList();
+    }
+
+    /**
+     * PostgreSQL applies it to BOTH sides, so a letter missing from the list still matches itself.
+     * Accents go first: with the C collation, lower() changes only ASCII letters.
+     */
+    private static String plain(String expression) {
+        // The cast only tells Hibernate that the result is text.
+        return "lower(cast(function('translate', " + expression + ", :accented, :unaccented) as string))";
     }
 
     @Override

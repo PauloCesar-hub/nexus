@@ -468,6 +468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{organizationId}/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrganizationIncidents_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{organizationId}/issue-overview": {
         parameters: {
             query?: never;
@@ -1674,6 +1690,11 @@ export interface components {
             environmentId?: string;
             severity?: string;
             title: string;
+        };
+        OrganizationIncidentsResponse: {
+            complete?: boolean;
+            items?: components["schemas"]["IncidentOverviewItem"][];
+            nextCursor?: string;
         };
         OrganizationResponse: {
             /** Format: date-time */
@@ -3577,6 +3598,59 @@ export interface operations {
             };
         };
     };
+    OrganizationIncidents_list: {
+        parameters: {
+            query?: {
+                unresolvedOnly?: boolean;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationIncidentsResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limited; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Error (ADR-010): a stable `error` code and a message */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     IssueOverview_overview: {
         parameters: {
             query?: never;
@@ -3887,6 +3961,7 @@ export interface operations {
         parameters: {
             query?: {
                 archived?: boolean;
+                q?: string;
                 limit?: number;
                 cursor?: string;
             };

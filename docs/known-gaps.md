@@ -9,7 +9,7 @@
   rollback and cancellation are real and tested, but nothing connects to a deployment system
   (ADR-039).
 - **The web client covers almost all of the API** ([ADR-073](adr/ADR-073-web-management.md)). Metric
-  samples can be sent only through the API. Names and the team picker use the first 100 members of
+  samples can be sent only through the API. Names, the assignee search and the team picker use the first 100 members of
   the organization.
 - **Importing moves issues, but not comments, attachments, authors, assignees, milestones or
   links** ([ADR-074](adr/ADR-074-import-export-and-repository-link.md)). It does not update issues

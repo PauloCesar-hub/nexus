@@ -6,6 +6,7 @@ import { labelOf, PRIORITIES, STATUSES } from "@/lib/issues";
 import { Icon } from "@/ui/icons";
 import { Avatar } from "@/ui/parts";
 import { saveIssue } from "./actions";
+import { AssigneeSelect } from "./AssigneeSelect";
 
 export type Person = { id: string; name: string };
 
@@ -135,14 +136,7 @@ export function IssueEditor({ id, version, issue, readOnly, author, authorId, pe
               {PRIORITIES.map((p) => <option key={p} value={p}>{labelOf(p)}</option>)}
             </select>
           </label>
-          <label>
-            Assignee
-            <select name="assigneeId" form={FORM} defaultValue={values.assigneeId}>
-              <option value="">No one</option>
-              {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-              {missing.map((person) => <option key={person} value={person}>Someone</option>)}
-            </select>
-          </label>
+          <AssigneeSelect form={FORM} people={people} initial={values.assigneeId ?? ""} missing={missing as string[]} />
           {!editing && (
             <button type="submit" form={FORM} className="secondary" disabled={pending}>
               {pending ? "Updating..." : "Update"}

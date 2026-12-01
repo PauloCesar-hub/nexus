@@ -37,6 +37,7 @@ Base URL `http://localhost:8080`. Bodies are JSON. Protected endpoints require
 | `PATCH` | `/organizations/{id}/members/{userId}` | `member.manage` (+`owner.manage`) | Change role |
 | `DELETE` | `/organizations/{id}/members/{userId}` | `member.manage`, or self | Remove / leave |
 | `GET` | `/organizations/{id}/issue-overview` | member | Issue totals, yours and recent ones, over the projects you can see (ADR-069) |
+| `GET` | `/organizations/{id}/incidents?unresolvedOnly=` | member | Incidents, newest first, over the projects you can see |
 | `GET` | `/organizations/{id}/incident-overview` | member | Unresolved incidents, over the projects you can see |
 | `GET` | `/organizations/{id}/deployment-overview` | member | Latest deployments, over the projects you can see |
 | `GET` | `/organizations/{id}/audit-events` | `audit.read` | The trail, newest first |
@@ -47,7 +48,7 @@ Base URL `http://localhost:8080`. Bodies are JSON. Protected endpoints require
 |---|---|---|---|
 | `POST` | `/projects` | `project.create` | Create (PRIVATE by default) |
 | `GET` | `/projects/{id}` | visibility | Read |
-| `GET` | `/organizations/{id}/projects` | member | List (`?archived=true` for archived) |
+| `GET` | `/organizations/{id}/projects` | member | List (`?archived=true` for archived, `?q=` searches name and key) |
 | `PATCH` | `/projects/{id}/visibility` | `project.manage` | `ORGANIZATION` / `PRIVATE` |
 | `GET` | `/projects/{id}/members` | visibility | Paginated members |
 | `POST` | `/projects/{id}/members` | `project.manage` | Add an org member by e-mail |

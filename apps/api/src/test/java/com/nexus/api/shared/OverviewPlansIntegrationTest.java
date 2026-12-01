@@ -80,6 +80,45 @@ class OverviewPlansIntegrationTest extends AbstractPostgresIntegrationTest {
         });
     }
 
+    /**
+     * The query is built in JPQL, so this is its SQL written by hand. 100,000 incidents in 200
+     * projects, 1 in 50 unresolved.
+     */
+    @Test
+    void theOrganizationsIncidentPagesUseTheirIndexesWithoutSorting() {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            tx.setRollbackOnly();
+            UUID org = UUID.randomUUID();
+            jdbc.update("INSERT INTO organizations (id, name, slug) VALUES (?, 'plans', ?)", org, "plans-" + org);
+            jdbc.update("INSERT INTO projects (organization_id, name, key, visibility, created_at, updated_at) "
+                    + "SELECT ?, 'p', 'P' || g, 'ORGANIZATION', now(), now() FROM generate_series(1, 200) g", org);
+            jdbc.update("INSERT INTO incidents (id, organization_id, project_id, number, title, severity, status, source, "
+                    + "opened_at, updated_at, resolved_at) SELECT gen_random_uuid(), p.organization_id, p.id, "
+                    + "row_number() OVER (), 'bulk', 'SEV3', CASE WHEN g % 50 = 0 THEN 'OPEN' ELSE 'RESOLVED' END, "
+                    + "'MANUAL', now() - g * interval '1 minute' - random() * interval '1 minute', now(), "
+                    + "CASE WHEN g % 50 = 0 THEN NULL ELSE now() END "
+                    + "FROM projects p, generate_series(1, 500) g WHERE p.organization_id = ?::uuid", org);
+            jdbc.execute("ANALYZE projects");
+            jdbc.execute("ANALYZE incidents");
+            List<UUID> all = jdbc.queryForList("SELECT id FROM projects WHERE organization_id = ?", UUID.class, org);
+            for (boolean unresolved : List.of(true, false)) {
+                for (boolean first : List.of(true, false)) {
+                    String plan = plan("SELECT * FROM incidents WHERE organization_id = ? AND project_id = ANY (?)"
+                            + (unresolved ? " AND status <> 'RESOLVED'" : "")
+                            + (first ? "" : " AND (opened_at < now() - interval '1 hour' OR (opened_at = now() "
+                            + "- interval '1 hour' AND id < gen_random_uuid()))")
+                            + " ORDER BY opened_at DESC, id DESC LIMIT 31", ps -> {
+                                ps.setObject(1, org);
+                                UuidArrays.bind(ps, 2, all);
+                            });
+                    assertThat(plan).as("unresolved=%s first=%s", unresolved, first)
+                            .contains(unresolved ? "idx_incidents_org_unresolved_opened" : "idx_incidents_org_opened")
+                            .doesNotContain("Sort", "Seq Scan");
+                }
+            }
+        });
+    }
+
     private static void limited(PreparedStatement ps, List<UUID> projects) throws SQLException {
         UuidArrays.bind(ps, 1, projects);
         ps.setInt(2, 10);
