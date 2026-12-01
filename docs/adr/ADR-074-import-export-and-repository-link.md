@@ -100,4 +100,8 @@ On 2026-12-01, locally (macOS arm64, JDK 25, Node 26, Chrome), on throwaway cont
   files with the column names we expect);
 - running the clone commands;
 - a 5,000-issue import, and the time an import holds the project lock;
-- other browsers, a screen reader, CI, kind and the Docker image.
+- other browsers, a screen reader and CI.
+
+**Later the same day,** both Docker images (arm64) passed `kind-e2e.sh`. Its browser test includes
+the import, the export and the Code button, through the ingress and with 2 replicas each of the api
+and the web client.

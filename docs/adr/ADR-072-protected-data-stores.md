@@ -22,7 +22,9 @@ The owner approved step 1: production settings and the check. Their local machin
 - **Two exceptions:** pure `dev`/`test` profiles (as in `JwtSecretGuard`, ADR-009), and
   `NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true` for local stacks and labs, which logs a warning.
   `policy.py` refuses that setting in the production manifests, and requires TLS and the
-  Redis password from a Secret there.
+  Redis password from a Secret there. It recognizes every spelling Spring accepts, in ConfigMaps
+  and pod specs. In both overlays, profiles may only be set in `nexus-config`, and never include
+  `dev` or `test`. It cannot see Secrets, which are created outside the repository.
 - **`verify-full`, never `require`.** `require` encrypts, but accepts any certificate, so anyone in
   the middle can read everything. Parameters that replace the driver's checks are refused, and so is
   any other `sslmode` value, because the driver uses the last one.
@@ -61,5 +63,19 @@ failed its TLS handshake. The limits would have silently fallen back to counting
 - **Mutation testing: 4 of 4 caught** (a check that runs after beans exist, a later `sslmode`
   ignored, a mixed profile exempt, any `sslfactory` accepted).
 
-**Not tested:** a managed cloud database or cache, replacing an authority on a running system, and
+**On kind, 2026-12-01** (arm64, images built from 14b41c6):
+- **`kind-e2e.sh` passed all 177 checks** (19 on the cluster and 158 in the browser), and again after
+  the policy change below. The kind cluster opts out of this protection, so this run does NOT
+  prove TLS on Kubernetes. The production overlay was validated by the API server, not deployed.
+- **The policy had gaps.** It accepted 8 production configurations that could switch the check off: the
+  opt-out spelled with hyphens (as an argument, in `JAVA_TOOL_OPTIONS` or in JSON), `dev` and `test`
+  in another order or with spaces, and profiles set in another place. The manifests had none of
+  them. Now it refuses all 17 bad configurations tried, and accepts both real overlays. Those 17 are
+  not an automated test.
+- **The image, with the production ConfigMap,** no network and a read-only file system. It refused a
+  weaker `sslmode`, no Redis TLS, no Redis password and the public database password. With
+  every setting right, it got past the check and failed only when it tried to connect. No password
+  used in the test was in the logs.
+
+**Not tested:** the production overlay deployed with real TLS servers on Kubernetes, a managed cloud database or cache, replacing an authority on a running system, and
 a public authority (the guard test covers only its setting).

@@ -15,6 +15,9 @@ import re
 import sys
 
 APP_IMAGES = ("nexus-api", "nexus-web")
+# Spring reads one setting under many names: A_B, AB, a.b, a-b, or nested JSON.
+UNPROTECTED = re.compile(r"ALLOW[\W_]*UNPROTECTED[\W_]*DATA[\W_]*STORES", re.I)
+PROFILES = re.compile(r"SPRING[\W_]*PROFILES", re.I)
 SECRET_NAME = re.compile(r"(SECRET|PASSWORD|TOKEN|KEY)$")
 
 
@@ -122,15 +125,24 @@ def check(items, overlay):
                 err(config, f"{key} still has a placeholder ({value!r}): the overlay must set it")
         if not data.get("NEXUS_TRUSTED_PROXIES"):
             err(config, "NEXUS_TRUSTED_PROXIES must be set (the web BFF forwards the client address)")
-        if data.get("SPRING_PROFILES_ACTIVE", "") in ("", "dev", "test", "dev,test"):
+        # In any order or mix: dev and test also switch off the data store check (ADR-072).
+        profiles = {p.strip() for p in data.get("SPRING_PROFILES_ACTIVE", "").split(",")} - {""}
+        if not profiles or profiles & {"dev", "test"}:
             err(config, "SPRING_PROFILES_ACTIVE must not be dev/test (the dev JWT secret would be accepted)")
+        # Only there. Anywhere else (another ConfigMap, env, arguments, JAVA_TOOL_OPTIONS, JSON), it
+        # could replace the value checked above. PROFILES matches every spelling Spring accepts.
+        for obj in items:
+            rest = {k: v for k, v in obj.get("data", {}).items()
+                    if not (obj is config and k == "SPRING_PROFILES_ACTIVE")}
+            if PROFILES.search(json.dumps(rest)) or PROFILES.search(json.dumps(pod_spec(obj) or {})):
+                err(obj, "Spring profiles may only be set by SPRING_PROFILES_ACTIVE in nexus-config")
 
         # 5b. Verified TLS to PostgreSQL and Redis, with passwords (ADR-072, threat model R2). The API
         # refuses to start otherwise, so nothing may switch that check off outside the kind cluster.
         if overlay != "kind":
-            flag = re.compile(r"ALLOW_?UNPROTECTED_?DATA_?STORES", re.I)
             for obj in items:
-                if flag.search(json.dumps(obj.get("data", {}))) or flag.search(json.dumps(pod_spec(obj) or {})):
+                if (UNPROTECTED.search(json.dumps(obj.get("data", {})))
+                        or UNPROTECTED.search(json.dumps(pod_spec(obj) or {}))):
                     err(obj, "must not allow unprotected data stores")
             if "sslmode=verify-full" not in data.get("SPRING_DATASOURCE_URL", ""):
                 err(config, "SPRING_DATASOURCE_URL must use sslmode=verify-full")

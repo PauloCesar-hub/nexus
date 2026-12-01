@@ -52,7 +52,8 @@ certificates, and only then remove the old one.
 
 `NEXUS_ALLOW_UNPROTECTED_DATA_STORES=true` starts Nexus anyway and logs a warning. Docker Compose,
 `scripts/local-run.sh`, the kind cluster and the labs in `tests/` set it. **Never use it with real
-data.** `policy.py` refuses it in the production manifests.
+data.** `policy.py` refuses it in the production manifests, but it cannot see Secrets: never put it, or a
+Spring profile, in one.
 
 ## Not covered
 
