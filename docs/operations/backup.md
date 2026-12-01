@@ -40,6 +40,14 @@ back to an older version.
    ```
 4. Start Nexus. It applies any migrations that the backup does not have.
 
+**The script checks the backup before it changes anything.** It must be a Nexus database. If there
+is already a Nexus database, the backup's migrations must match it: the same ones with the same
+checksums, or only the first ones.
+
+**It refuses a backup that is newer than the current database,** for example after you restore an
+older one. Start the Nexus version that made the newer backup, so it updates the database. Then stop
+it, and restore again.
+
 The backup is restored into a new database first, so a bad file does not touch the current one. The
 two databases are then renamed in one transaction. **The previous one is kept** as
 `nexus_before_<time>`. Once you are sure that you no longer need it, drop it yourself.
