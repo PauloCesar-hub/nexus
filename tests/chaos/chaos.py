@@ -467,9 +467,37 @@ EXPERIMENTS = {
 
 
 # -------------------------------------------------------------------- one experiment
+class LabNotClean(Exception):
+    """A fault or old traffic may still be active, so nothing measured after it would mean anything."""
+
+
+def remove_fault(lab, key):
+    """Tries twice. If neither works, the lab can no longer be trusted: the run must stop."""
+    remove = EXPERIMENTS[key][2]
+    try:
+        remove(lab)
+    except Exception as first:  # noqa: BLE001 - tried once more below
+        print(f"[{key}] the fault could not be removed, trying again: {first}", flush=True)
+        try:
+            remove(lab)
+        except Exception as error:
+            raise LabNotClean(f"the fault could not be removed: {error}") from error
+
+
+def remove_traffic(k6):
+    """`docker rm` is not enough: its answer does not prove that the container is gone."""
+    try:
+        docker("rm", "-f", k6, check=False)
+        left = docker("ps", "-aq", "--filter", f"name=^/{k6}$")
+    except Exception as error:
+        raise LabNotClean(f"the traffic could not be removed: {error}") from error
+    if left:
+        raise LabNotClean("the traffic could not be removed")
+
+
 def experiment(lab, key):
     a = lab.args
-    description, apply, remove = EXPERIMENTS[key]
+    description, apply, _ = EXPERIMENTS[key]
     out = os.path.join(a.out, key)
     os.makedirs(out, exist_ok=True)
     lab.settle()
@@ -478,10 +506,6 @@ def experiment(lab, key):
     duration = a.steady_seconds + a.fault_seconds + a.observe_seconds
     k6 = lab.name("k6-" + key)
     lab.started.append(k6)
-    docker("run", "-d", "--name", k6, "--network", lab.prefix, "--cpuset-cpus", CPUSETS["edge"], "--memory", "512m",
-           "-v", f"{HERE}:/scripts:ro", "-v", f"{os.path.join(a.out, 'data')}:/data:ro",
-           "-e", f"VUS={a.vus}", "-e", f"DURATION={duration}s",
-           IMAGES["k6"], "run", "--quiet", "--log-format", "raw", "/scripts/traffic.js")
     samples, sampling = [], threading.Event()
 
     def sample_backlog():
@@ -493,25 +517,35 @@ def experiment(lab, key):
             except Exception:  # noqa: BLE001 - the database or broker may be the fault
                 samples.append((time.time(), None))
     sampler = threading.Thread(target=sample_backlog, daemon=True)
-    sampler.start()
-    time.sleep(a.steady_seconds)
-    fault_at = time.time()
-    print(f"[{key}] fault: {description}", flush=True)
-    apply(lab)
-    applied_at = time.time()
-    time.sleep(max(0, a.fault_seconds - (applied_at - fault_at)))
-    removed_at = time.time()
-    remove(lab)
-    print(f"[{key}] fault removed", flush=True)
-    while docker("inspect", "-f", "{{.State.Running}}", k6, check=False) == "true":
-        time.sleep(2)
-    sampling.set()
-    sampler.join()
-    logged = subprocess.run(["docker", "logs", k6], capture_output=True, text=True)
-    raw = logged.stdout + logged.stderr  # k6 prints console.log on stderr
-    with open(os.path.join(out, "k6.log"), "w") as f:
-        f.write(raw)
-    docker("rm", "-f", k6, check=False)
+    # Whatever fails here, the next experiment must not start with this fault or this traffic.
+    try:
+        docker("run", "-d", "--name", k6, "--network", lab.prefix, "--cpuset-cpus", CPUSETS["edge"], "--memory", "512m",
+               "-v", f"{HERE}:/scripts:ro", "-v", f"{os.path.join(a.out, 'data')}:/data:ro",
+               "-e", f"VUS={a.vus}", "-e", f"DURATION={duration}s",
+               IMAGES["k6"], "run", "--quiet", "--log-format", "raw", "/scripts/traffic.js")
+        sampler.start()
+        time.sleep(a.steady_seconds)
+        fault_at = time.time()
+        print(f"[{key}] fault: {description}", flush=True)
+        try:
+            apply(lab)   # even if it fails, it may have been applied
+            applied_at = time.time()
+            time.sleep(max(0, a.fault_seconds - (applied_at - fault_at)))
+        finally:
+            removed_at = time.time()
+            remove_fault(lab, key)
+            print(f"[{key}] fault removed", flush=True)
+        while docker("inspect", "-f", "{{.State.Running}}", k6, check=False) == "true":
+            time.sleep(2)
+        sampling.set()
+        sampler.join()
+        logged = subprocess.run(["docker", "logs", k6], capture_output=True, text=True)
+        raw = logged.stdout + logged.stderr  # k6 prints console.log on stderr
+        with open(os.path.join(out, "k6.log"), "w") as f:
+            f.write(raw)
+    finally:
+        sampling.set()
+        remove_traffic(k6)   # if this fails too, the error is still a LabNotClean
     end = time.time()
     after = lab.backlog()
     result = analyse(lab, key, description, raw, fault_at, removed_at, samples, before, after, end)
@@ -639,6 +673,34 @@ def fmt(seconds):
     return "not recovered" if seconds is None else f"{seconds} s"
 
 
+def run(lab, chosen, results, env):
+    """Runs the experiments. The report is written after each one, so stopping early keeps it."""
+    for position, key in enumerate(chosen):
+        try:
+            results.append(experiment(lab, key))
+        except LabNotClean as error:
+            print(f"[{key}] FAILED, stopping: {error}", flush=True)
+            results.append({"experiment": key, "error": str(error)})
+            results.extend({"experiment": k, "error": f"not run: {key} may have left its fault or traffic active"}
+                           for k in chosen[position + 1:])
+            write_report(lab.args.out, results, env)
+            return
+        except Exception as error:  # noqa: BLE001 - record the failure and continue with the others
+            print(f"[{key}] FAILED: {error}", flush=True)
+            results.append({"experiment": key, "error": str(error)})
+        write_report(lab.args.out, results, env)
+
+
+def write_report(out, results, env):
+    report = render([r for r in results if "error" not in r], env)
+    failures = [r for r in results if "error" in r]
+    if failures:
+        report += "\n## Failed experiments\n\n" + "\n".join(
+            f"- {r['experiment']}: {r['error']}" for r in failures) + "\n"
+    with open(os.path.join(out, "report.md"), "w") as f:
+        f.write(report)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--image", required=True)
@@ -679,16 +741,10 @@ def main():
                "ingress_connect_timeout_s": a.connect_timeout,
                # Detection depends on Prometheus telling the pods apart (one series per instance).
                "metric_instances": lab.prom_instances()}
-        for key in chosen:
-            try:
-                results.append(experiment(lab, key))
-            except Exception as error:  # noqa: BLE001 - one broken experiment must not hide the others' results
-                print(f"[{key}] FAILED: {error}", flush=True)
-                results.append({"experiment": key, "error": str(error)})
-                break
-            with open(os.path.join(a.out, "report.md"), "w") as f:
-                f.write(render([r for r in results if "error" not in r], env))
-        print(open(os.path.join(a.out, "report.md")).read() if os.path.exists(os.path.join(a.out, "report.md")) else "")
+        run(lab, chosen, results, env)
+        print(open(os.path.join(a.out, "report.md")).read())
+        if any("error" in r for r in results):
+            raise SystemExit(1)
     finally:
         lab.teardown()
 

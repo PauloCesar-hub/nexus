@@ -19,6 +19,11 @@ image is pinned by digest in `chaos.py`.
 | `traffic.js` | k6: 40 users, 0.3-0.5 s think time (~100 RPS), 80 % reads / 20 % writes. Prints every request and every acknowledged write |
 | `prometheus.yml`, `otel-collector.yaml` | The detection path: OTLP -> collector -> Prometheus with the **repository's** `infra/observability/alert-rules.yml` |
 
+**When an experiment fails,** its fault and its traffic are removed, the next ones still run, and the
+run ends with an error. If either one cannot be removed, the run stops, and the report lists the
+experiments that did not run. The report is written after each experiment, so stopping early keeps it.
+`python3 -B tests/chaos/test_chaos.py` tests this without Docker. CI does not run it.
+
 ## The lab
 
 | Container | cpuset | Memory | Plays |
