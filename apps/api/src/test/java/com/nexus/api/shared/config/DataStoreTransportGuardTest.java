@@ -97,6 +97,16 @@ class DataStoreTransportGuardTest {
     }
 
     @Test
+    void mixedCaseRedisForCacheInvalidationStillRequiresProtection() {
+        environment.setProperty("nexus.realtime.fanout", "local");
+        environment.setProperty("nexus.cache.invalidation", "REDIS");
+        environment.setProperty("spring.data.redis.ssl.enabled", "false");
+        environment.setProperty("spring.data.redis.password", "");
+        assertThatThrownBy(() -> DataStoreTransportGuard.check(environment))
+                .hasMessageContaining("NEXUS_REDIS_TLS").hasMessageContaining("NEXUS_REDIS_PASSWORD");
+    }
+
+    @Test
     void aRedisUrlIsRefusedBecauseItOverridesTheCheckedSettings() {
         environment.setProperty("spring.data.redis.url", "redis://cache.example.com");
         assertThat(DataStoreTransportGuard.problems(environment)).hasSize(1);

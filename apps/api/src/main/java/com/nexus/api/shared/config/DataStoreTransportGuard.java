@@ -89,7 +89,7 @@ public class DataStoreTransportGuard implements BeanFactoryPostProcessor, Enviro
         for (String name : List.of("spring.datasource.password", "spring.flyway.password")) {
             password(name, environment, problems);
         }
-        if (REDIS_USERS.stream().anyMatch(name -> "redis".equals(environment.getProperty(name)))) {
+        if (REDIS_USERS.stream().anyMatch(name -> "redis".equalsIgnoreCase(environment.getProperty(name)))) {
             redis(environment, problems);
         }
         return problems;
