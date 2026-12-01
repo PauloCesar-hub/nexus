@@ -51,6 +51,30 @@ two databases are then renamed in one transaction. **The previous one is kept** 
 - sessions and passwords go back to what they were then, so a session revoked since can work again;
 - metric history in Mimir and e-mails already sent do not change.
 
+## Simulated data
+
+`scripts/local-demo-data.sh` adds one invented company to the local database: 100 people, 42
+projects, about 2,500 issues, and their comments, teams, deployments and incidents. It is for seeing
+how Nexus looks in daily use, **not a load test**.
+
+1. Stop Nexus. The script refuses to run while Nexus uses the database, or if the database already
+   has simulated accounts.
+2. Run `scripts/local-demo-data.sh`. It takes a few minutes and makes a backup first.
+3. Start Nexus. `~/nexus-demo/login.txt` (readable only by you) has the accounts to try, the password
+   they share, and the backup's path.
+
+- **It uses the API, not SQL,** so permissions, workflows, the audit log and notifications are the
+  real ones. A temporary API on 127.0.0.1 runs without request limits. The limits of the
+  normal Nexus do not change.
+- **Existing accounts are not changed,** and they cannot see the simulated company.
+- **E-mails go to the local Mailpit.** Addresses end in `.example`, a reserved domain that cannot
+  exist. So do the repository links, so their clone commands do not work.
+- **Only issues have older dates** (up to a year). Most of them were imported, so an owner or admin is
+  their creator. Comments, deployments, incidents and the audit log are from the time of the run.
+- **To undo it, restore that backup.** Nothing else removes the data, because the audit log cannot be
+  edited. **It also removes everything done in Nexus after the backup.**
+- If it stops midway, restore the backup before trying again.
+
 ## What was tested
 
 On 2026-11-30, on throwaway containers (one laptop, RabbitMQ off), with `62ffc27` (schema 30) as the

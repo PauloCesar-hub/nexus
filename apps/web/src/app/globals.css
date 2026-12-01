@@ -143,6 +143,7 @@ main button.danger:hover { background: var(--bg); }
 .row { display: flex; gap: 10px; padding: 12px 16px; }
 .row + .row { border-top: 1px solid var(--soft-border); }
 .row:hover { background: var(--panel); }
+.row > .badge { flex: none; align-self: center; }   /* a stretched pill becomes a circle */
 .row-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row-title { font-size: 16px; font-weight: 600; margin-right: 6px; }
 .issue-list .row-title { color: var(--text); }
