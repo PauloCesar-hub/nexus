@@ -49,6 +49,11 @@ public class LabelRepositoryAdapter implements LabelRepository {
     }
 
     @Override
+    public Optional<Label> findByProjectAndName(UUID projectId, String name) {
+        return jpaRepository.findByProjectAndName(projectId, name);
+    }
+
+    @Override
     public void delete(Label label) {
         jpaRepository.delete(label);
         jpaRepository.flush();

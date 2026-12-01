@@ -215,6 +215,19 @@ case-insensitively; colour `#RRGGBB`. Attach/detach are idempotent set operation
 (`ON CONFLICT DO NOTHING`), so concurrent label changes never conflict and a
 no-op is not audited. Labels are batch-loaded per page (one query, no N+1).
 
+### Import, export and the repository link
+
+**Import** (ADR-074): project managers, up to 100 issues per call, all or nothing. An issue is
+imported once per (project, source, external id), even after it goes to the trash. `dryRun` is
+required: it runs the same checks and writes nothing. Issues keep their status and creation date, the
+person who imports becomes the creator, and nobody is notified. An import can leave a project with
+at most 200 labels.
+
+**Export** (web client): what the caller can read, without the trash, comments or people.
+
+**Repository link**: managers set one address, stored as `https://host/owner/name`. Its format is an
+allowlist, because people paste commands built from it into a terminal. Nexus never opens it.
+
 ### Environments
 
 An environment is a named target inside a project (ADR-038). The **name** is

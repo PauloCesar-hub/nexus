@@ -2,6 +2,7 @@ package com.nexus.api.issue.infrastructure.persistence;
 
 import com.nexus.api.issue.domain.model.Label;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +13,9 @@ public interface LabelJpaRepository extends JpaRepository<Label, UUID> {
 
     @Query("select l from Label l where l.projectId = :projectId order by lower(l.name), l.id")
     List<Label> findByProject(@Param("projectId") UUID projectId);
+
+    @Query("select l from Label l where l.projectId = :projectId and lower(l.name) = lower(:name)")
+    Optional<Label> findByProjectAndName(@Param("projectId") UUID projectId, @Param("name") String name);
 
     /** Idempotent even when two requests attach the same label at the same instant. */
     @Modifying

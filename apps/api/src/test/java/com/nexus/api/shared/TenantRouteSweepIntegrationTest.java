@@ -59,7 +59,8 @@ class TenantRouteSweepIntegrationTest extends AbstractPostgresIntegrationTest {
 
     /** Everything a rejected request could have changed, its audit record and events included. */
     private static final List<String> TABLES = List.of("organizations", "organization_members", "projects",
-            "project_members", "issues", "issue_comments", "issue_labels", "issue_label_assignments", "environments",
+            "project_members", "issues", "issue_comments", "issue_labels", "issue_label_assignments",
+            "issue_import_refs", "environments",
             "deployments", "deployment_transitions", "incidents", "incident_timeline", "incident_counters",
             "alert_rules", "automations", "automation_runs", "teams", "team_members", "notifications",
             "audit_events", "outbox_events");
@@ -103,6 +104,9 @@ class TenantRouteSweepIntegrationTest extends AbstractPostgresIntegrationTest {
             Map.entry("PATCH /projects/{projectId}/labels/{labelId}", Map.of("name", "sweep", "color", "#00ff00")),
             Map.entry("POST /projects/{projectId}/members", Map.of("email", "a@example.com")),
             Map.entry("POST /projects/{projectId}/metric-samples", Map.of("metric", "m", "value", 1)),
+            Map.entry("POST /projects/{projectId}/issue-imports",
+                    Map.of("source", "CSV", "dryRun", false, "items", List.of(Map.of("externalId", "sweep", "title", "x")))),
+            Map.entry("PUT /projects/{projectId}/repository", Map.of("url", "https://github.com/a/b")),
             Map.entry("PATCH /projects/{projectId}/visibility", Map.of("visibility", "ORGANIZATION")),
             Map.entry("POST /projects", Map.of("name", "x", "key", "SWP")),
             Map.entry("POST /issues", Map.of("title", "x")));
@@ -170,7 +174,7 @@ class TenantRouteSweepIntegrationTest extends AbstractPostgresIntegrationTest {
             attacked++;
         }
         assertThat(problems).isEmpty();
-        assertThat(attacked).as("operations with an id in the path").isGreaterThanOrEqualTo(72);
+        assertThat(attacked).as("operations with an id in the path").isGreaterThanOrEqualTo(74);
         assertThat(fingerprint()).isEqualTo(before);
     }
 

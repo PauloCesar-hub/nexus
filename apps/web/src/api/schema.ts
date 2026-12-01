@@ -996,6 +996,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/issue-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IssueImport_importIssues"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/issues": {
         parameters: {
             query?: never;
@@ -1102,6 +1118,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["MetricSamples_ingest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/repository": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProjectSettings_changeRepository"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1262,6 +1294,9 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
+        };
+        ChangeRepositoryRequest: {
+            url?: string;
         };
         ChangeVisibilityRequest: {
             visibility: string;
@@ -1429,6 +1464,25 @@ export interface components {
         ForgotPasswordRequest: {
             email: string;
         };
+        ImportIssuesRequest: {
+            dryRun: boolean;
+            items: components["schemas"]["IssueToImport"][];
+            source: string;
+        };
+        ImportIssuesResponse: {
+            /** Format: int32 */
+            alreadyImported?: number;
+            /** Format: int32 */
+            created?: number;
+            dryRun?: boolean;
+            items?: components["schemas"]["ImportedIssue"][];
+            newLabels?: string[];
+        };
+        ImportedIssue: {
+            created?: boolean;
+            externalId?: string;
+            key?: string;
+        };
         IncidentOverviewItem: {
             /** Format: uuid */
             id?: string;
@@ -1525,6 +1579,16 @@ export interface components {
             /** Format: int64 */
             version?: number;
         };
+        IssueToImport: {
+            /** Format: date-time */
+            createdAt?: string;
+            description?: string;
+            externalId: string;
+            labels?: components["schemas"]["LabelToImport"][];
+            priority?: string;
+            status?: string;
+            title: string;
+        };
         LabelRequest: {
             color?: string;
             name?: string;
@@ -1534,6 +1598,10 @@ export interface components {
             /** Format: uuid */
             id?: string;
             name?: string;
+        };
+        LabelToImport: {
+            color?: string;
+            name: string;
         };
         LoginRequest: {
             email: string;
@@ -1703,6 +1771,7 @@ export interface components {
             name?: string;
             /** Format: uuid */
             organizationId?: string;
+            repositoryUrl?: string;
             visibility?: string;
         };
         RefreshRequest: {
@@ -5772,6 +5841,59 @@ export interface operations {
             };
         };
     };
+    IssueImport_importIssues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportIssuesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportIssuesResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limited; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Error (ADR-010): a stable `error` code and a message */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     ProjectIssues_list: {
         parameters: {
             query?: {
@@ -6258,6 +6380,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetricSampleResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limited; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Error (ADR-010): a stable `error` code and a message */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ProjectSettings_changeRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRepositoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
                 };
             };
             /** @description Missing, invalid or expired access token */

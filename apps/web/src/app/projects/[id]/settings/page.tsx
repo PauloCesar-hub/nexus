@@ -11,7 +11,7 @@ import { signedInApi } from "@/server/session";
 import { Icon } from "@/ui/icons";
 import { Avatar } from "@/ui/parts";
 import { ProjectHeader } from "@/ui/ProjectHeader";
-import { addProjectMember, changeVisibility, removeProjectMember, setArchived } from "./actions";
+import { addProjectMember, changeRepository, changeVisibility, removeProjectMember, setArchived } from "./actions";
 
 export const metadata: Metadata = { title: "Project settings" };
 
@@ -73,6 +73,28 @@ export default async function ProjectSettingsPage({ params, searchParams }: {
               name: "email", label: "E-mail", type: "email", maxLength: 320,
               hint: "The person must already be in the organization.",
             }]} />
+        </section>
+
+        <section className="card">
+          <h2>Code repository</h2>
+          <p className="muted">Adds a Code button with commands for HTTPS, SSH and, on GitHub, the GitHub CLI. The code
+            stays where it is. Nexus never connects to this address.</p>
+          <ChangeForm key={`repository-${project.repositoryUrl}`} action={changeRepository.bind(null, id)}
+            submit="Save repository" done="Saved."
+            fields={[{
+              name: "url", label: "Address", value: project.repositoryUrl ?? "", maxLength: 300, optional: true,
+              hint: "For example https://github.com/owner/name or git@github.com:owner/name.git, without a password or token. Leave it empty to remove the link.",
+            }]} />
+        </section>
+
+        <section className="card">
+          <h2>Import and export</h2>
+          <p className="muted">Import issues from GitHub, GitLab, a CSV file or another Nexus project. The export has
+            every issue outside the trash, without comments or people.</p>
+          <span className="action">
+            <Link className="button secondary" href={`/projects/${id}/import`}>Import issues</Link>
+            <a className="button secondary" href={`/projects/${id}/export`} download>Export issues</a>
+          </span>
         </section>
 
         <section className="card">

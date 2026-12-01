@@ -73,6 +73,8 @@ The processes are in the [container view](../architecture/container-view.md).
 | Put another tenant's id in the **body** or a **filter** | References must belong to the resource's own project or organization | `shared.TenantRouteSweepIntegrationTest#anotherTenantsIdInABodyOrAFilterLooksNonexistentOnEveryRoute` |
 | Learn about a private project or another organization from a **total** or a list across projects | Project ids come only from `VisibleProjectsQuery`. An assignment is not proof of access (ADR-069) | `shared.OverviewIntegrationTest#aMemberSeesNothingOfAPrivateProjectUntilAddedToItAndNothingAfterLeavingIt`, `shared.OverviewIntegrationTest#anIssueStillAssignedInAProjectTheCallerLostIsNotShown`, `shared.OverviewIntegrationTest#anotherOrganizationOfTheSameCallerIsNeverMixedIn`, `shared.OverviewIntegrationTest#anOutsiderGetsTheSameAnswerAsForAnOrganizationThatDoesNotExist` |
 | Reach a tenant-dependent error before the access check, e.g. a version conflict | Access is checked first, then the version, then the workflow | `shared.TenantIsolationIntegrationTest#changingAnotherTenantsIssueWithAWrongVersionStillLooksLikeNotFound`, `shared.TenantIsolationIntegrationTest#changingAnotherTenantsIncidentIsRejectedAndLeavesItUntouched` |
+| Use an **import** to learn about, or change, another project's issues through their ids | External ids are looked up only inside the project in the path (ADR-074) | `issue.IssueImportIntegrationTest#anotherTenantsIssueIdIsTreatedLikeAnUnknownOne`, `issue.IssueImportIntegrationTest#aRepeatedImportCreatesNothingEvenWhenTheIssueIsInTheTrash` |
+| Put a **shell command** or an option in a repository address, for someone to paste into a terminal | An allowlist of characters, checked again by the web client (ADR-074) | `project.domain.valueobject.RepositoryUrlTest#refusesAnythingElse` |
 | Add an outsider to a team | A team member must be a member of the organization | `shared.TenantIsolationIntegrationTest#aPersonFromAnotherOrganizationCannotBeAddedToMyTeam` |
 | A departure in one organization changes another one's data | Clean-up is limited to the event's tenant | `issue.CrossTenantReconciliationIntegrationTest#leavingOneOrganizationTouchesOnlyThatOrganizationsAssignments` |
 | Run one request in two tenants | A second tenant in one request fails | `shared.security.TenantContextTest#aSecondDifferentTenantInOneRequestFailsLoudly` |
@@ -115,6 +117,7 @@ The sweep's fixture is checked too: a made-up victim id would pass every attack
 | Use up the shared capacity | Per-user and per-tenant budgets. Other tenants keep theirs | `shared.ApiRateLimitIntegrationTest#aTenantOverItsBudgetGets429ForEveryMemberButOtherTenantsAreUnaffected`, `shared.ApiRateLimitIntegrationTest#aRefusedRequestNeverReachesTheDatabaseEvenWithAnIdempotencyKey` |
 | Remove the limits by taking Redis down, or slow every request with a hung Redis | Limits fall back to each instance after 250 ms (R7) | `shared.infrastructure.ratelimit.RedisRateLimiterIntegrationTest#aHungStoreCostsAtMostTheShortTimeoutThenFallsBack`, `shared.infrastructure.ratelimit.FallbackRateLimiterTest#aFailureAnswersFromTheLocalLimiterInsteadOfThrowing` |
 | Create objects without limit in a project or team | Caps that hold under concurrency. Not every resource has one | `deployment.EnvironmentIntegrationTest#theLimitHoldsUnderConcurrentCreates`, `team.TeamIntegrationTest#theMemberCapHoldsUnderConcurrentAdds` |
+| **Flood people with notifications**, or a project with labels, through an import | Imported issues notify nobody, and an import can leave at most 200 labels. The number of issues has no limit | `issue.IssueImportIntegrationTest#everyIssueIsAuditedWithoutItsTextAndNobodyIsNotified`, `issue.IssueImportIntegrationTest#aProjectNeverGetsMoreThan200LabelsFromImports` |
 | Start an endless automation loop | The graph of triggers and actions has no cycles | `automation.domain.model.AutomationDomainTest#theTriggerActionGraphIsAcyclic` |
 
 ## E - Elevation of privilege: doing more than the role allows
@@ -122,6 +125,7 @@ The sweep's fixture is checked too: a made-up victim id would pass every attack
 | Threat | Control | Proof |
 |---|---|---|
 | Act without the permission | The permissions are seeded and pinned. A member gets 403, a stranger 404 | `organization.RbacIntegrationTest#seededMatrixIsExactlyTheDocumentedOne`, `organization.RbacIntegrationTest#ownerAndAdminCanCreateProjectsMemberGets403AndNothingIsWritten`, `organization.RbacIntegrationTest#nonMemberStillGetsTheUniform404NotA403` |
+| Import issues or change the repository link without managing the project | The manager check runs under the locks, before the input is judged. Previews need it too | `issue.IssueImportIntegrationTest#onlyManagersImportAndOnlyIntoAnActiveProject`, `issue.IssueImportIntegrationTest#onlyManagersLinkARepositoryAndOnlyOnAnActiveProject` |
 | An ADMIN takes over the organization, or it ends up without an owner | Only an OWNER manages owners. The last one cannot leave or be demoted | `organization.OrganizationMembersIntegrationTest#adminManagesMembersAndAdminsButNeverOwners`, `organization.OrganizationMembersIntegrationTest#theOnlyOwnerCanNeitherLeaveNorBeDemoted` |
 | Use a permission lost while waiting for a lock | Operational writes check access again under the locks (ADR-043) | `deployment.EnvironmentIntegrationTest#managerDemotedWhileWaitingForProjectCannotCreateEnvironment`, `incident.IncidentIntegrationTest#anAdminDemotedWhileWaitingForTheProjectCannotCreateARule`, `deployment.DeploymentIntegrationTest#promotionToProductionIsCheckedAfterProjectLock` |
 | Regain old access by rejoining | Leaving removes the project and team memberships | `project.ProjectVisibilityIntegrationTest#leavingTheOrganizationRemovesProjectMembershipsSoRejoiningDoesNotRestoreAccess`, `team.TeamIntegrationTest#leavingTheOrganizationRemovesYouFromItsTeamsInTheSameTransaction` |
@@ -154,7 +158,9 @@ is not done.
 - **Lists without an id in the path.** `GET /organizations`, `/me` and `/me/notifications`
   depend on the caller. Other tests cover them.
 - **Ids in a body or filter that the contract does not mark as UUIDs**, or that are nested
-  inside a body object. The contract has none today, and **the test would not notice a new one**.
+  inside a body object. **The test would not notice a new one.** Today there is one: with the source
+  `NEXUS`, an import's `externalId` is an issue id. It has its own test
+  (`issue.IssueImportIntegrationTest#anotherTenantsIssueIdIsTreatedLikeAnUnknownOne`).
   In a path, every id is attacked whatever its type, the issue key (`PRJ-1`) included.
 - **Realtime and background consumers.** They are not HTTP routes. Their tests are listed above.
 - **The assistant.** AI is off in the sweep. Its tenant tests are in the AI catalogue.

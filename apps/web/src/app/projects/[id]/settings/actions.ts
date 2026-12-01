@@ -18,6 +18,14 @@ export async function changeVisibility(id: string, form: FormData): Promise<Outc
   })));
 }
 
+/** An empty address removes the link. The API checks the format (RepositoryUrl, ADR-074). */
+export async function changeRepository(id: string, form: FormData): Promise<Outcome> {
+  const api = await signedInApi();
+  return refreshed(await change(api.PUT("/projects/{projectId}/repository", {
+    params: { path: { projectId: id } }, body: { url: String(form.get("url") ?? "") },
+  })));
+}
+
 export async function setArchived(id: string, archived: boolean): Promise<Outcome> {
   const api = await signedInApi();
   const options = { params: { path: { projectId: id } } };

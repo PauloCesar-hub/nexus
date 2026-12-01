@@ -39,6 +39,7 @@ import com.nexus.api.issue.application.event.CommentDeleted;
 import com.nexus.api.issue.application.event.CommentEdited;
 import com.nexus.api.issue.application.event.IssueAssigned;
 import com.nexus.api.issue.application.event.IssueCreated;
+import com.nexus.api.issue.application.event.IssueImported;
 import com.nexus.api.issue.application.event.IssueLabelAdded;
 import com.nexus.api.issue.application.event.IssueLabelRemoved;
 import com.nexus.api.issue.application.event.IssueStatusChanged;
@@ -54,6 +55,7 @@ import com.nexus.api.organization.application.event.OrganizationCreated;
 import com.nexus.api.project.application.event.ProjectArchiveChanged;
 import com.nexus.api.project.application.event.ProjectCreated;
 import com.nexus.api.project.application.event.ProjectMembershipChanged;
+import com.nexus.api.project.application.event.ProjectRepositoryChanged;
 import com.nexus.api.project.application.event.ProjectVisibilityChanged;
 import com.nexus.api.shared.security.AuthenticatedPrincipal;
 import com.nexus.api.shared.security.CurrentPrincipalHolder;
@@ -193,7 +195,19 @@ public class AuditRecorder {
                 e.projectId(), meta(), e.occurredAt());
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(ProjectRepositoryChanged e) {
+        tenantScoped(null, AuditEventType.PROJECT_REPOSITORY_CHANGED, e.projectId(), meta("linked", e.linked()),
+                e.occurredAt());   // the address is user text: deliberately not recorded
+    }
+
     // --- issue
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void on(IssueImported e) {
+        tenantScoped(null, AuditEventType.ISSUE_IMPORTED, e.issueId(),
+                meta("projectId", e.projectId(), "source", e.source()), e.occurredAt());
+    }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(IssueCreated e) {

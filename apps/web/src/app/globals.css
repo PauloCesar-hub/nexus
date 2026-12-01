@@ -209,6 +209,23 @@ td .avatar { margin-right: 8px; }
 .creator summary { cursor: pointer; font-weight: 600; color: var(--link); }
 .creator[open] summary { margin-bottom: 16px; }
 
+/* Code button, import */
+.code-menu { position: relative; }
+.code-menu summary { list-style: none; }
+.code-menu summary::-webkit-details-marker { display: none; }
+.code-panel {
+  position: absolute; right: 0; z-index: 2; width: 420px; max-width: calc(100vw - 32px); margin-top: 6px; padding: 16px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(20 25 40 / 18%);
+}
+.code-option { margin-bottom: 12px; }
+.code-line { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.code-line code, .command {
+  flex: 1; min-width: 0; padding: 7px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; user-select: all;
+}
+.command { margin: 0 0 12px; white-space: pre-wrap; }
+.import-preview ul:not(.plain-list) { margin: 8px 0 0; padding-left: 20px; }
+
 .assistant { max-width: 860px; }
 .answer-tools { padding: 8px 16px; font-size: 12px; border-top: 1px solid var(--soft-border); }
 .audit-list .row-meta { overflow-wrap: anywhere; }
@@ -348,6 +365,10 @@ input[type="color"] { width: 64px; height: 36px; padding: 4px; cursor: pointer; 
   .header-button { padding: 0 8px; font-size: 13px; }
   .filters select { flex: 1 1 130px; }
   .page-head h1 { flex-basis: 100%; }
+  /* The panel fills the width of the page head, wherever the button is. */
+  .page-head:has(.code-menu) { position: relative; }
+  .code-menu { position: static; }
+  .code-panel { top: 100%; right: 0; left: 0; width: auto; }
   .row-end .priority:not([data-priority="HIGH"], [data-priority="CRITICAL"]) { display: none; }
   th, td { padding: 10px 8px; }
 }

@@ -30,6 +30,7 @@ const MESSAGES: Record<string, string> = {
   notification_not_found: "This notification is no longer available.",
   comment_not_found: "This comment was deleted.",
   label_not_found: "This label was deleted.",
+  label_limit_reached: "The project would have more than 200 labels. Remove some labels from the file first.",
   label_name_taken: "This project already has a label with that name.",
   invalid_current_password: "The current password is wrong.",
   sole_owner: "You are the only owner of an organization. Make someone else an owner first.",

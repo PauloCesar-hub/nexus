@@ -18,6 +18,7 @@ const PATHS = {
   automation: <path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z" />,
   team: <><circle cx="8" cy="4.5" r="2.3" /><circle cx="3.5" cy="10.5" r="1.8" /><circle cx="12.5" cy="10.5" r="1.8" /><path d="M8 7v3M6.5 12.5h3" /></>,
   log: <path d="M3.5 2h9v12h-9zM6 5.5h4M6 8h4M6 10.5h2.5" />,
+  code: <path d="m5.5 4.5-4 3.5 4 3.5M10.5 4.5l4 3.5-4 3.5" />,
   chat: <path d="M2.5 3h11v8h-5.5l-3 2.5V11H2.5zM5.5 7h.1M8 7h.1M10.5 7h.1" />,
   building: <><rect x="3" y="2" width="10" height="12" rx="1" /><path d="M6 5h1M9 5h1M6 8h1M9 8h1M7 14v-3h2v3" /></>,
   BACKLOG: <circle cx="8" cy="8" r="6" strokeDasharray="2.4 2.3" />,

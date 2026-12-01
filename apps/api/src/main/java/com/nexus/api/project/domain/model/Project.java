@@ -1,6 +1,7 @@
 package com.nexus.api.project.domain.model;
 
 import com.nexus.api.project.domain.valueobject.ProjectKey;
+import com.nexus.api.project.domain.valueobject.RepositoryUrl;
 import com.nexus.api.shared.domain.DomainValidationException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -44,6 +45,9 @@ public class Project {
     @Enumerated(EnumType.STRING)
     @Column(name = "visibility", nullable = false, length = 20)
     private ProjectVisibility visibility;
+
+    @Column(name = "repository_url", length = 300)
+    private RepositoryUrl repositoryUrl;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -140,6 +144,17 @@ public class Project {
      */
     public void changeVisibility(ProjectVisibility newVisibility) {
         this.visibility = newVisibility;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Null = no repository linked (ADR-074). */
+    public RepositoryUrl repositoryUrl() {
+        return repositoryUrl;
+    }
+
+    /** Null removes the link. */
+    public void linkRepository(RepositoryUrl newUrl) {
+        this.repositoryUrl = newUrl;
         this.updatedAt = Instant.now();
     }
 

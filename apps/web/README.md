@@ -56,6 +56,8 @@ Everywhere else, cookies are `Secure`.
   never send. Opening a link does nothing until the person clicks the button.
 - **Safe retries.** The create forms send an `Idempotency-Key` that changes only
   when the content does (`src/lib/draft.ts`).
+- **Import and export (ADR-074).** The browser reads the file (`src/lib/importer.ts`) and sends the
+  issues in batches. Sending one again creates nothing new. The export is streamed.
 - **Session renewal.** `src/proxy.ts` renews the session before rendering
   (Server Components cannot set cookies). The refresh is **single-flight**
   (`src/server/refresh.ts`). The API revokes the whole session family when a

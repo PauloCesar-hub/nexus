@@ -14,7 +14,7 @@ way they are, `README.md` for the vision.
   (the owner's decision): React, plain CSS variables in `globals.css`, shared parts in
   `src/ui`, text in English. No UI library, external font or CDN without a new ADR.
 - Modular monolith (ADR-001). Do NOT split into microservices.
-- Every important decision gets an ADR in `docs/adr/` (next number: ADR-074; 067 is taken by `prototype/r1-rls`), listed in
+- Every important decision gets an ADR in `docs/adr/` (next number: ADR-075; 067 is taken by `prototype/r1-rls`), listed in
   `docs/adr/README.md` (`AdrIndexTest`). The README stays short: details go in `docs/reference/`,
   and anything missing goes in `docs/known-gaps.md`.
 - Be honest about what was verified. "Compiled and tests passed" and "looks
@@ -224,6 +224,14 @@ if you change a rule here, change the test.
   CHANGING = `change` WITHOUT one, or an old answer is replayed (ADR-073). A slow call is a Route
   Handler, not a Server Action, with its own Origin check and a body cap while reading.
   A background poll must never renew the session (ADR-070): `proxy.ts` skips `/notifications/count`, which never writes cookies.
+- Import and repository link (ADR-074): the browser reads files and the API accepts ONE format.
+  External ids are unique per (project, source), read and written under the project row lock;
+  look them up only inside the project in the path. An import publishes `IssueImported`, NEVER
+  `IssueCreated` (one notification per member per issue). `dryRun` is required. Never match people
+  to accounts. Anything left out or guessed goes in the preview's notes. `RepositoryUrl` and
+  `cloneCommands` are allowlists (people paste the commands into a terminal): change both together.
+  Nexus never opens the address; connecting to another platform needs its own ADR. OpenAPI
+  schemas use simple class names: two records called `Item` silently become one.
 - AI security (ADR-055): `docs/security/ai-security-tests.md` maps every AI
   threat to the test that proves its control; `AiSecurityCatalogTest` fails on a
   stale reference or an uncatalogued attack in `AiSecurityIntegrationTest`. In
@@ -252,7 +260,7 @@ if you change a rule here, change the test.
   plain text; the API never renders HTML - clients escape (ADR-016).
 - Set-like relations (labels on issues) use idempotent writes
   (`ON CONFLICT DO NOTHING`), not versions.
-- Schema is owned by Flyway (`db/migration`, next: `V36__`). Hibernate is
+- Schema is owned by Flyway (`db/migration`, next: `V37__`). Hibernate is
   `ddl-auto: validate`. Never edit an applied migration; add a new one.
   Zero downtime (ADR-060, docs/operations/migrations.md): release N-1 must run on
   schema N - expand/contract, never rename/retype/drop in place; indexes on

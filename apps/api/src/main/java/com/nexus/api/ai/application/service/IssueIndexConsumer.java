@@ -3,6 +3,7 @@ package com.nexus.api.ai.application.service;
 import com.nexus.api.ai.domain.model.IndexTarget;
 import com.nexus.api.ai.domain.repository.IssueEmbeddingIndex;
 import com.nexus.api.issue.application.event.IssueCreated;
+import com.nexus.api.issue.application.event.IssueImported;
 import com.nexus.api.issue.application.event.IssueTrashChanged;
 import com.nexus.api.issue.application.event.IssueUpdated;
 import com.nexus.api.issue.application.query.IssueDirectory;
@@ -44,7 +45,7 @@ public class IssueIndexConsumer implements IntegrationEventConsumer {
 
     @Override
     public Set<Class<? extends IntegrationEvent>> consumes() {
-        return Set.of(IssueCreated.class, IssueUpdated.class, IssueTrashChanged.class);
+        return Set.of(IssueCreated.class, IssueImported.class, IssueUpdated.class, IssueTrashChanged.class);
     }
 
     @Override
@@ -54,6 +55,7 @@ public class IssueIndexConsumer implements IntegrationEventConsumer {
         }
         switch (event) {
             case IssueCreated e -> markPending(e.issueId());
+            case IssueImported e -> markPending(e.issueId());
             case IssueUpdated e -> {
                 if (e.changedFields().stream().anyMatch(TEXT_FIELDS::contains)) {
                     markPending(e.issueId());

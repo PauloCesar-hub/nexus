@@ -3,6 +3,7 @@ package com.nexus.api.project.application.service;
 import com.nexus.api.identity.application.query.UserDirectory;
 import com.nexus.api.organization.application.service.OrganizationAccessService;
 import com.nexus.api.project.application.event.ProjectMembershipChanged;
+import com.nexus.api.project.application.event.ProjectRepositoryChanged;
 import com.nexus.api.project.application.event.ProjectVisibilityChanged;
 import com.nexus.api.project.application.event.ProjectArchiveChanged;
 import com.nexus.api.project.domain.model.Project;
@@ -10,7 +11,9 @@ import com.nexus.api.project.domain.model.ProjectMember;
 import com.nexus.api.project.domain.model.ProjectVisibility;
 import com.nexus.api.project.domain.repository.ProjectMemberRepository;
 import com.nexus.api.project.domain.repository.ProjectRepository;
+import com.nexus.api.project.domain.valueobject.RepositoryUrl;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -85,6 +88,21 @@ public class ProjectMembershipService {
                 .orElseThrow(ProjectMemberNotFoundException::new);
         memberRepository.delete(member);
         eventPublisher.publishEvent(new ProjectMembershipChanged(projectId, targetUserId, false, callerId, Instant.now()));
+    }
+
+    /** Sets, replaces or (null or blank) removes the repository link; project managers only (ADR-074). */
+    @Transactional
+    public Project changeRepository(UUID projectId, UUID callerId, String rawUrl) {
+        projectAccessService.lockForManagedOperationalWrite(projectId, callerId);   // access before the input is judged
+        RepositoryUrl url = rawUrl == null || rawUrl.isBlank() ? null : RepositoryUrl.of(rawUrl);
+        Project project = projectAccessService.getForMember(projectId, callerId);
+        if (Objects.equals(project.repositoryUrl(), url)) {
+            return project;
+        }
+        project.linkRepository(url);
+        Project saved = projectRepository.save(project);
+        eventPublisher.publishEvent(new ProjectRepositoryChanged(projectId, url != null, callerId, Instant.now()));
+        return saved;
     }
 
     /** Archive (read-only, hidden from default listings) or restore; project managers only (ADR-017). */

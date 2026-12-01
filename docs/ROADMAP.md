@@ -484,6 +484,9 @@ The schema already has most of these tables; no code uses them yet.
 - [x] **11.7** The rest of the API in the web client. Done 2026-11-30 (ADR-073): settings, roles,
       trash, account, environments, simulated deployments, incidents, alert rules, automations,
       teams, audit log and assistant.
+- [x] **11.8** Moving between platforms. Done 2026-12-01 (ADR-074): repository link with a Code
+      button, import from files (GitHub, GitLab, CSV, Nexus) with a preview and no duplicates,
+      export, migration V36, API contract 1.3.0.
 
 ## Phase 12 - Platform, delivery, hardening
 

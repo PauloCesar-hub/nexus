@@ -17,6 +17,9 @@ public interface LabelRepository {
     /** All labels of a project, by name (case-insensitive). Projects have a handful - no pagination. */
     List<Label> findByProject(UUID projectId);
 
+    /** Same name, ignoring case, by the same rule as the unique index (V8). */
+    Optional<Label> findByProjectAndName(UUID projectId, String name);
+
     void delete(Label label);
 
     /** Idempotent: attaching an already attached label is a no-op, also under concurrency. */

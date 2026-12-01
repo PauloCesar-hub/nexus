@@ -8,6 +8,7 @@ const { api, jar, nexusApi } = vi.hoisted(() => {
   const methods = { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), PUT: vi.fn() };
   return { api: methods, jar: { get: vi.fn() }, nexusApi: vi.fn(() => methods) };
 });
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/api", () => ({ nexusApi }));
 vi.mock("@/server/config", () => ({ config: { assistantTimeoutMs: 180_000 } }));
 vi.mock("@/server/session", () => ({

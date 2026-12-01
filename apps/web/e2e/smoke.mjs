@@ -991,6 +991,160 @@ const bob = await signIn(BOB);
   check("questions from another site, without an origin, not JSON, or too big are refused", codes.join() === "403,403,415,413", codes.join());
 }
 
+// 7h. repository link, import, export (ADR-074)
+{
+  const page = alice.page;
+  await page.goto(WEB + "/dashboard?org=" + org.id);
+  const token = async () => (await alice.ctx.cookies()).find(c => c.name === "nx_at").value;
+  const get = async (path) => (await fetch(API + path, { headers: { Authorization: "Bearer " + await token() } })).json();
+  const newProject = async (key) => (await api("/projects", { organizationId: org.id, name: key, key, visibility: "ORGANIZATION" }, await token())).id;
+  const everyIssue = async (id) => {
+    const all = [];
+    for (let next = ""; next !== null;) {
+      const part = await get(`/projects/${id}/issues?limit=100&sort=createdAt${next && "&cursor=" + encodeURIComponent(next)}`);
+      all.push(...part.items);
+      next = part.nextCursor ?? null;
+    }
+    return all;
+  };
+  const choose = (name, text) => page.setInputFiles("input[type=file]", { name, mimeType: "text/plain", buffer: Buffer.from(text) });
+  const source = await newProject("IMP"), target = await newProject("IMT");
+
+  // repository link and Code button
+  await page.goto(WEB + `/projects/${source}`);
+  check("no Code button without a repository", await page.locator(".code-menu").count() === 0);
+  await page.goto(WEB + `/projects/${source}/settings`);
+  const repository = page.locator("section.card", { hasText: "Code repository" });
+  await repository.locator("input[name=url]").fill("https://github.com/acme/shop;id");
+  await repository.locator("button").click();
+  await repository.locator(".error").waitFor();
+  check("an address with shell characters is refused and kept", (await repository.locator("input").inputValue()).endsWith(";id")
+    && (await get(`/projects/${source}`)).repositoryUrl == null);
+  await repository.locator("input[name=url]").fill("git@github.com:acme/shop.git");
+  await repository.locator("button").click();
+  await page.waitForFunction(() => document.querySelector("input[name=url]").value === "https://github.com/acme/shop");
+  await alice.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: WEB });
+  await page.goto(WEB + `/projects/${source}`);
+  await page.click(".code-menu summary");
+  const commands = await page.locator(".code-line code").allTextContents();
+  check("Code offers HTTPS, SSH and the GitHub CLI", commands.join("|") === "git clone https://github.com/acme/shop.git|"
+    + "git clone git@github.com:acme/shop.git|gh repo clone acme/shop", commands.join("|"));
+  await page.click("button[aria-label='Copy the SSH command']");
+  await page.waitForSelector("text=SSH command copied.");
+  check("Copy copies exactly the command", (await page.evaluate(() => navigator.clipboard.readText())) === commands[1]);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  const panel = await page.locator(".code-panel").boundingBox();
+  check("the Code panel fits a 360 px screen", panel.x >= 0 && panel.x + panel.width <= 360
+    && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), JSON.stringify(panel));
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // GitHub file: preview, import, repeat
+  await page.goto(WEB + `/projects/${source}/import`);
+  check("the GitHub command names the linked repository", (await page.textContent(".command")).includes("--repo acme/shop "));
+  const hostile = "<img src=x onerror=window.__pwned=1>";
+  const gitHubFile = JSON.stringify([
+    { number: 1, title: hostile, body: hostile, state: "CLOSED", stateReason: "NOT_PLANNED", createdAt: "2020-02-03T04:05:06Z",
+      url: "https://github.com/acme/shop/issues/1", labels: [{ name: "bug", color: "d73a4a" }] },
+    { number: 2, title: "Second", body: "", state: "OPEN", stateReason: "", createdAt: "2021-02-03T04:05:06Z",
+      url: "https://github.com/acme/shop/issues/2", labels: [] },
+  ]);
+  await choose("wrong-name.csv", gitHubFile);   // recognized by its content
+  await page.waitForSelector("text=2 new");
+  check("the preview shows everything and imports nothing", (await page.textContent(".import-preview")).includes("New labels (1): bug")
+    && (await page.textContent(".import-preview")).includes(hostile) && (await everyIssue(source)).length === 0
+    && (await get(`/projects/${source}/labels`)).length === 0);
+  await page.click("button:text-is('Import 2 issues')");
+  await page.waitForSelector("text=Imported 2 issues.");
+  const imported = await everyIssue(source);
+  check("status, date and labels are imported", imported[0].status === "CANCELLED" && imported[0].createdAt.startsWith("2020-02-03T04:05:06")
+    && imported[0].labels[0].color === "#D73A4A" && imported[1].status === "BACKLOG");
+  await page.click("text=See the issues");
+  await page.waitForSelector(".issue-list .row");
+  check("imported text is only text", (await page.textContent(".issue-list")).includes(hostile) && !(await page.evaluate(() => window.__pwned)));
+  await page.goto(WEB + `/projects/${source}/import`);
+  await choose("issues.json", gitHubFile);
+  await page.waitForSelector("button:text-is('Nothing new to import')");
+  check("the same file again has nothing new", await page.locator("button:text-is('Nothing new to import')").isDisabled());
+
+  // CSV: check the columns; the connection fails midway; importing again finishes
+  const rows = Array.from({ length: 150 }, (_, i) => `K-${i};"Task ${i}";Done;"x, y"`);
+  await choose("export.csv", "Issue key;Summary;Status;Labels\n" + rows.join("\n"));
+  await page.waitForSelector("text=150 rows found");
+  check("the columns are guessed", (await page.inputValue("select[name=title]")) === "Summary" && (await page.inputValue("select[name=id]")) === "Issue key");
+  await page.fill("input[name=origin]", "jira");
+  await page.click("button:text-is('Preview')");
+  await page.waitForSelector("text=150 new");
+  check("the preview says which dates could not be read", (await page.textContent(".import-preview .conflict")).includes("150 issues with no date"));
+  let calls = 0;
+  await page.route("**/import/batch", r => (++calls === 2 ? r.abort() : r.continue()));
+  await page.click("button:text-is('Import 150 issues')");
+  await page.waitForSelector(".error[role=alert]");
+  check("a lost connection says how many were imported", (await page.textContent(".error[role=alert]")).includes("100 issues were confirmed")
+    && (await everyIssue(source)).length === 102);
+  await page.unroute("**/import/batch");
+  await page.click("button:text-is('Import 150 issues')");
+  await page.waitForSelector("text=100 had already been imported");
+  check("importing again finishes without copies", (await everyIssue(source)).length === 152);
+  await page.setInputFiles("input[type=file]", { name: "l.csv", mimeType: "text/csv", buffer: Buffer.from("ID,Title\n1,ação", "latin1") });
+  await page.waitForSelector("text=Save this file as UTF-8");
+  check("a file that would damage accents is refused", await page.locator("select[name=title]").count() === 0
+    && await page.locator(".import-preview").count() === 0);
+
+  // export -> another project -> the same issues; back into its own project -> nothing
+  await page.goto(WEB + `/projects/${source}/settings`);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("a:text-is('Export issues')")]);
+  const { readFile } = await import("node:fs/promises");
+  const exported = await readFile(await download.path(), "utf8");
+  const me = JSON.parse(Buffer.from((await token()).split(".")[1], "base64url")).sub;
+  check("the export has every issue and no people", download.suggestedFilename() === "nexus-IMP-issues.json"
+    && JSON.parse(exported).issues.length === 152 && !exported.includes(me) && me.length === 36 && !exported.includes("@e2e.test"));
+  await page.goto(WEB + `/projects/${target}/import`);
+  await choose("e.json", exported);
+  await page.waitForSelector("text=152 new");
+  await page.click("button:text-is('Import 152 issues')");
+  await page.waitForSelector("text=Imported 152 issues.");
+  // createdAt to the millisecond; order-independent, because issues of one batch can share it
+  const content = (list) => JSON.stringify(list.map(i => JSON.stringify([i.title, i.description ?? null, i.status, i.priority,
+    Date.parse(i.createdAt), i.labels.map(l => [l.name, l.color])])).sort());
+  check("an export imports as the same issues", content(await everyIssue(source)) === content(await everyIssue(target)));
+  await page.goto(WEB + `/projects/${source}/import`);
+  await choose("e.json", exported);
+  await page.waitForSelector("button:text-is('Nothing new to import')");
+  check("an export brought back into its own project copies nothing", (await everyIssue(source)).length === 152);
+
+  // who may
+  const bobImport = await signIn(BOB);
+  await bobImport.page.goto(WEB + `/projects/${source}/import`);
+  await bobImport.page.setInputFiles("input[type=file]", { name: "i.json", mimeType: "text/plain", buffer: Buffer.from(gitHubFile) });
+  await bobImport.page.waitForSelector("text=You do not have permission");
+  check("a plain member cannot even preview an import", await bobImport.page.locator(".import-preview").count() === 0);
+  await bobImport.ctx.close();
+  const carolImport = await signIn(CAROL);
+  const batch = (ctx, headers, data) => ctx.request.post(WEB + `/projects/${source}/import/batch`, { headers, data, maxRedirects: 0 });
+  const one = JSON.stringify({ source: "CSV", dryRun: false, items: [{ externalId: "x", title: "x" }] });
+  const json = { "Content-Type": "application/json", Origin: WEB };
+  const refusals = [
+    (await carolImport.page.goto(WEB + `/projects/${source}/import`)).status(),
+    (await carolImport.ctx.request.get(WEB + `/projects/${source}/export`)).status(),
+    (await batch(carolImport.ctx, json, one)).status(),
+    (await batch(alice.ctx, { ...json, Origin: "https://evil.test" }, one)).status(),
+    (await batch(alice.ctx, { ...json, "Content-Type": "text/plain" }, one)).status(),
+    (await batch(alice.ctx, json, JSON.stringify({ source: "CSV", dryRun: false, items: ["x".repeat(1_100_000)] }))).status(),
+  ];
+  check("import and export refuse other organizations, other sites and huge bodies", refusals.join() === "404,404,404,403,415,413"
+    && (await everyIssue(source)).length === 152, refusals.join());
+  await carolImport.ctx.close();
+  const log = [];
+  for (let next = ""; next !== null && log.length < 1_000;) {
+    const part = await get(`/organizations/${org.id}/audit-events?limit=100${next && "&cursor=" + encodeURIComponent(next)}`);
+    log.push(...part.items);
+    next = part.nextCursor ?? null;
+  }
+  check("every imported issue is audited, without its text", log.filter(e => e.type === "ISSUE_IMPORTED").length === 304
+    && !/onerror|Task 1|acme|K-1/.test(JSON.stringify(log)), String(log.length));
+}
+
 // 8. LAST (locks login from this address for a minute): forging X-Forwarded-For does not escape the per-IP limit
 if (process.env.NEXUS_E2E_SKIP_RATE_LIMIT !== "true") {
   // The limiter is a weighted sliding window over clock-aligned minutes (ADR-035/037): it assumes

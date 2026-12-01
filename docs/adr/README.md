@@ -82,3 +82,4 @@ missing from this list.
 | [071](ADR-071-expired-credential-cleanup.md) | Expired credentials are deleted only when they can no longer change an answer |
 | [072](ADR-072-protected-data-stores.md) | PostgreSQL and Redis need verified TLS and a password, or Nexus does not start |
 | [073](ADR-073-web-management.md) | The web client covers the rest of the API: changes act on the current state |
+| [074](ADR-074-import-export-and-repository-link.md) | Moving projects between platforms: files, not connections |

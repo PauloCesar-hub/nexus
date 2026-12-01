@@ -71,23 +71,43 @@ public class Issue {
         // required by JPA
     }
 
-    private Issue(UUID id, UUID projectId, int number, String title, String description, IssuePriority priority,
-                  UUID creatorId, Instant now) {
+    private Issue(UUID id, UUID projectId, int number, String title, String description, IssueStatus status,
+                  IssuePriority priority, UUID creatorId, Instant createdAt, Instant now) {
         this.id = id;
         this.projectId = projectId;
         this.number = number;
         this.title = title;
         this.description = description;
-        this.status = IssueStatus.BACKLOG;
+        this.status = status;
         this.priority = priority;
         this.creatorId = creatorId;
-        this.createdAt = now;
+        this.createdAt = createdAt;
         this.updatedAt = now;
     }
 
     /** {@code number} comes from the project's counter (ADR-018); never chosen by a client. */
     public static Issue create(UUID projectId, int number, String title, String description, IssuePriority priority,
                                UUID creatorId) {
+        Instant now = Instant.now();
+        return create(projectId, number, title, description, IssueStatus.BACKLOG, priority, creatorId, now, now);
+    }
+
+    /**
+     * An issue from another platform (ADR-074). It starts in the status it had there: a first status
+     * is not a transition, so {@code IssueStatusTransitions} does not apply. {@code createdAt} null = now.
+     */
+    public static Issue imported(UUID projectId, int number, String title, String description, IssueStatus status,
+                                 IssuePriority priority, UUID creatorId, Instant createdAt) {
+        Instant now = Instant.now();
+        if (createdAt != null && (createdAt.isBefore(Instant.EPOCH) || createdAt.isAfter(now))) {
+            throw new DomainValidationException("The creation date must be between 1970 and now.");
+        }
+        return create(projectId, number, title, description, status, priority, creatorId,
+                createdAt == null ? now : createdAt, now);
+    }
+
+    private static Issue create(UUID projectId, int number, String title, String description, IssueStatus status,
+                                IssuePriority priority, UUID creatorId, Instant createdAt, Instant now) {
         if (number < 1) {
             throw new IllegalArgumentException("number must be positive");
         }
@@ -101,8 +121,8 @@ public class Issue {
             throw new DomainValidationException("Title must not be blank.");
         }
         IssuePriority effectivePriority = priority == null ? IssuePriority.MEDIUM : priority;
-        return new Issue(UUID.randomUUID(), projectId, number, title, description, effectivePriority, creatorId,
-                Instant.now());
+        return new Issue(UUID.randomUUID(), projectId, number, title, description, status, effectivePriority,
+                creatorId, createdAt, now);
     }
 
     public UUID id() { return id; }

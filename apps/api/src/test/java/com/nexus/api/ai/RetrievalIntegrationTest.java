@@ -195,6 +195,15 @@ class RetrievalIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void importedIssuesAreQueuedToo() throws Exception {   // ADR-074: they publish IssueImported, not IssueCreated
+        ok(call(post("/projects/" + project + "/issue-imports"), Map.of("source", "CSV", "dryRun", false, "items",
+                List.of(Map.of("externalId", "1", "title", "Imported"))), owner));
+        relay.drainAll();
+        assertThat(pending(jdbc.queryForObject("SELECT issue_id::text FROM issue_import_refs WHERE project_id = ?::uuid",
+                String.class, project))).isTrue();
+    }
+
+    @Test
     void theAssistantFindsIssuesByMeaningNearestFirstWithinItsProjectOnly() throws Exception {
         model.script.add(r -> tools(new ToolCall("find_related_issues", Map.of("text", "the login form times out"))));
         model.script.add(r -> text(lastTool(r)));

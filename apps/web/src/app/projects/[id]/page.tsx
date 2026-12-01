@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import { filterQuery, labelOf, parseFilters, PRIORITIES, SORTS, STATUSES, statusesFor, type IssueView } from "@/lib/issues";
 import { orPage } from "@/lib/load";
 import { problemCode } from "@/lib/problem";
+import { cloneCommands } from "@/lib/repository";
 import { memberNames } from "@/server/people";
 import { signedInApi } from "@/server/session";
+import { CodeButton } from "@/ui/CodeButton";
 import { Icon } from "@/ui/icons";
 import { Avatar, EmptyState, LabelChip, Priority, StatusIcon, TimeAgo } from "@/ui/parts";
 import { ProjectHeader } from "@/ui/ProjectHeader";
@@ -40,11 +42,13 @@ export default async function ProjectPage({ params, searchParams }: {
   if (cursor && problemCode(issuePage.error) === "invalid_cursor") redirect(`/projects/${id}${filterQuery(filters)}`);
   const issues = orPage(issuePage);
   const items = issues.items ?? [];
+  const clone = cloneCommands(project.repositoryUrl);
   const filtered = Boolean(filters.q || filters.status || filters.priority || filters.view !== "open" || cursor);
 
   return (
     <>
       <ProjectHeader api={api} project={project} active="issues">
+        {clone && <CodeButton commands={clone} />}
         {!project.archived && (
           <Link className="button" href={`/projects/${id}/issues/new`}><Icon name="plus" />New issue</Link>
         )}
@@ -84,7 +88,7 @@ export default async function ProjectPage({ params, searchParams }: {
           <EmptyState icon="issue" title={filtered ? "No issues match" : "No open issues"}>
             {filtered
               ? <p><Link href={`/projects/${id}`}>Clear the filters</Link></p>
-              : <p>Issues track tasks, bugs and ideas.</p>}
+              : <p>Issues track tasks, bugs and ideas. You can also <Link href={`/projects/${id}/import`}>import them</Link>.</p>}
           </EmptyState>
         ) : (
           <ul>

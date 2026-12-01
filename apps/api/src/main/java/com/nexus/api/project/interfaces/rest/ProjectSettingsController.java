@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -39,6 +40,14 @@ public class ProjectSettingsController {
                                             @Valid @RequestBody ChangeVisibilityRequest request) {
         AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
         return ProjectResponse.from(membershipService.changeVisibility(projectId, caller.userId(), request.visibility()));
+    }
+
+    /** The repository link behind the web client's Code button (ADR-074). */
+    @PutMapping("/repository")
+    public ProjectResponse changeRepository(@PathVariable UUID projectId,
+                                            @Valid @RequestBody ChangeRepositoryRequest request) {
+        AuthenticatedPrincipal caller = CurrentPrincipalHolder.require();
+        return ProjectResponse.from(membershipService.changeRepository(projectId, caller.userId(), request.url()));
     }
 
     @GetMapping("/members")

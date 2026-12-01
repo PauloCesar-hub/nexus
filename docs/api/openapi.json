@@ -319,6 +319,16 @@
         "required" : [ "currentPassword", "newPassword" ],
         "type" : "object"
       },
+      "ChangeRepositoryRequest" : {
+        "properties" : {
+          "url" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ChangeVisibilityRequest" : {
         "properties" : {
           "visibility" : {
@@ -770,6 +780,69 @@
         "required" : [ "email" ],
         "type" : "object"
       },
+      "ImportIssuesRequest" : {
+        "properties" : {
+          "dryRun" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/IssueToImport"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "source" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "dryRun", "items", "source" ],
+        "type" : "object"
+      },
+      "ImportIssuesResponse" : {
+        "properties" : {
+          "alreadyImported" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "created" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dryRun" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportedIssue"
+            },
+            "type" : "array"
+          },
+          "newLabels" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ImportedIssue" : {
+        "properties" : {
+          "created" : {
+            "type" : "boolean"
+          },
+          "externalId" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "IncidentOverviewItem" : {
         "properties" : {
           "id" : {
@@ -1011,6 +1084,48 @@
         },
         "type" : "object"
       },
+      "IssueToImport" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 10000,
+            "minLength" : 0,
+            "pattern" : "[^\\x00\\p{Cs}]*",
+            "type" : "string"
+          },
+          "externalId" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "pattern" : "[^\\p{Cntrl}\\p{Cs}]*",
+            "type" : "string"
+          },
+          "labels" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LabelToImport"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "priority" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "pattern" : "[^\\x00\\p{Cs}]*",
+            "type" : "string"
+          }
+        },
+        "required" : [ "externalId", "title" ],
+        "type" : "object"
+      },
       "LabelRequest" : {
         "properties" : {
           "color" : {
@@ -1035,6 +1150,23 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "LabelToImport" : {
+        "properties" : {
+          "color" : {
+            "maxLength" : 7,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "pattern" : "[^\\x00\\p{Cs}]*",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
         "type" : "object"
       },
       "LoginRequest" : {
@@ -1507,6 +1639,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "repositoryUrl" : {
+            "type" : "string"
+          },
           "visibility" : {
             "type" : "string"
           }
@@ -1815,7 +1950,7 @@
       "name" : "Proprietary"
     },
     "title" : "Nexus API",
-    "version" : "1.2.0"
+    "version" : "1.3.0"
   },
   "openapi" : "3.1.0",
   "paths" : {
@@ -8444,6 +8579,94 @@
         "tags" : [ "Incidents" ]
       }
     },
+    "/projects/{projectId}/issue-imports" : {
+      "post" : {
+        "operationId" : "IssueImport_importIssues",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "projectId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportIssuesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportIssuesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Rate limited; see the Retry-After header"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "not_found" : {
+                    "summary" : "404 - does not exist OR not visible to you: the same body, by design (no tenant leak)",
+                    "value" : {
+                      "error" : "project_not_found",
+                      "message" : "Project not found.",
+                      "status" : 404,
+                      "timestamp" : "2026-01-01T00:00:00Z"
+                    }
+                  },
+                  "version_conflict" : {
+                    "summary" : "409 - someone changed it since you read it; retry with currentVersion",
+                    "value" : {
+                      "currentVersion" : 4,
+                      "error" : "version_conflict",
+                      "message" : "This issue was modified by someone else since you last read it",
+                      "status" : 409,
+                      "timestamp" : "2026-01-01T00:00:00Z"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error (ADR-010): a stable `error` code and a message"
+          }
+        },
+        "tags" : [ "IssueImport" ]
+      }
+    },
     "/projects/{projectId}/issues" : {
       "get" : {
         "operationId" : "ProjectIssues_list",
@@ -9349,6 +9572,94 @@
           }
         },
         "tags" : [ "MetricSamples" ]
+      }
+    },
+    "/projects/{projectId}/repository" : {
+      "put" : {
+        "operationId" : "ProjectSettings_changeRepository",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "projectId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeRepositoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Rate limited; see the Retry-After header"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "not_found" : {
+                    "summary" : "404 - does not exist OR not visible to you: the same body, by design (no tenant leak)",
+                    "value" : {
+                      "error" : "project_not_found",
+                      "message" : "Project not found.",
+                      "status" : 404,
+                      "timestamp" : "2026-01-01T00:00:00Z"
+                    }
+                  },
+                  "version_conflict" : {
+                    "summary" : "409 - someone changed it since you read it; retry with currentVersion",
+                    "value" : {
+                      "currentVersion" : 4,
+                      "error" : "version_conflict",
+                      "message" : "This issue was modified by someone else since you last read it",
+                      "status" : 409,
+                      "timestamp" : "2026-01-01T00:00:00Z"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error (ADR-010): a stable `error` code and a message"
+          }
+        },
+        "tags" : [ "ProjectSettings" ]
       }
     },
     "/projects/{projectId}/restore" : {

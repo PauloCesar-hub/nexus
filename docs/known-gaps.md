@@ -1,6 +1,6 @@
 # Known gaps
 
-**Last reviewed:** 2026-11-30. This page covers what is missing or weak. Planned work is in the
+**Last reviewed:** 2026-12-01. This page covers what is missing or weak. Planned work is in the
 [ROADMAP](ROADMAP.md).
 
 ## Product
@@ -11,6 +11,11 @@
 - **The web client covers almost all of the API** ([ADR-073](adr/ADR-073-web-management.md)). Metric
   samples can be sent only through the API. Names and the team picker use the first 100 members of
   the organization.
+- **Importing moves issues, but not comments, attachments, authors, assignees, milestones or
+  links** ([ADR-074](adr/ADR-074-import-export-and-repository-link.md)). It does not update issues
+  already imported. Trello JSON does not work. Files really exported by Jira, Trello or Linear, or
+  GitLab's CSV, have not been tested.
+- **Nexus does not host code** and does not connect to other platforms. A repository is only a link.
 - **Anyone who can reach the API can create an account.** There are no invitations, and nothing
   requires a confirmed e-mail.
 - **There is no list of active sessions** and no "log out everywhere" option.
