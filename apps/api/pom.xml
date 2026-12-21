@@ -11,7 +11,7 @@
       Boot 4.2 (ADR-011; previously 3.5.16, ADR-003). Never bump silently:
       dedicated PR + ADR.
     -->
-    <version>4.2.0</version>
+    <version>4.2.1</version>
     <relativePath/>
   </parent>
 
@@ -38,7 +38,7 @@
     <dependency>
       <groupId>org.springdoc</groupId>
       <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
-      <version>3.2.1</version>
+      <version>3.3.0</version>
     </dependency>
 
     <!-- Validation -->
@@ -140,18 +140,18 @@
     <dependency>
       <groupId>io.jsonwebtoken</groupId>
       <artifactId>jjwt-api</artifactId>
-      <version>0.12.6</version>
+      <version>0.13.0</version>
     </dependency>
     <dependency>
       <groupId>io.jsonwebtoken</groupId>
       <artifactId>jjwt-impl</artifactId>
-      <version>0.12.6</version>
+      <version>0.13.0</version>
       <scope>runtime</scope>
     </dependency>
     <dependency>
       <groupId>io.jsonwebtoken</groupId>
       <artifactId>jjwt-jackson</artifactId>
-      <version>0.12.6</version>
+      <version>0.13.0</version>
       <scope>runtime</scope>
     </dependency>
 
@@ -204,7 +204,7 @@
           <dependency>
             <groupId>com.puppycrawl.tools</groupId>
             <artifactId>checkstyle</artifactId>
-            <version>14.4.0</version>
+            <version>14.5.0</version>
           </dependency>
         </dependencies>
         <configuration>
@@ -224,7 +224,7 @@
       <plugin>
         <groupId>org.owasp</groupId>
         <artifactId>dependency-check-maven</artifactId>
-        <version>13.0.0</version>
+        <version>13.1.0</version>
         <configuration>
           <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
           <failBuildOnCVSS>7</failBuildOnCVSS>
